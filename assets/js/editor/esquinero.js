@@ -270,10 +270,17 @@ export function cajonSpaceCorner(g) {
 }
 
 // Zócalo en L de 6 tablas de pino con los retiros de un zócalo normal (5 adelante, 4 + 0,3 atrás, 2 en los extremos).
+// Retiros de los extremos del zócalo en L (dueño, 2026-11-28): 2 cm por defecto, editables en el panel (ej. a ras en la
+// punta de una península); con melamina, cada extremo se puede enchapar (su cara queda en el retiro y el pino se corre).
+export function extremosZocaloEsq(g, m = g.m || {}) {
+  const ench = !!m.materiales?.zocalo && !String(m.materiales.zocalo).startsWith('color:');
+  const ret = (v) => (v != null && v !== '' ? Math.max(0, +v || 0) : 2);
+  return { ench, ra: ret(m.zocalo_ext_a), rb: ret(m.zocalo_ext_b), ea: ench && !!m.zocalo_enchape_a, eb: ench && !!m.zocalo_enchape_b };
+}
 export function zocaloEsquinero(g, e = PINO_E, m = {}) {
-  const ench = !!m.materiales?.zocalo && !String(m.materiales.zocalo).startsWith('color:'); // enchape de melamina: la cara queda en el retiro y el pino 1,5 cm más adentro
+  const x = extremosZocaloEsq(g, m), ench = x.ench; // enchape de melamina: la cara queda en el retiro y el pino 1,5 cm más adentro
   const fr = (m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5) + (ench ? g.T : 0);
-  const xa = 2, za = 4 + CHOL, xw = g.W - 4 - CHOL, zend = g.L - 2, zf = g.fa - fr, xf = g.xb + fr;
+  const xa = x.ra + (x.ea ? g.T : 0), za = 4 + CHOL, xw = g.W - 4 - CHOL, zend = g.L - x.rb - (x.eb ? g.T : 0), zf = g.fa - fr, xf = g.xb + fr;
   return [
     { nombre: 'atrás', x0: xa, x1: xw, z0: za, z1: za + e, largo: xw - xa },
     { nombre: 'frente del lado 1', x0: xa, x1: xf + e, z0: zf - e, z1: zf, largo: xf + e - xa },
@@ -285,13 +292,15 @@ export function zocaloEsquinero(g, e = PINO_E, m = {}) {
 }
 
 // Enchape de melamina 15 mm de los 2 frentes del zócalo en L (dueño, 2026-11-28), con el rincón a la derecha: su cara
-// queda en el retiro de siempre; el del lado 1 llega hasta el rincón y el del lado 2 topa contra él.
+// queda en el retiro de siempre; el del lado 1 llega hasta el rincón y el del lado 2 topa contra él. Los extremos, si se marcan.
 export function enchapeZocaloEsq(g, m = g.m || {}) {
-  const fr = m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5, T = g.T, xa = 2, zend = g.L - 2;
-  const zf = g.fa - fr, xf = g.xb + fr;
+  const x = extremosZocaloEsq(g, m), fr = m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5, T = g.T, xa = x.ra, zend = g.L - x.rb;
+  const zf = g.fa - fr, xf = g.xb + fr, za = 4 + CHOL, xw = g.W - 4 - CHOL;
   return [
     { nombre: 'frente del lado 1', x0: xa, x1: xf, z0: zf - T, z1: zf, largo: xf - xa },
     { nombre: 'frente del lado 2', x0: xf - T, x1: xf, z0: zf, z1: zend, largo: zend - zf },
+    ...(x.ea ? [{ nombre: 'extremo del lado 1', x0: xa, x1: xa + T, z0: za, z1: zf - T, largo: zf - T - za }] : []), // topa contra el del frente
+    ...(x.eb ? [{ nombre: 'extremo del lado 2', x0: xf, x1: xw, z0: zend - T, z1: zend, largo: xw - xf }] : []),
   ].filter((t) => t.largo > 0);
 }
 // Dibujo CSS 3D del esquinero cerrado (en la vista general solo se ven los frentes cerrados; el interior se verá en
