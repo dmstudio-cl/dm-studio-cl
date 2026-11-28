@@ -7,7 +7,7 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, colorCholguan } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan } from './modelo.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
@@ -330,7 +330,7 @@ function claveDeSel() {
     zocalo: 'zocalo', cubierta: 'cubierta', modulo: 'frentes', soporte: 'soporte', div: sel.dir === 'h' ? `f|${sel.col}|${sel.fila}|div` : `div|${sel.col}`, divhoja: `f|${sel.col}|${sel.fila}|dh${sel.i}` }[sel.tipo];
   return k ? { m: sel.m, k } : null;
 }
-const NOMBRE_PIEZA = { izq: 'Costado izquierdo', der: 'Costado derecho', piso: 'Base', techo: 'Techo', fondo: 'Fondo', soporte: 'Soporte delantero' };
+const NOMBRE_PIEZA = { izq: 'Costado izquierdo', der: 'Costado derecho', piso: 'Base', techo: 'Techo', fondo: 'Fondo', fondo_b: 'Trasera del lado 2', soporte: 'Soporte delantero' };
 // Opciones de melamina para los selectores del panel (vacío = la opción por defecto)
 const opcionesMelamina = (vacio) => ({ '': vacio, ...Object.fromEntries(MEL.map((x) => [x.id, `${x.nombre}${x.linea ? ` · ${x.linea}` : ''}`])) });
 // Techo y soporte delantero del mueble: se muestra al tocar el mueble o cualquiera de sus partes (sección, pieza, soporte)
@@ -368,6 +368,7 @@ function nombreClave(k) {
   if (k === 'cuerpo') return 'todo el cuerpo';
   if (k === 'zocalo') return 'el zócalo'; if (k === 'cubierta') return 'la cubierta';
   if (k === 'soporte') return 'el soporte delantero';
+  if (k === 'cuerpo|fondo_b') return 'la trasera del lado 2'; // esquinero
   if (k.endsWith('|canto')) return `el canto de ${nombreClave(k.slice(0, -6))}`;
   if (/^div\|\d+$/.test(k)) return `la división vertical ${+k.slice(4) + 1}`;
   if (/\|dh\d+$/.test(k)) return 'la división entre puertas';
@@ -388,11 +389,17 @@ function aplicarMaterial(dest, mid) {
     return;
   }
   const m = modulo(dest.m); if (!m) return;
-  if (dest.k === 'cuerpo|fondo' && !traseraMelamina(m) && m.tipo !== 'esquinero') { // trasera de cholguán: solo colores que existen en cholguán
-    const c = colorCholguan(mid), hay = !mid.startsWith('color:') && !mid.startsWith('liston:') && (!codigosCholguan || codigosCholguan.has(c));
-    if (!hay) { aviso(`No hay cholguán ${nombreMaterial(mid)}: la trasera sigue como está. Si la quieres en ese color, cámbiala a «Melamina 15 mm» en el panel de la trasera (se cotiza como melamina).`); return; }
-  }
-  cambiar(() => { m.materiales = { ...(m.materiales || {}), [dest.k]: mid }; });
+  // Trasera de cholguán (dueño, 2026-11-28: todo lo físicamente posible se aplica): si el color existe en cholguán sigue
+  // siendo cholguán; si no, esa trasera pasa a melamina 15 mm (en el esquinero, solo ese lado). Ctrl+Z deshace.
+  const esTr = (dest.k === 'cuerpo|fondo' || dest.k === 'cuerpo|fondo_b') && !m.anexo && !traseraMelaminaEn(m, dest.k);
+  const aMel = esTr && (mid.startsWith('color:') || mid.startsWith('liston:') || (codigosCholguan && !codigosCholguan.has(colorCholguan(mid)))) && !/^blanc/.test(mid); // sin sesión de GitHub no se sabe la lista: queda cholguán
+  const conCholguan = esTr && !aMel && codigosCholguan?.has(colorCholguan(mid));
+  cambiar(() => {
+    m.materiales = { ...(m.materiales || {}), [dest.k]: mid };
+    if (aMel) { if (m.tipo === 'esquinero') m[dest.k === 'cuerpo|fondo_b' ? 'trasera_b' : 'trasera_a'] = 'melamina'; else m.trasera = 'melamina'; }
+  });
+  if (aMel) { aviso(`${nombreMaterial(mid)} no existe en cholguán: ${m.tipo === 'esquinero' ? `la trasera del lado ${dest.k === 'cuerpo|fondo_b' ? 2 : 1}` : 'la trasera'} de «${m.nombre}» pasa a melamina 15 mm (se cotiza en esa plancha). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
+  if (conCholguan) { aviso(`Cholguán ${nombreMaterial(mid)} en la trasera de «${m.nombre}». Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   aviso(`${nombreMaterial(mid)} aplicado en ${nombreClave(dest.k)} de «${m.nombre}». Ctrl+Z deshace.`);
   if (!$('#tab-mat').hidden) pintarMateriales();
 }
@@ -2567,6 +2574,7 @@ function panelEsquinero(m) {
       ${num('ancho', 'Largo lado 1 (muro de atrás)', m.ancho)}${num('profundidad', 'Largo lado 2 (muro del costado)', m.profundidad)}
       ${num('fondo_a', 'Fondo del lado 1', g.fa)}${num('fondo_b', 'Fondo del lado 2', g.fb)}
       ${num('alto', 'Alto', m.alto)}${g.aereo ? num('elevacion', 'Altura desde el piso', m.elevacion) : num('zocalo', 'Zócalo', m.zocalo)}
+      ${opciones('trasera_a', 'Trasera del lado 1', g.melA ? 'melamina' : '', { '': 'Cholguán 3 mm', melamina: 'Melamina 15 mm' })}${opciones('trasera_b', 'Trasera del lado 2', g.melB ? 'melamina' : '', { '': 'Cholguán 3 mm', melamina: 'Melamina 15 mm' })}
       ${opciones('esquina', 'Rincón del muro', m.esquina === 'izq' ? 'izq' : 'der', { der: 'A la derecha', izq: 'A la izquierda' }, 'ancho2')}
       ${(() => { const he = hojasEditables(m, g); if (!he) return ''; if (he.iguales) return num('esq_hoja_a', 'Hojas de la puerta en L (iguales)', cm(Math.max(he.a, he.b)).replace(',', '.')) + num('esq_diametro', 'Diámetro de las bandejas', cm(2 * bandejaGiratoria(g).r).replace(',', '.')); const t = g.sol === '3' ? 'Puerta lateral' : 'Hoja'; return num('esq_hoja_a', `${t} del lado 1`, cm(he.a).replace(',', '.')) + num('esq_hoja_b', `${t} del lado 2`, cm(he.b).replace(',', '.')); })()}
       ${g.sol === '1' ? num('soporte_alto', 'Alto de la barra delantera', g.sop) : ''}
@@ -2749,6 +2757,10 @@ function aplicarCampo(m, k, v, s = {}) {
     for (const x of modelo.modulos) if (x.grupo && x.grupo === m.grupo) x.grupo_nombre = String(v).slice(0, 60);
   } else if (k === 'costados') {
     if (v) m.costados = v; else delete m.costados;
+  } else if (k === 'trasera_a' || k === 'trasera_b') { // esquinero: trasera de cada lado
+    const kc = k === 'trasera_b' ? 'cuerpo|fondo_b' : 'cuerpo|fondo';
+    if (v === 'melamina') m[k] = 'melamina';
+    else { delete m[k]; const c = m.materiales?.[kc]; if (c && (c.startsWith('color:') || c.startsWith('liston:') || (codigosCholguan && !codigosCholguan.has(colorCholguan(c))))) { delete m.materiales[kc]; aviso(`No hay cholguán ${nombreMaterial(c)}: esa trasera vuelve al color del cuerpo.`); } }
   } else if (k === 'trasera') { // cholguán (por defecto) o melamina 15 mm
     if (v === 'melamina') m.trasera = 'melamina';
     else {

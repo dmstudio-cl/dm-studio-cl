@@ -432,6 +432,8 @@ export const esIsla = (m) => m?.tipo === 'isla';
 // Trasera del mueble (dueño, 2026-11-28): cholguán de 3 mm atornillado por detrás de los costados (tapa sus cantos y el
 // soporte de pino), o melamina de 15 mm metida entre los costados (la isla siempre). Con melamina, el interior pierde 1,5 cm.
 export const traseraMelamina = (m) => !!m && !m.anexo && m.tipo !== 'esquinero' && (m.tipo === 'isla' || m.trasera === 'melamina');
+// Trasera de melamina en una pieza de trasera (clave 'cuerpo|fondo' o, en el lado 2 del esquinero, 'cuerpo|fondo_b')
+export const traseraMelaminaEn = (m, k) => (m?.tipo === 'esquinero' ? m[k === 'cuerpo|fondo_b' ? 'trasera_b' : 'trasera_a'] === 'melamina' : traseraMelamina(m));
 // Cholguán que existe en el color pedido (las blancas usan el cholguán blanco)
 export const colorCholguan = (c) => { const k = String(c || '').replace(/^liston:/, ''); return !k || /^blanc/.test(k) ? 'blanco' : k; };
 export const grosorCostado = (m) => {
