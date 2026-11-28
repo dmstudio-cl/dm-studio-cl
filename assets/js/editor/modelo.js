@@ -204,6 +204,11 @@ function dibujarLuz(G, m, L, { T, W, H, D, Z, cs }) {
 }
 
 // Marco del zócalo en coordenadas locales (x desde el costado izq., z desde la pared), con medidas válidas
+// Zócalo enchapado (dueño, 2026-11-28): el zócalo siempre es de pino tapa (estructura). Un color básico solo lo pinta;
+// una melamina le agrega un enchape de 15 mm que se corta y se cotiza: la cara de la melamina queda en el retiro de
+// siempre (5 cm) y el pino se corre 1,5 cm hacia adentro. Frente siempre; costados (y atrás en la isla) si se marcan.
+export const zocaloEnchapado = (m) => { const v = m?.materiales?.zocalo; return !!v && !String(v).startsWith('color:'); };
+export const carasEnchape = (m) => (zocaloEnchapado(m) ? { frente: true, izq: !!m.zocalo_enchape_izq, der: !!m.zocalo_enchape_der, atras: m.tipo === 'isla' && !!m.zocalo_enchape_atras } : null);
 export function marcoZocalo(m, T = tablero(m)) {
   const W = +m.ancho, D = +m.profundidad, min = 2 * T + 5;
   // Por defecto (regla del estudio): el marco de pino se retira 5 cm del frente, 4 cm de la trasera de la base y 2 cm de cada costado
@@ -212,7 +217,9 @@ export function marcoZocalo(m, T = tablero(m)) {
   const atras = def(m.zocalo_atras, 4 + CHOLGUAN), frente = def(m.zocalo_retiro, 5);
   const x0 = Math.min(izq, W - min), x1 = Math.max(x0 + min, W - der);
   const z0 = Math.min(atras, D - min), z1 = Math.max(z0 + min, D - frente);
-  return { x0, x1, z0, z1, izq: x0, der: W - x1, atras: z0, frente: D - z1 };
+  // retiros a la vista (lo que se escribe en el panel); el pino va detrás del enchape de las caras enchapadas
+  const ec = carasEnchape(m), e = (k) => (ec?.[k] ? T : 0);
+  return { x0: x0 + e('izq'), x1: x1 - e('der'), z0: z0 + e('atras'), z1: z1 - e('frente'), izq: x0, der: W - x1, atras: z0, frente: D - z1, vis: { x0, x1, z0, z1 }, enchape: ec };
 }
 
 // ----- muebles en L (decisión del dueño, 2026-11-22) -----
@@ -773,7 +780,13 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       const MZ = propio('zocalo') || (fab ? PINO : M.zocalo);
       for (const t of zocaloL(uA, T)) B({ w: t.x1 - t.x0, h: Z, d: t.z1 - t.z0, x: (t.x0 + t.x1) / 2, y: Z / 2, z: (t.z0 + t.z1) / 2 }, MZ, `${id}|zocalo`);
     } else if (ver('zocalo') && Z > 0 && !uB) { // marco de 4 tablas bajo el cuerpo (no se ve vacío por los costados)
-      const zr = marcoZocalo(m, T), MZ = propio('zocalo') || (fab ? PINO : M.zocalo), rz = `${id}|zocalo`;
+      const zr = marcoZocalo(m, T), ench = zr.enchape, rz = `${id}|zocalo`, MZ = ench ? (fab ? PINO : M.zocalo) : propio('zocalo') || (fab ? PINO : M.zocalo); // enchapado: el pino sigue de pino detrás de la melamina
+      if (ench) { const v = zr.vis, ME = propio('zocalo'); // enchape de melamina 15 mm en las caras elegidas
+        B({ w: v.x1 - v.x0, h: Z, d: T, x: (v.x0 + v.x1) / 2, y: Z / 2, z: v.z1 - T / 2 }, ME, rz);
+        if (ench.izq) B({ w: T, h: Z, d: v.z1 - T - v.z0, x: v.x0 + T / 2, y: Z / 2, z: (v.z0 + v.z1 - T) / 2 }, ME, rz);
+        if (ench.der) B({ w: T, h: Z, d: v.z1 - T - v.z0, x: v.x1 - T / 2, y: Z / 2, z: (v.z0 + v.z1 - T) / 2 }, ME, rz);
+        if (ench.atras) B({ w: v.x1 - v.x0, h: Z, d: T, x: (v.x0 + v.x1) / 2, y: Z / 2, z: v.z0 + T / 2 }, ME, rz);
+      }
       const ancho = zr.x1 - zr.x0, fondo = zr.z1 - zr.z0;
       B({ w: ancho, h: Z, d: T, x: (zr.x0 + zr.x1) / 2, y: Z / 2, z: zr.z1 - T / 2 }, MZ, rz);              // frente
       B({ w: ancho, h: Z, d: T, x: (zr.x0 + zr.x1) / 2, y: Z / 2, z: zr.z0 + T / 2 }, MZ, rz);              // atrás
@@ -823,9 +836,9 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         const tramo = (k) => (sL ? sL[k] : { x0: TC, x1: W - TC });
         const tf = tramo('frente'), ta = tramo('atras');
         if (!quitada('soporte')) B({ w: tf.x1 - tf.x0, h: SOPORTE, d: T, x: (tf.x0 + tf.x1) / 2, y: H - SOPORTE / 2, z: D - T / 2 }, propio('soporte') || (isla ? M.frente : M.cuerpo), `${id}|soporte|frente`); // color propio por mueble (en la isla se ve: color del frente)
-        B({ w: ta.x1 - ta.x0, h: SOPORTE, d: T, x: (ta.x0 + ta.x1) / 2, y: H - SOPORTE / 2, z: tm ? T + T / 2 : T / 2 }, PINO, `${id}|soporte|atras`); // con trasera de melamina (isla), por delante de ella
+        B({ w: ta.x1 - ta.x0, h: SOPORTE, d: T, x: (ta.x0 + ta.x1) / 2, y: H - SOPORTE / 2, z: tm ? T + T / 2 : T / 2 }, propio('soporte_atras') || PINO, `${id}|soporte|atras`); // con trasera de melamina (isla), por delante de ella
         const li = W - 2 * T;
-        if (m.tipo === 'aereo') B({ w: li, h: SOPORTE, d: T, x: W / 2, y: Z + T + SOPORTE / 2, z: T / 2 }, PINO, `${id}|soporte|anclaje`);
+        if (m.tipo === 'aereo') B({ w: li, h: SOPORTE, d: T, x: W / 2, y: Z + T + SOPORTE / 2, z: T / 2 }, propio('soporte_anclaje') || PINO, `${id}|soporte|anclaje`);
       }
     }
     if (ver('frentes')) {
@@ -897,8 +910,9 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             const gr = grupoMovil(G, ref, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: corr }, .8, abiertos), NEG = { bg: '#141210' };
             gr.box({ w: FI ? FI.x1 - FI.x0 : fw, h: hh, d: T, x: FI ? (FI.x0 + FI.x1) / 2 : c.x, y: yy, z: FI ? D - T / 2 : zf, tex: MF, ref });
             const z0 = zFr - lc, bx = (x0, x1, y0, y1, za, zb, tex = M.cuerpo, extra = {}) => gr.box({ w: x1 - x0, h: y1 - y0, d: zb - za, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (za + zb) / 2, tex, ref, ...extra });
-            bx(xa, xa + T, yb, yt, z0, zFr); bx(xb - T, xb, yb, yt, z0, zFr); bx(xa + T, xb - T, yb, yt - .8, z0, z0 + T); // laterales y trasera
-            bx(xa + T, xb - T, yb + .3, yb + .4, z0 + T, zFr, { bg: '#e2ddd3' }, { caras: ['top'] });         // fondo
+            const MCj = propio(`${k}|caja`) || M.cuerpo, MFo = propio(`${k}|fondo`) || { bg: '#e2ddd3' };
+            bx(xa, xa + T, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xb - T, xb, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xa + T, xb - T, yb, yt - .8, z0, z0 + T, MCj, { ref: `${ref}|caja` }); // laterales y trasera
+            bx(xa + T, xb - T, yb + .3, yb + .4, z0 + T, zFr, MFo, { caras: ['top'], ref: `${ref}|fondo` });         // fondo
             for (const [p, q, r, t] of [[xa, xa + T, z0, zFr], [xb - T, xb, z0, zFr], [xa + T, xb - T, z0, z0 + T]]) bx(p, q, yt + .02, yt + .1, r, t, NEG, { caras: ['top'] }); // contorno negro arriba
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0: c.x0, x1: c.x1, ox: 0, oz: 0 });
           } else B({ w: fw, h: fh, d: T, x: c.x, y: cy, z: zf }, MF, ref);

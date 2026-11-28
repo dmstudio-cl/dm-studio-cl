@@ -271,7 +271,8 @@ export function cajonSpaceCorner(g) {
 
 // Zócalo en L de 6 tablas de pino con los retiros de un zócalo normal (5 adelante, 4 + 0,3 atrás, 2 en los extremos).
 export function zocaloEsquinero(g, e = PINO_E, m = {}) {
-  const fr = m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5;
+  const ench = !!m.materiales?.zocalo && !String(m.materiales.zocalo).startsWith('color:'); // enchape de melamina: la cara queda en el retiro y el pino 1,5 cm más adentro
+  const fr = (m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5) + (ench ? g.T : 0);
   const xa = 2, za = 4 + CHOL, xw = g.W - 4 - CHOL, zend = g.L - 2, zf = g.fa - fr, xf = g.xb + fr;
   return [
     { nombre: 'atrás', x0: xa, x1: xw, z0: za, z1: za + e, largo: xw - xa },
@@ -283,13 +284,25 @@ export function zocaloEsquinero(g, e = PINO_E, m = {}) {
   ].filter((t) => t.largo > 0);
 }
 
+// Enchape de melamina 15 mm de los 2 frentes del zócalo en L (dueño, 2026-11-28), con el rincón a la derecha: su cara
+// queda en el retiro de siempre; el del lado 1 llega hasta el rincón y el del lado 2 topa contra él.
+export function enchapeZocaloEsq(g, m = g.m || {}) {
+  const fr = m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5, T = g.T, xa = 2, zend = g.L - 2;
+  const zf = g.fa - fr, xf = g.xb + fr;
+  return [
+    { nombre: 'frente del lado 1', x0: xa, x1: xf, z0: zf - T, z1: zf, largo: xf - xa },
+    { nombre: 'frente del lado 2', x0: xf - T, x1: xf, z0: zf, z1: zend, largo: zend - zf },
+  ].filter((t) => t.largo > 0);
+}
 // Dibujo CSS 3D del esquinero cerrado (en la vista general solo se ven los frentes cerrados; el interior se verá en
 // el acercamiento fijo 3/4). o = { M, ver, fab, propio, PINO }.
 export function dibujarEsquinero(G, m, o) {
   const g = geoEsquinero(m), { T, W, L, H, Z, fa, xb } = g, id = m.id, { M, ver, fab, propio, PINO } = o;
   const B = (x0, x1, y0, y1, z0, z1, tex, ref) => G.box({ w: x1 - x0, h: y1 - y0, d: z1 - z0, x: g.X((x0 + x1) / 2), y: (y0 + y1) / 2, z: (z0 + z1) / 2, tex, ref });
   const MC = propio('cuerpo') || M.cuerpo;
-  if (ver('zocalo') && Z > 0) for (const t of zocaloEsquinero(g, T, m)) B(t.x0, t.x1, 0, Z, t.z0, t.z1, propio('zocalo') || (fab ? PINO : M.zocalo), `${id}|zocalo`);
+  const enchZ = !!m.materiales?.zocalo && !String(m.materiales.zocalo).startsWith('color:');
+  if (ver('zocalo') && Z > 0) for (const t of zocaloEsquinero(g, T, m)) B(t.x0, t.x1, 0, Z, t.z0, t.z1, enchZ ? (fab ? PINO : M.zocalo) : propio('zocalo') || (fab ? PINO : M.zocalo), `${id}|zocalo`);
+  if (ver('zocalo') && Z > 0 && enchZ) for (const t of enchapeZocaloEsq(g, m)) B(t.x0, t.x1, 0, Z, t.z0, t.z1, propio('zocalo'), `${id}|zocalo`); // enchape de melamina en los 2 frentes
   if (ver('cuerpo')) {
     B(0, W, Z, Z + T, 0, fa, MC, `${id}|cuerpo|piso`); B(xb, W, Z, Z + T, fa, L, MC, `${id}|cuerpo|piso`); // base en L
     const yl = g.aereo ? H - T : H; // en el aéreo los laterales van entre la base y el techo
@@ -308,9 +321,10 @@ export function dibujarEsquinero(G, m, o) {
       const ys = g.aereo ? H - T : H; // en el aéreo, bajo el techo
       B(T, xb, ys - g.sop, ys, fa - T, fa, propio('soporte') || MC, `${id}|soporte|frente`); B(xb, xb + T, ys - g.sop, ys, fa - T, L - T, propio('soporte') || MC, `${id}|soporte|frente`);
       const pA = g.trA, pB = W - g.trB; // delante de cada trasera
-      B(T, pB - PINO_E, ys - SOPORTE, ys, pA, pA + PINO_E, PINO, `${id}|soporte|atras`); B(pB - PINO_E, pB, ys - SOPORTE, ys, pA, L - T, PINO, `${id}|soporte|atras`);
+      const MSa = propio('soporte_atras') || PINO, MSn = propio('soporte_anclaje') || PINO;
+      B(T, pB - PINO_E, ys - SOPORTE, ys, pA, pA + PINO_E, MSa, `${id}|soporte|atras`); B(pB - PINO_E, pB, ys - SOPORTE, ys, pA, L - T, MSa, `${id}|soporte|atras`);
       if (g.aereo) { // aéreo: tercer soporte, atrás abajo (pino), para anclar al muro
-        const y0 = Z + T; B(T, pB - PINO_E, y0, y0 + SOPORTE, pA, pA + PINO_E, PINO, `${id}|soporte|anclaje`); B(pB - PINO_E, pB, y0, y0 + SOPORTE, pA, L - T, PINO, `${id}|soporte|anclaje`);
+        const y0 = Z + T; B(T, pB - PINO_E, y0, y0 + SOPORTE, pA, pA + PINO_E, MSn, `${id}|soporte|anclaje`); B(pB - PINO_E, pB, y0, y0 + SOPORTE, pA, L - T, MSn, `${id}|soporte|anclaje`);
       }
     }
   }
@@ -445,7 +459,7 @@ function dibujarInterior(G, m, g, o, top) {
     const e = .4, borde = bandejaRecortada(b.r + e, xb - b.cx - e, fa - b.cz + e, izq);
     for (const y of [yIn + 2, (yIn + yTop) / 2]) {
       gr.box({ w: d + 2 * e, h: 1.5, d: d + 2 * e, x: 0, y: y - .15, z: 0, tex: { bg: '#141210', clip: borde }, ref: ref('giro'), caras: ['top'] });
-      gr.box({ w: d, h: 1.5, d, x: 0, y, z: 0, tex: { bg: MC.bg, clip }, ref: ref('giro'), caras: ['top'] });
+      gr.box({ w: d, h: 1.5, d, x: 0, y, z: 0, tex: { bg: (propio('esq|bandeja') || MC).bg, clip }, ref: `${ref('giro')}|bandeja`, caras: ['top'] });
     }
     fr.forEach((f, i) => { // cada hoja con su ref: el clic en una la hace dar la vuelta hacia el otro lado
       if (f.lado === 'A') caja(gr, g.X(f.s0 + .15) - cx, g.X(f.s1) - cx, f.y0 + .15, f.y1 - .15, fa - b.cz, fa + T - b.cz, MF(i), `${ref('giro')}|A`);
@@ -551,13 +565,15 @@ export function despieceEsquinero(m, ctx) {
   const sop = mat('soporte', cuerpo);
   add('soporte|frente', 'Soporte delantero del lado 1 (corte a 45° en el rincón)', sop, r1(xb), g.sop, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
   add('soporte|frente', 'Soporte delantero del lado 2 (corte a 45° en el rincón)', sop, r1(L - fa), g.sop, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
-  pino('Soporte trasero del lado 1 (pino, 45° en la esquina)', r1(W - T - (trB - CHOL)), 'soporte|atras'); // delante de cada trasera
-  pino('Soporte trasero del lado 2 (pino, 45° en la esquina)', r1(L - T - (trA - CHOL)), 'soporte|atras');
+  const sopAt = (k, nombre, largo) => { if (m.materiales?.[k]) add(`soporte|${k === 'soporte_atras' ? 'atras' : 'anclaje'}`, `${nombre} (melamina 15 mm, 45° en la esquina)`, mat(k, cuerpo), r1(largo), SOPORTE, { ancho: 0, alto: 0 }); else pino(`${nombre} (pino, 45° en la esquina)`, r1(largo), k === 'soporte_atras' ? 'soporte|atras' : 'soporte|anclaje'); };
+  sopAt('soporte_atras', 'Soporte trasero del lado 1', W - T - (trB - CHOL)); // delante de cada trasera
+  sopAt('soporte_atras', 'Soporte trasero del lado 2', L - T - (trA - CHOL));
   if (g.aereo) { // aéreo: tercer soporte atrás abajo, para anclar al muro
-    pino('Soporte inferior trasero del lado 1, anclaje al muro (pino, 45° en la esquina)', r1(W - T - (trB - CHOL)), 'soporte|anclaje');
-    pino('Soporte inferior trasero del lado 2, anclaje al muro (pino, 45° en la esquina)', r1(L - T - (trA - CHOL)), 'soporte|anclaje');
+    sopAt('soporte_anclaje', 'Soporte inferior trasero del lado 1, anclaje al muro', W - T - (trB - CHOL));
+    sopAt('soporte_anclaje', 'Soporte inferior trasero del lado 2, anclaje al muro', L - T - (trA - CHOL));
   }
   if (Z > 0) for (const t of zocaloEsquinero(g, PINO_E, m)) pino(`Zócalo en L, ${t.nombre} (pino)`, r1(t.largo), 'zocalo');
+  if (Z > 0 && m.materiales?.zocalo && !String(m.materiales.zocalo).startsWith('color:')) for (const t of enchapeZocaloEsq(g, m)) add('zocalo|enchape', `Enchape del zócalo, ${t.nombre} (melamina 15 mm sobre el pino)`, mat('zocalo', cuerpo), r1(t.largo), r1(Z), { ancho: 0, alto: 1 });
   // frentes cerrados (medida final redondeada al mm hacia abajo; 4 cantos)
   const mm = (v) => Math.floor(v * 10 + 1e-2) / 10, c4 = { ancho: 2, alto: 2 };
   const frs = frentesEsquinero(m, g);
@@ -570,7 +586,7 @@ export function despieceEsquinero(m, ctx) {
   if (sol === '2a' || sol === '2b') ficha.bisagras_165 = frs.filter((fr) => fr.clase === 'puerta').reduce((s, fr) => s + (Math.round(fr.corte) <= 30 ? 2 : 3), 0);
   if (sol === '1') { // 2 bandejas de ¾ de círculo: se piden cuadradas y el círculo se corta en el taller
     const b = bandejaGiratoria(g), d = r1(2 * b.r);
-    for (const k of ['inferior', 'superior']) add('esq|bandeja', `Bandeja ${k} del carrusel (cuadrado; círculo de Ø ${d} cm con el cuarto del frente recortado, en el taller)`, BLANCA, d, d, undefined, 'tablero', { tapacanto_taller: r1(1.5 * Math.PI * b.r + 2 * b.r) });
+    for (const k of ['inferior', 'superior']) add('esq|bandeja', `Bandeja ${k} del carrusel (cuadrado; círculo de Ø ${d} cm con el cuarto del frente recortado, en el taller)`, mat('esq|bandeja', BLANCA), d, d, undefined, 'tablero', { tapacanto_taller: r1(1.5 * Math.PI * b.r + 2 * b.r) });
     ficha.platos = 2; ficha.retenes = 2;
   }
   if (sol === '2a') for (let i = 0; i < repisasL(m); i++) { // repisas en L (cantidad en el panel)

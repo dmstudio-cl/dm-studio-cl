@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan } from './modelo.js';
+import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado } from './modelo.js';
 import { despieceEsquinero } from './esquinero.js';
 
 export const BLANCA = 'blanco-softwood'; // Masisa Blanco
@@ -248,12 +248,13 @@ export function despiece(modelo) {
       const uL = uniones.find((u) => u.A === m || u.B === m), sL = uL ? soportesL(uL, PINO.espesor)[uL.A === m ? 'A' : 'B'] : null;
       const enL = sL ? ', en L: corte a 45° en la esquina' : '';
       if (conSoporte) add('soporte|frente', `Soporte superior delantero${enL}`, matSoporte, sL ? sL.frente.largo : li, SOPORTE, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
-      if (!anexo) pino(`Soporte superior trasero (pino${enL}${isla || tm ? ', por dentro: delante de la trasera de melamina' : ', lo tapa la trasera de cholguán'})`, r1(sL ? sL.atras.largo : li), 'soporte|atras');
+      if (!anexo && m.materiales?.soporte_atras) add('soporte|atras', `Soporte superior trasero (melamina 15 mm${enL})`, mat('soporte_atras', cuerpoDef), r1(sL ? sL.atras.largo : li), SOPORTE, { ancho: 0, alto: 0 });
+      else if (!anexo) pino(`Soporte superior trasero (pino${enL}${isla || tm ? ', por dentro: delante de la trasera de melamina' : ', lo tapa la trasera de cholguán'})`, r1(sL ? sL.atras.largo : li), 'soporte|atras');
     }
     if (E.clase === 'aereo') {
       if (conSoporte) add('soporte|frente', 'Soporte superior delantero', matSoporte, li, SOPORTE, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
-      pino('Soporte superior trasero (pino)', li, 'soporte|atras');
-      pino('Soporte inferior trasero, anclaje al muro (pino)', li, 'soporte|anclaje');
+      if (m.materiales?.soporte_atras) add('soporte|atras', 'Soporte superior trasero (melamina 15 mm)', mat('soporte_atras', cuerpoDef), li, SOPORTE, { ancho: 0, alto: 0 }); else pino('Soporte superior trasero (pino)', li, 'soporte|atras');
+      if (m.materiales?.soporte_anclaje) add('soporte|anclaje', 'Soporte inferior trasero, anclaje al muro (melamina 15 mm)', mat('soporte_anclaje', cuerpoDef), li, SOPORTE, { ancho: 0, alto: 0 }); else pino('Soporte inferior trasero, anclaje al muro (pino)', li, 'soporte|anclaje');
     }
     // ---- divisiones verticales entre columnas: misma medida que los costados, con rebaje para los soportes
     const rebaje = isla ? 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás (soportes); va fija a la base, la trasera y los soportes' : E.clase === 'basal' ? 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás'
@@ -331,10 +332,13 @@ export function despiece(modelo) {
         // queda bajo 10 cm, Imperial la corta al mínimo y se repasa en el taller.
         const cj = { cajon: k }; // marca las piezas del cajón: el Worker aplica la mano de obra mínima por cajón
         const ranura = ' (ranura 3 × 5 mm a 5 mm del borde inferior; va al frente con tarugos)';
-        add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, BLANCA, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
-        add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, BLANCA, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
-        add(`${k}|caja`, 'Caja de cajón: trasera (8 mm más baja: el fondo pasa por debajo)', BLANCA, ic - 2 * T, r1(ac - .8), { ancho: 1, alto: 0 }, 'tablero', cj);
-        add(`${k}|caja`, 'Fondo de cajón (cholguán, entra en la ranura)', 'cholguan:blanco', r1(ic - 2 * T + 1), lc, undefined, 'cholguan', cj);
+        const mCj = mat(`${k}|caja`, BLANCA); // (dueño, 2026-11-28) la caja toma la melamina que se le suelte
+        add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
+        add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
+        add(`${k}|caja`, 'Caja de cajón: trasera (8 mm más baja: el fondo pasa por debajo)', mCj, ic - 2 * T, r1(ac - .8), { ancho: 1, alto: 0 }, 'tablero', cj);
+        const fF = m.materiales?.[`${k}|fondo`]; // fondo: cholguán de ese color, o melamina 15 mm si ese color no existe en cholguán
+        if (fF && (m.fondos_melamina || []).includes(k)) add(`${k}|fondo`, 'Fondo de cajón (melamina 15 mm, atornillado bajo la caja, sin ranura)', limpio(fF), ic, lc, { ancho: 0, alto: 0 }, 'tablero', cj);
+        else add(`${k}|fondo`, 'Fondo de cajón (cholguán, entra en la ranura)', `cholguan:${colorCholguan(limpio(fF))}`, r1(ic - 2 * T + 1), lc, undefined, 'cholguan', cj);
         cajones.push({ m: m.id, k, corredera: corr });
       }
     }
@@ -355,6 +359,13 @@ export function despiece(modelo) {
     } else if (Z > 0 && conBase && !uniones.some((u) => u.B === m)) {
       const z = marcoZocalo(m, T);
       pino('Zócalo frente (pino)', r1(z.x1 - z.x0), 'zocalo'); pino('Zócalo atrás (pino)', r1(z.x1 - z.x0), 'zocalo');
+      if (z.enchape) { // enchape de melamina 15 mm sobre el pino (dueño, 2026-11-28): solo lo estético, el zócalo sigue de pino
+        const v = z.vis, me = limpio(m.materiales.zocalo), e = z.enchape, Z2 = +m.zocalo || 0;
+        add('zocalo|enchape', 'Enchape del zócalo, frente (melamina 15 mm sobre el pino)', me, r1(v.x1 - v.x0), Z2, { ancho: 0, alto: (e.izq ? 0 : 1) + (e.der ? 0 : 1) });
+        if (e.izq) add('zocalo|enchape', 'Enchape del zócalo, costado izquierdo', me, r1(v.z1 - v.z0 - T - (e.atras ? T : 0)), Z2, { ancho: 0, alto: 0 });
+        if (e.der) add('zocalo|enchape', 'Enchape del zócalo, costado derecho', me, r1(v.z1 - v.z0 - T - (e.atras ? T : 0)), Z2, { ancho: 0, alto: 0 });
+        if (e.atras) add('zocalo|enchape', 'Enchape del zócalo, atrás', me, r1(v.x1 - v.x0), Z2, { ancho: 0, alto: (e.izq ? 0 : 1) + (e.der ? 0 : 1) });
+      }
       pino('Zócalo costado (pino)', r1(z.z1 - z.z0 - 2 * PINO.espesor), 'zocalo'); pino('Zócalo costado (pino)', r1(z.z1 - z.z0 - 2 * PINO.espesor), 'zocalo');
     }
     // herrajes de este mueble = lo que sumó al total
