@@ -42,6 +42,7 @@ let sel = null;            // { tipo: 'modulo'|'zocalo'|'cuerpo'|'frente'|'tirad
 let vista = '3d';          // '3d' | 'frente' | 'planta'
 let herr = 'sel';          // 'sel' | 'dibujar' | 'div-v' | 'div-h' | 'muros' | 'medir'
 let medF = null, cursorF = null; // huincha en Frente: primer punto y cursor
+let aisladoG = false; // «Ver solo este grupo» (dueño, 2026-11-28): con el mueble aislado se ve todo su grupo
 let aislado = null; // «Ver solo este mueble» (dueño, 2026-11-25): id del mueble que se ve solo (en 3D desde sus 4 lados, o en Frente para editarlo)
 let v34 = null; // vista fija 3/4 del interior de un esquinero: { id, abiertos: [claves] }
 let zoom = 1;
@@ -1062,7 +1063,13 @@ function objetosFrente() {
 }
 // «Ver solo este mueble» (dueño, 2026-11-28): el mueble y, si es un esquinero, las secciones de sus lados (anexos).
 // En Frente se ve uno a la vez: el que está elegido dentro del grupo (así la sección se divide como un basal).
-const grupoAislado = () => { const m = modulo(aislado); if (!m) { aislado = null; return []; } const e = m.anexo ? modulo(m.anexo.esq) || m : m; return [e, ...modelo.modulos.filter((x) => x.anexo?.esq === e.id)]; };
+const grupoAislado = () => {
+  const m = modulo(aislado); if (!m) { aislado = null; return []; }
+  if (aisladoG && m.grupo) return grupoDe(m); // el grupo completo (incluye las secciones del esquinero)
+  const e = m.anexo ? modulo(m.anexo.esq) || m : m; return [e, ...modelo.modulos.filter((x) => x.anexo?.esq === e.id)];
+};
+// ¿El grupo tiene más muebles que el esquinero y sus secciones? (entonces se ofrece «Ver solo este grupo»)
+const grupoConOtros = (m) => { if (!m?.grupo) return false; const e = m.anexo ? m.anexo.esq : m.id; return grupoDe(m).some((x) => x.id !== e && x.anexo?.esq !== e && x.id !== m.id); };
 function modulosFrente() {
   if (aislado) { const g = grupoAislado(), s = g.find((x) => x.id === sel?.m); return g.length ? [s || g[0]] : []; }
   const W = muroActivo();
@@ -2040,12 +2047,24 @@ escena.addEventListener('pointerup', (e) => {
   // El motor captura el puntero al arrastrar: se busca la cara que está bajo el cursor.
   const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]');
   const nuevo = f ? desdeRef(f.dataset.ref) : null;
+  if (herr.startsWith('div') && aislado) { dividir3d(e, nuevo); return; }
   if (nuevo?.tipo === 'frente' && nuevo.m === focoEditor() && modulo(nuevo.m)?.tipo !== 'esquinero') { sel = nuevo; alternarFrenteEd(nuevo); return; }
   sel = nuevo;
   if (sel?.tipo === 'cubierta') sel.cara = { front: 'frente', back: 'atras', left: 'izq', right: 'der' }[f.dataset.cara] || null; // la cara tocada se puede extruir
   render();
   if (sel?.tipo === 'cubierta' && sel.cara) { orientarHacia(caraCubierta(modulo(sel.m), sel.cara).n); aviso(`Cara ${LADOS_CUB[sel.cara]} de la cubierta: arrastra la manija ⇆ (o la cara) para extruirla.`); }
 });
+// Dividir una sección en el 3D de «Ver solo este mueble» (dueño, 2026-11-28): el punto tocado se pasa a medidas del
+// mueble (x desde su costado izquierdo mirando el frente, y desde el piso de su elevación), igual que en Frente.
+function dividir3d(e, s) {
+  const m = s?.m && modulo(s.m);
+  if (!m || s.tipo !== 'frente' || m.tipo === 'esquinero' || m.artefacto) { aviso(m?.tipo === 'esquinero' ? 'El esquinero se cambia desde su panel; sus secciones de los lados sí se dividen.' : 'Toca una puerta, un cajón o una sección abierta para dividirla.'); return; }
+  const p = st.pick(e.clientX, e.clientY); if (!p) return;
+  const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0));
+  const ly = p.y - (+m.elevacion || 0);
+  cambiar(() => (herr === 'div-v' ? dividirV(m, s.col, lx) : dividirH(m, s.col, s.fila, ly)));
+  sel = { tipo: 'frente', m: m.id, col: s.col, fila: s.fila }; render();
+}
 // ----- selección múltiple
 const idsSel = () => (sel?.tipo === 'multi' ? sel.ids : sel?.m && sel.tipo !== 'muro' ? [sel.m] : []);
 function seleccionarVarios(ids, sumar = false) {
@@ -2568,7 +2587,7 @@ function bloqueGrupo(m) {
   if (sec && g.every((x) => x.id === esq || x.anexo?.esq === esq)) return ''; // sección de un esquinero sin más muebles: es parte de él
   const otros = g.filter((x) => x.id !== esq && x.anexo?.esq !== esq && x.id !== m.id).length; // muebles que quedarían en el grupo
   return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Parte de un mueble agrupado · ${g.length} piezas</p>
-    <label class="ed-campo ancho2">Nombre del mueble<input type="text" data-k="grupo_nombre" value="${esc(m.grupo_nombre || 'Mueble en L')}"></label>
+    <label class="ed-campo">Nombre del mueble<input type="text" data-k="grupo_nombre" value="${esc(m.grupo_nombre || 'Mueble en L')}"></label>
     <div class="ed-botones"><button data-a="sel-grupo">Seleccionar el mueble completo</button>${otros > 1 && !sec ? `<button data-a="sacar-grupo">Sacar ${e ? 'el esquinero' : 'este mueble'} del grupo</button>` : ''}<button data-a="desagrupar-mueble">Separar todo</button></div>
     <p class="ed-ayuda">Agrupados se mueven y giran juntos. ${otros > 1 && !sec ? `<b>Sacar del grupo</b> suelta solo ${e ? 'el esquinero (con sus secciones)' : 'este mueble'}; ` : ''}<b>Separar todo</b> deja cada mueble libre para moverlo aparte.${sec ? ' Esta sección es parte del esquinero: se mueve con él.' : ''} Ctrl+Z lo deshace.</p></div>`;
 }
@@ -2576,19 +2595,21 @@ function bloqueGrupo(m) {
 // Ver solo este mueble, desde sus 4 lados (dueño, 2026-11-25)
 function bloqueAislar(m) {
   if (v34 || vista === 'planta' || vista === 'inferior') return '';
-  if (!aislado || !grupoAislado().some((x) => x.id === m.id)) return `<div class="ed-plantilla" style="margin-top:12px"><div class="ed-botones"><button data-a="aislar">Ver solo este mueble</button></div>
-    <p class="ed-ayuda">Oculta lo demás para trabajar este mueble: en 3D lo ves de frente, atrás y de cada lado; en el plano (Frente) lo divides y le agregas puertas, cajones y repisas.</p></div>`;
-  return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Solo este mueble</p>
+  const conG = grupoConOtros(m);
+  if (!aislado || !grupoAislado().some((x) => x.id === m.id)) return `<div class="ed-plantilla" style="margin-top:12px"><div class="ed-botones"><button data-a="aislar">Ver solo este mueble</button>${conG ? '<button data-a="aislar-grupo">Ver solo este grupo</button>' : ''}</div>
+    <p class="ed-ayuda">Oculta lo demás para trabajar este mueble${conG ? ' (o todo su grupo)' : ''}: en 3D lo ves de frente, atrás y de cada lado, y lo divides y le cambias puertas, cajones y repisas; en el plano (Frente), con cotas.</p></div>`;
+  return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">${aisladoG ? `Solo el grupo · ${esc(m.grupo_nombre || 'Mueble en L')}` : 'Solo este mueble'}</p>
+    ${conG ? `<div class="ed-botones"><button data-a="aislar"${aisladoG ? '' : ' class="ed-primario"'}>Solo este mueble</button><button data-a="aislar-grupo"${aisladoG ? ' class="ed-primario"' : ''}>Solo este grupo</button></div>` : ''}
     ${vista === '3d' ? '<div class="ed-botones"><button data-a="lado:frente">Frente</button><button data-a="lado:atras">Atrás</button><button data-a="lado:izq">Izquierda</button><button data-a="lado:der">Derecha</button></div>' : ''}
     <div class="ed-botones">${vista === '3d' ? '<button data-a="aislar-plano" class="ed-primario">Editar en el plano (Frente)</button>' : '<button data-a="aislar-3d">Verlo en 3D</button>'}<button data-a="aislar-salir">Volver al proyecto (Esc)</button></div>
-    <p class="ed-ayuda">${vista === '3d' ? 'En el plano funcionan todas las herramientas: Dividir |, Dividir —, cotas y arrastrar divisiones.' : 'Usa Dividir | y Dividir — de la barra, arrastra las divisiones o escribe las cotas.'}${m.tipo === 'esquinero' || m.anexo ? ' Las secciones de los lados del esquinero se eligen en su panel y se editan una a una.' : ''}</p></div>`;
+    <p class="ed-ayuda">${vista === '3d' ? 'Aquí mismo: Dividir | o Dividir — de la barra y clic en una puerta o cajón lo parte donde tocas (imán a la mitad); toca una sección para cambiarla a puerta, cajón o abierta, y una división + Supr para quitarla. En el plano (Frente) además hay cotas y se arrastran las divisiones.' : 'Usa Dividir | y Dividir — de la barra, arrastra las divisiones o escribe las cotas.'}${aisladoG && vista === 'frente' ? ' En el plano se ve el mueble elegido del grupo; toca otro en 3D para editarlo.' : ''}${m.tipo === 'esquinero' || m.anexo ? ' Las secciones de los lados del esquinero se eligen en su panel y se editan una a una.' : ''}</p></div>`;
 }
 function verLado(m, lado) { // gira la cámara para mirar esa cara del mueble (por el camino corto)
   const r = +m.rotacion || 0, obj = { frente: -r, atras: 180 - r, izq: 90 - r, der: -90 - r }[lado];
   const [, ry] = st.angles, d = ((((obj - ry) % 360) + 540) % 360) - 180;
   st.view(-12, ry + d);
 }
-function salirAislado() { aislado = null; render(); encuadrar(true); dibujarPlano(); }
+function salirAislado() { aislado = null; aisladoG = false; if (herr.startsWith('div')) setHerr('sel'); render(); encuadrar(true); dibujarPlano(); }
 
 // Panel del módulo esquinero: solución de esquina, medidas de cada lado y cajones
 function panelEsquinero(m) {
@@ -3037,10 +3058,11 @@ $('#props').addEventListener('click', (e) => {
   if (a.startsWith('cortar:')) { cortarCostado(a.slice(7)); return; }
   if (a === 'borrar-parte') { borrarParte(); return; }
   if (a === 'unir-costado') { const p = sel.p; cambiar(() => { delete m.partes[p]; if (!Object.keys(m.partes).length) delete m.partes; }); sel = { tipo: 'pieza', m: m.id, p }; render(); return; }
+  if (a === 'aislar-grupo') { aisladoG = true; aislado = m.id; if (vista !== '3d') setVista('3d'); aislado = m.id; render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo el grupo «${m.grupo_nombre || 'Mueble en L'}»: toca cualquier mueble para editarlo. Esc vuelve al proyecto.`); return; }
   if (a === 'aislar') {
-    aislado = m.id;
+    aisladoG = false; aislado = m.id;
     if (vista === 'frente') { pan2d.frente = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en el plano: divídelo y agrégale puertas, cajones o repisas. Esc vuelve al proyecto.`); return; }
-    render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo «${m.nombre}»: míralo desde sus 4 lados o edítalo en el plano con los botones del panel. Esc vuelve al proyecto.`); return;
+    render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo «${m.nombre}»: míralo desde sus 4 lados; Dividir | o Dividir — y clic en una puerta o cajón lo parte aquí mismo. Esc vuelve al proyecto.`); return;
   }
   if (a === 'aislar-plano' || a === 'aislar-3d') { const id = aislado; pan2d.frente = [0, 0]; zoom = 1; setVista(a === 'aislar-plano' ? 'frente' : '3d'); aislado = id; render(); encuadrar(true); dibujarPlano(); if (a === 'aislar-3d') verLado(m, 'frente'); return; }
   if (a === 'aislar-salir') { salirAislado(); return; }
@@ -3162,7 +3184,7 @@ function borrarSel() {
 function setVista(v) {
   const salia34 = !!v34;
   v34 = null; // cualquier botón de vista (también 3D) sale de la vista 3/4: vuelven la cubierta y la cámara libre
-  if (v !== '3d' && v !== 'frente') aislado = null; // «Ver solo este mueble» sigue en 3D y Frente; Planta y Abajo lo cierran
+  if (v !== '3d' && v !== 'frente') { aislado = null; aisladoG = false; } // «Ver solo este mueble» sigue en 3D y Frente; Planta y Abajo lo cierran
   vista = v;
   $$('[data-vista]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vista === v)));
   lienzo.classList.toggle('frente', v === 'frente');
@@ -3189,10 +3211,11 @@ function setHerr(h) {
     muroFrente = sel.i; opcionesMuroFrente(); if (vista === 'frente') { render(); encuadrar(true); } // dividir el muro elegido
   }
   const necesita = h === 'muros' ? 'planta' : h.startsWith('div') ? 'frente' : (h === 'dibujar' || h === 'medir') && vista === '3d' ? (h === 'medir' ? 'planta' : 'frente') : null;
-  if (necesita && vista !== necesita) setVista(necesita);
+  if (necesita && vista !== necesita && !(h.startsWith('div') && aislado && vista === '3d')) setVista(necesita); // en el 3D de «Ver solo este mueble» se divide ahí mismo
   estadoEl.textContent = ayuda();
 }
 function ayuda() {
+  if (vista === '3d' && herr.startsWith('div')) return `Clic en una puerta o cajón para dividirlo en ${herr === 'div-v' ? 'columnas' : 'filas'} donde tocas (imán a la mitad) · Esc o V vuelve a seleccionar`;
   if (vista === '3d') return 'Arrastra para girar · clic para seleccionar · rueda para acercar';
   if (vista === 'inferior') return 'Vista desde abajo · arrastra un lado del zócalo para cambiar su retiro, o el centro para moverlo · clic en una cota para escribirla';
   if (vista === 'planta') return {
