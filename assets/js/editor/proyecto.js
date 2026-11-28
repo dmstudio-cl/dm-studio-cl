@@ -1,5 +1,4 @@
 import { despiece } from './despiece.js';
-import { unionesL } from './modelo.js';
 import { optimizarDespiece } from './optimizador.js';
 import { tiposPosibles, tieneVecinos, cambiarTipoConVecinos, aplicarEsquinerosCliente } from './vecinos.js';
 // Proyectos de clientes en el editor: abrir desde el repo privado, ver y responder comentarios,
@@ -397,8 +396,6 @@ export function iniciarProyectos(ed) {
     try {
       // 1) Se lee la última versión del repo (por si se editó en Decap) y se reemplaza solo lo del editor.
       const modelo = ed.modelo();
-      const enL = unionesL(modelo); // directriz del dueño (2026-11-26): para una esquina está el módulo esquinero
-      if (enL.length) throw new Error(`«${enL[0].A.nombre}» y «${enL[0].B.nombre}» quedaron unidos en L. Para una esquina usa un módulo esquinero (Cocinas de referencia → «Módulo esquinero») y vuelve a publicar.`);
       const { raw, sha } = await leerProyecto(info.id);
       const v = (+raw.version || 1) + (silencio ? 0 : 1); // sin aviso: misma versión
       raw.modulos = modelo.modulos.map((m) => (m.materiales && Object.keys(m.materiales).length ? { ...m, materiales: JSON.stringify(m.materiales) } : (({ materiales, ...r }) => r)(m)));
