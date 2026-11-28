@@ -13,6 +13,7 @@ import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
 import { PLANTILLAS, ETIQUETAS, generar, parametrosIniciales, leerPlantilla, CERO_OK, SELECTS } from './plantillas.js';
 import { unirModulos } from './unir.js';
+import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
 import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
 import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion } from './vecinos.js';
@@ -2290,7 +2291,7 @@ function props() {
     P.innerHTML = `<div class="ed-props"><p class="tit">${mods.length} módulos</p><p class="sub">Selección múltiple</p>
       <ul class="ed-sel-lista">${mods.map((m) => `<li>${esc(m.nombre)} <small>${cm(m.ancho)} × ${cm(m.alto)}</small></li>`).join('')}</ul>
       <div class="ed-botones"><button data-a="unir" class="ed-primario">Unir en un mueble</button><button data-a="agrupar">Agrupar como un mueble (en L)</button><button data-a="borrar-multi" class="peligro">Eliminar ${mods.length}</button></div>
-      <p class="ed-ayuda" id="unir-aviso"><b>Unir</b>: módulos uno junto al otro en la misma pared, con el mismo alto y zócalo; quedan con un solo cuerpo y una sola cubierta.<br><b>Agrupar</b>: para muebles en L o que no miran hacia el mismo lado; cada parte conserva su forma, pero se mueven y giran juntas como un solo mueble.</p></div>`;
+      <p class="ed-ayuda" id="unir-aviso"><b>Unir</b>: módulos uno junto al otro en la misma pared, con el mismo alto y zócalo; quedan con un solo cuerpo y una sola cubierta.<br><b>Agrupar</b>: muebles que miran hacia cualquier lado (en L, una torre junto a un basal…), tocándose o uno frente al otro con un espacio sin nada entre medio; cada parte conserva su forma, pero se mueven y giran juntas.</p></div>`;
     return;
   }
   if (sel.tipo === 'suelo') { // suelo del espacio: su material (palmeta, baldosa…) se elige en la pestaña Materiales
@@ -2348,10 +2349,7 @@ function props() {
       <label class="ed-check"><input type="checkbox" data-pk="cocina"${pl.p.cocina ? ' checked' : ''}> Hueco para cocina (76 cm)</label>` : ''}
       <div class="ed-botones"><button data-a="desagrupar">Desagrupar (editar libre)</button><button data-a="borrar-cocina" class="peligro">Eliminar ${esIsla ? 'esta isla' : 'esta cocina'}</button></div>
       </div>` : '';
-    const g = grupoDe(m);
-    const bloqueG = m.grupo ? `<div class="ed-plantilla"><p class="sub">Parte de un mueble agrupado · ${g.length} piezas</p>
-      <label class="ed-campo ancho2">Nombre del mueble<input type="text" data-k="grupo_nombre" value="${esc(m.grupo_nombre || 'Mueble en L')}"></label>
-      <div class="ed-botones"><button data-a="sel-grupo">Seleccionar el mueble completo</button><button data-a="desagrupar-mueble">Separar las piezas</button></div></div>` : '';
+    const bloqueG = bloqueGrupo(m);
     h = `${bloquePl}${bloqueG}<p class="tit">${esc(m.nombre)}</p><p class="sub">${sel.tipo === 'cuerpo' ? 'Cuerpo' : 'Módulo'}</p>
       <div class="ed-campos">
         <label class="ed-campo ancho2">Nombre<input type="text" data-k="nombre" value="${esc(m.nombre)}"></label>
@@ -2467,6 +2465,7 @@ function props() {
   // Techo y soporte también al tocar una sección, una pieza o el soporte (ej. el nicho del microondas)
   if (['modulo', 'cuerpo', 'frente', 'pieza', 'soporte', 'repisa', 'zocalo'].includes(sel.tipo) && m && !m.artefacto) h += bloqueAbrir(m);
   if (m && !m.artefacto && sel.tipo !== 'artefacto') h += bloqueAislar(m); // «Ver solo este mueble» al tocar cualquier parte
+  if (m && sel.tipo !== 'artefacto' && !['modulo', 'cuerpo'].includes(sel.tipo)) h += bloqueGrupo(m); // desagrupar desde cualquier parte
   // Girar el mueble desde cualquiera de sus partes (en 3D, al tocar el mueble se elige una parte y antes no había cómo girarlo)
   if (['frente', 'pieza', 'soporte', 'repisa', 'zocalo', 'cubierta'].includes(sel.tipo) && m && !m.artefacto) {
     h += `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Girar el mueble · ${esc(m.nombre)}</p>
@@ -2561,6 +2560,19 @@ function bloqueAbrir(m) {
     <p class="ed-ayuda">Con el mueble seleccionado, toca una puerta o un cajón para abrirlo o cerrarlo, como en el portal del cliente: así llegas a las repisas y divisiones de adentro.</p></div>`;
 }
 
+// Mueble agrupado (dueño, 2026-11-28): sacar solo este o separar todo, al tocar cualquier parte (también el esquinero)
+function bloqueGrupo(m) {
+  if (!m?.grupo) return '';
+  const g = grupoDe(m), sec = !!m.anexo, e = m.tipo === 'esquinero';
+  const esq = sec ? m.anexo.esq : e ? m.id : null;
+  if (sec && g.every((x) => x.id === esq || x.anexo?.esq === esq)) return ''; // sección de un esquinero sin más muebles: es parte de él
+  const otros = g.filter((x) => x.id !== esq && x.anexo?.esq !== esq && x.id !== m.id).length; // muebles que quedarían en el grupo
+  return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Parte de un mueble agrupado · ${g.length} piezas</p>
+    <label class="ed-campo ancho2">Nombre del mueble<input type="text" data-k="grupo_nombre" value="${esc(m.grupo_nombre || 'Mueble en L')}"></label>
+    <div class="ed-botones"><button data-a="sel-grupo">Seleccionar el mueble completo</button>${otros > 1 && !sec ? `<button data-a="sacar-grupo">Sacar ${e ? 'el esquinero' : 'este mueble'} del grupo</button>` : ''}<button data-a="desagrupar-mueble">Separar todo</button></div>
+    <p class="ed-ayuda">Agrupados se mueven y giran juntos. ${otros > 1 && !sec ? `<b>Sacar del grupo</b> suelta solo ${e ? 'el esquinero (con sus secciones)' : 'este mueble'}; ` : ''}<b>Separar todo</b> deja cada mueble libre para moverlo aparte.${sec ? ' Esta sección es parte del esquinero: se mueve con él.' : ''} Ctrl+Z lo deshace.</p></div>`;
+}
+
 // Ver solo este mueble, desde sus 4 lados (dueño, 2026-11-25)
 function bloqueAislar(m) {
   if (v34 || vista === 'planta' || vista === 'inferior') return '';
@@ -2618,7 +2630,7 @@ function panelEsquinero(m) {
     ${g.sol === '1' ? (() => { const b = bandejaGiratoria(g), hz = holgurasBandeja(g, b); return `<p class="ed-ayuda">Bandejas: Ø ${cm(2 * b.r)} cm (se piden cuadradas de ${cm(2 * b.r)} × ${cm(2 * b.r)}). De su borde a los costados: ${cm(hz.latA)} y ${cm(hz.latB)} cm; a las traseras: ${cm(hz.trasA)} y ${cm(hz.trasB)} cm. Las puertas mandan: al cambiar el diámetro o la hoja, cambian las 2 hojas, el esquinero y el basal de al lado. En Planta, toca la bandeja para ver sus cotas.${(() => { const he = hojasEditables(m, g); return he && Math.abs(he.a - he.b) > .5 ? ` Ojo: las 2 hojas deben ser iguales (hoy ${cm(he.a)} y ${cm(he.b)}); escribe la hoja para igualarlas.` : ''; })()}</p>`; })() : ''}
     ${g.sol === '3' ? (() => { const k = cajonSpaceCorner(g), c = CORREDERAS_LARGOS.filter((l) => l <= Math.min(k.latA, k.latB)).pop(); return `<p class="ed-ayuda">Cajón en diagonal: caja de ${cm(Math.min(k.latA, k.latB))} cm de largo, pasillo de ${cm(k.pasillo)} cm. Corredera: ${c ? `${c} cm` : 'ninguna cabe'}${c && Math.min(k.latA, k.latB) - c > 10 ? ' (la caja es bastante más larga: si quieres, busca una corredera más larga en Imperial)' : ''}.</p>`; })() : ''}
     ${(() => { const he = hojasEditables(m, g); if (!he) return ''; const fuera = [he.a, he.b].some((w) => w < he.rango[0] - .15 || w > he.rango[1] + .15); return `<p class="ed-ayuda${fuera ? ' ed-error' : ''}">${g.sol === '3' ? 'Puertas laterales' : 'Hojas'}: de ${he.rango[0]} a ${he.rango[1]} cm cada una${fuera ? ' · alguna está fuera de ese rango' : ''}. Al cambiar una, el lado se alarga o se acorta y el rincón queda en su lugar.</p>`; })()}
-    ${bloqueAislar(m)}
+    ${bloqueAislar(m)}${bloqueGrupo(m)}
     <p class="ed-ayuda">Lado 1 = el que va junto al muro de atrás; lado 2 = el que sale hacia adelante junto al muro del costado. El fondo de cada lado es el del cuerpo, como la profundidad de un basal. Al cambiar un largo, el rincón queda en su lugar.</p>
     <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 40 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : 'todo el basal (puerta lateral)'}`).join(' · ')}.</p>` : ''}</div>`;
 }
@@ -2933,9 +2945,9 @@ $('#props').addEventListener('click', (e) => {
   if (b.dataset.a === 'ver-muro') { muroFrente = sel.i; sel = null; setVista('frente'); return; }
   if (b.dataset.a === 'agrupar') {
     const ids = sel.ids, gid = uid('g'), nombre = 'Mueble en L';
-    { // directriz del dueño (2026-11-26): 2 basales no se unen en L; para una esquina está el módulo esquinero
-      const ms = modelo.modulos.filter((m) => ids.includes(m.id) && !m.artefacto), giros = new Set(ms.filter((m) => m.tipo !== 'esquinero').map((m) => (((+m.rotacion || 0) % 360) + 360) % 360));
-      if (!ms.some((m) => m.tipo === 'esquinero') && giros.size > 1) { aviso('Para una esquina usa un módulo esquinero (Cocinas de referencia → «Módulo esquinero»): 2 basales no se unen en L.'); return; }
+    { // dueño (2026-11-28, reemplaza la regla del 2026-11-26): cualquier giro, si cada mueble toca a otro o lo tiene enfrente sin nada entre medio
+      const r = revisarAgrupar(modelo, ids.map(modulo).filter(Boolean));
+      if (r.error) { const el = $('#unir-aviso'); if (el) { el.textContent = r.error; el.classList.add('ed-error'); } aviso(r.error); return; }
     }
     let pegados = 0;
     cambiar((d) => {
@@ -2948,7 +2960,8 @@ $('#props').addEventListener('click', (e) => {
     return;
   }
   if (b.dataset.a === 'sel-grupo') { seleccionarVarios(grupoDe(modulo(sel.m)).map((x) => x.id)); return; }
-  if (b.dataset.a === 'desagrupar-mueble') { const g = modulo(sel.m).grupo; cambiar((d) => d.modulos.forEach((m) => { if (m.grupo === g) { delete m.grupo; delete m.grupo_nombre; delete m.vecino_a; delete m.vecino_b; } })); return; }
+  if (b.dataset.a === 'desagrupar-mueble') { const g = modulo(sel.m).grupo; cambiar((d) => separarGrupo(d, g)); aviso('Grupo separado: cada mueble se mueve por su cuenta. Ctrl+Z deshace.'); return; }
+  if (b.dataset.a === 'sacar-grupo') { const id = sel.m; cambiar((d) => { const x = d.modulos.find((o) => o.id === id); if (x) sacarDelGrupo(d, x); }); aviso('Sacado del grupo: ahora se mueve por su cuenta. Ctrl+Z deshace.'); return; }
   if (b.dataset.a === 'unir') {
     const ids = sel.ids, r = unirModulos(ids.map(modulo));
     if (r.error) { $('#unir-aviso').innerHTML = esc(r.error) + (r.giro ? ' <button data-a="agrupar" class="ed-primario">Agrupar ahora</button>' : ''); $('#unir-aviso').classList.add('ed-error'); aviso(r.error); return; }
