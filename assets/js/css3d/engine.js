@@ -277,6 +277,22 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
       if (!ortho && P > 0) { const per = new DOMMatrix(); per.m34 = -1 / P; M = per.multiply(M); }
       return M;
     },
+    // Punto 3D (cm, y hacia arriba) de la cara bajo el cursor: se invierte la transformación CSS de la cara
+    // (homografía de su plano a la pantalla). Devuelve { ref, x, y, z } o null. Lo usan los pines del portal y el editor.
+    pick(clientX, clientY) {
+      const face = document.elementFromPoint(clientX, clientY)?.closest('.c3-f[data-ref]');
+      if (!face || !el.contains(face)) return null;
+      const mat = (n) => { const t = getComputedStyle(n).transform; return new DOMMatrix(t === 'none' ? undefined : t); };
+      let local = mat(face);
+      for (let n = face.parentElement; n && n !== rig; n = n.parentElement) local = mat(n).multiply(local);
+      const T = this.proyeccion().multiply(local), r = el.getBoundingClientRect();
+      const sx = clientX - (r.left + r.width / 2), sy = clientY - (r.top + r.height / 2);
+      const a = [[T.m11 - sx * T.m14, T.m21 - sx * T.m24], [T.m12 - sy * T.m14, T.m22 - sy * T.m24]], b = [sx * T.m44 - T.m41, sy * T.m44 - T.m42];
+      const det = a[0][0] * a[1][1] - a[0][1] * a[1][0]; if (Math.abs(det) < 1e-9) return null;
+      const u = (b[0] * a[1][1] - a[0][1] * b[1]) / det, v = (a[0][0] * b[1] - b[0] * a[1][0]) / det;
+      const p = local.transformPoint(new DOMPoint(u, v, 0, 1)), s = this.scale;
+      return { ref: face.dataset.ref, x: p.x / s, y: -p.y / s, z: p.z / s };
+    },
     get el() { return el; },
     get faceCount() { return faces.length; },
     // Centro del mueble (cm, y hacia arriba) y tamaño de referencia para encuadrar.
