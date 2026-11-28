@@ -7,7 +7,7 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, colorCholguan } from './modelo.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
@@ -41,7 +41,7 @@ let sel = null;            // { tipo: 'modulo'|'zocalo'|'cuerpo'|'frente'|'tirad
 let vista = '3d';          // '3d' | 'frente' | 'planta'
 let herr = 'sel';          // 'sel' | 'dibujar' | 'div-v' | 'div-h' | 'muros' | 'medir'
 let medF = null, cursorF = null; // huincha en Frente: primer punto y cursor
-let aislado = null; // «Ver solo este mueble» (dueño, 2026-11-25): id del mueble que se ve solo en 3D, desde sus 4 lados
+let aislado = null; // «Ver solo este mueble» (dueño, 2026-11-25): id del mueble que se ve solo (en 3D desde sus 4 lados, o en Frente para editarlo)
 let v34 = null; // vista fija 3/4 del interior de un esquinero: { id, abiertos: [claves] }
 let zoom = 1;
 const pan2d = { planta: [0, 0], frente: [0, 0] }; // desplazamiento de la vista en Planta y Frente (cm)
@@ -344,8 +344,15 @@ function bloqueTechoSoportes(m) {
       ${opciones('mat|cuerpo|techo', 'Color del techo', m.materiales?.['cuerpo|techo'] || '', opcionesMelamina('Como el cuerpo'), 'ancho2')}
       ${opciones('sin_soporte', 'Soporte delantero (barra de 10 cm)', sinSoporte ? 'si' : '', { '': 'Con soporte', si: 'Sin soporte' }, 'ancho2')}
       ${opciones('mat|soporte', 'Color del soporte', m.materiales?.soporte || '', opcionesMelamina('Como el cuerpo'), 'ancho2')}
-    </div>
+    </div>${bloqueTrasera(m)}
     <p class="ed-ayuda">El techo es una placa de melamina arriba del mueble (ej. sobre el nicho del microondas o una torre).${lleva && m.cubierta ? ' <b>Este mueble lleva cubierta: el techo queda debajo de ella</b> (desmarca «Lleva cubierta» si quieres verlo).' : ''} Se guardan en este mueble y se cotizan en su melamina.</p></div>`;
+}
+// Trasera (dueño, 2026-11-28): cholguán 3 mm por detrás (tapa los cantos y el soporte de pino; solo colores de cholguán)
+// o melamina 15 mm entre los costados (cualquier color, va a la plancha de esa melamina; el interior pierde 1,5 cm)
+function bloqueTrasera(m) {
+  if (m.tipo === 'isla' || m.tipo === 'esquinero' || m.anexo) return '';
+  return `<div class="ed-campos">${opciones('trasera', 'Trasera', m.trasera === 'melamina' ? 'melamina' : '', { '': 'Cholguán 3 mm (por detrás)', melamina: 'Melamina 15 mm (entre los costados)' }, 'ancho2')}</div>
+    <p class="ed-ayuda">${m.trasera === 'melamina' ? 'Melamina: acepta cualquier color y se cotiza en la plancha de esa melamina. Va entre los costados, sobre la base: el interior pierde 1,5 cm de fondo.' : 'Cholguán: se atornilla por detrás de los costados, desde abajo del cuerpo hasta arriba, y tapa el soporte de pino. Solo acepta colores que existen en cholguán (blanco, carvalo, cerezo, nogal amazónico…).'}</p>`;
 }
 // Repisas de cada sección del mueble (sin cajones), con − y + (también se cambian tocando la sección)
 function bloqueRepisas(m) {
@@ -381,6 +388,10 @@ function aplicarMaterial(dest, mid) {
     return;
   }
   const m = modulo(dest.m); if (!m) return;
+  if (dest.k === 'cuerpo|fondo' && !traseraMelamina(m) && m.tipo !== 'esquinero') { // trasera de cholguán: solo colores que existen en cholguán
+    const c = colorCholguan(mid), hay = !mid.startsWith('color:') && !mid.startsWith('liston:') && (!codigosCholguan || codigosCholguan.has(c));
+    if (!hay) { aviso(`No hay cholguán ${nombreMaterial(mid)}: la trasera sigue como está. Si la quieres en ese color, cámbiala a «Melamina 15 mm» en el panel de la trasera (se cotiza como melamina).`); return; }
+  }
   cambiar(() => { m.materiales = { ...(m.materiales || {}), [dest.k]: mid }; });
   aviso(`${nombreMaterial(mid)} aplicado en ${nombreClave(dest.k)} de «${m.nombre}». Ctrl+Z deshace.`);
   if (!$('#tab-mat').hidden) pintarMateriales();
@@ -816,7 +827,7 @@ function selRef() {
 // (mirando el muro desde adentro). u = a lo largo del muro (izq → der), n = hacia adentro del espacio.
 let muroFrente = null; // índice del muro o null (= mueble seleccionado / todos)
 function muroActivo() {
-  if (muroFrente == null) return null;
+  if (muroFrente == null || aislado) return null; // «solo este mueble»: se ve suelto, sin el muro
   const w = murosDe(modelo.espacio)[muroFrente];
   if (!w || w.oculto) { muroFrente = null; return null; }
   return { ...w, ...ejeMuro(w) };
@@ -1022,12 +1033,17 @@ function moverFrente(m, dx) {
 }
 // Electrodomésticos en la vista Frente, con su posición horizontal fx (centro) en coordenadas de la vista
 function objetosFrente() {
+  if (aislado) return [];
   const W = muroActivo();
   if (!W) return sel?.m && sel.tipo !== 'muro' && modulo(sel.m) ? [] : (modelo.objetos || []).map((o) => ({ ...o, fx: +o.x }));
   return (modelo.objetos || []).map((o) => ({ ...o, fx: proyS(W, +o.x, +o.z), t: +o.x * W.n[0] + +o.z * W.n[1] - W.linea }))
     .filter((o) => o.t > -5 && o.t < 120 && o.fx + o.ancho / 2 > -5 && o.fx - o.ancho / 2 < W.largo + 5);
 }
+// «Ver solo este mueble» (dueño, 2026-11-28): el mueble y, si es un esquinero, las secciones de sus lados (anexos).
+// En Frente se ve uno a la vez: el que está elegido dentro del grupo (así la sección se divide como un basal).
+const grupoAislado = () => { const m = modulo(aislado); if (!m) { aislado = null; return []; } const e = m.anexo ? modulo(m.anexo.esq) || m : m; return [e, ...modelo.modulos.filter((x) => x.anexo?.esq === e.id)]; };
 function modulosFrente() {
+  if (aislado) { const g = grupoAislado(), s = g.find((x) => x.id === sel?.m); return g.length ? [s || g[0]] : []; }
   const W = muroActivo();
   if (W) return modelo.modulos.filter((m) => enMuro(m, W));
   const s = sel && sel.tipo !== 'muro' ? modulo(sel.m) : null;
@@ -1036,7 +1052,7 @@ function modulosFrente() {
 // Vista «Abajo»: el mueble seleccionado visto desde el piso (sin girar), para ver y ajustar el marco del zócalo
 const moduloInferior = () => { const m = sel?.m && modulo(sel.m); return m && !m.artefacto ? m : null; };
 function modeloVista() {
-  if (aislado && vista === '3d' && !v34) { const m = modulo(aislado); if (m) return { ...modelo, espacio: null, objetos: [], modulos: [m] }; aislado = null; }
+  if (aislado && vista === '3d' && !v34) { const g = grupoAislado(); if (g.length) return { ...modelo, espacio: null, objetos: [], modulos: g }; }
   if (vista === 'inferior') { const m = moduloInferior(); return { ...modelo, espacio: null, objetos: [], modulos: m ? [{ ...m, x: 0, z: 0, rotacion: 0, elevacion: 0 }] : [] }; }
   if (vista !== 'frente') return modelo;
   const W = muroActivo();
@@ -1050,7 +1066,7 @@ function modeloVista() {
 }
 function opcionesMuroFrente() {
   const s = $('#muro-frente'), ws = murosDe(modelo.espacio).filter((w) => !w.oculto);
-  s.hidden = vista !== 'frente' || !ws.length;
+  s.hidden = vista !== 'frente' || !ws.length || !!aislado; // con «solo este mueble» no se elige muro
   s.innerHTML = `<option value="">Mueble seleccionado / todos</option>${ws.map((w) => `<option value="${w.i}"${muroFrente === w.i ? ' selected' : ''}>Muro ${w.i + 1}${w.etiqueta ? ' · ' + esc(w.etiqueta) : ''} · ${cm(w.largo)} cm</option>`).join('')}`;
 }
 $('#muro-frente').addEventListener('change', (e) => {
@@ -1111,7 +1127,8 @@ function render({ panel = true } = {}) {
   const fo = focoEditor(); if (abiertosEd.id !== fo) abiertosEd = { id: fo, claves: [], activo: false }; // otro mueble: todo cerrado
   const abrirFoco = fo && abiertosEd.activo && modulo(fo)?.tipo !== 'esquinero' ? { id: fo, abiertos: abiertosEd.claves } : null;
   dibujar(st, conCliente(mv), { abrir: abrirFoco, capas: vista === 'frente' || vista === 'inferior' ? { ...capas, muros: false } : v34 ? { ...capas, cantoMuro: false } : capas, mats: mats(), sel: v34 ? null : selRef(), fabricacion: true, interior: v34, pisoClic: true });
-  if (fo) st.rig.querySelectorAll('.c3-f[data-ref]').forEach((f) => { const r = f.dataset.ref; if (!r.startsWith(`${fo}|`) && !/^(muro|vano|suelo)(\||$)/.test(r)) f.classList.add('c3-tenue-ed'); }); // los demás, semitransparentes
+  const ve = fo ? [fo] : v34 ? [v34.id, ...modelo.modulos.filter((x) => x.anexo?.esq === v34.id).map((x) => x.id)] : null; // vista 3/4: el esquinero y sus secciones
+  if (ve) st.rig.querySelectorAll('.c3-f[data-ref]').forEach((f) => { const r = f.dataset.ref; if (!ve.some((id) => r.startsWith(`${id}|`)) && !/^(muro|vano|suelo)(\||$)/.test(r)) f.classList.add('c3-tenue-ed'); }); // los demás, semitransparentes
   const fuera = fueraCliente(); // muebles que el cliente no cotiza: atenuados (siguen editables)
   if (fuera.size) st.rig.querySelectorAll('[data-ref]').forEach((f) => { if (fuera.has(f.dataset.ref.split('|')[0])) f.classList.add('c3-fuera'); });
   if (vista !== 'inferior' && (vista === 'frente' || !murosDe(modelo.espacio).length || !capas.muros)) pisoGrilla(mv); // desde abajo el piso taparía el mueble
@@ -2077,7 +2094,8 @@ function pintarBiblio() {
   for (const [id, def] of Object.entries(TIRADORES)) biblio.append(botonTirador(id, def, def.nombre));
 }
 pintarBiblio();
-leerPrecios().then((cfg) => { catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id); pintarBiblio(); if (sel?.tipo === 'cubierta') props(); }).catch(() => {});
+let codigosCholguan = null; // colores de cholguán de la configuración (se leen con la sesión de GitHub)
+leerPrecios().then((cfg) => { codigosCholguan = cfg?.cholguan ? new Set(cfg.cholguan.map((x) => x.codigo).filter((c) => c && c !== '*')) : null; catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id); pintarBiblio(); if (sel?.tipo === 'cubierta') props(); }).catch(() => {});
 biblio.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-tirador]'); if (!b) return;
   e.preventDefault();
@@ -2392,7 +2410,9 @@ function props() {
       <div class="ed-botones"><button data-a="rot-">⟲ 90°</button><button data-a="rot+">⟳ 90°</button><button data-a="centrar">Centrar</button><button data-a="borrar-tirador" class="peligro">Eliminar</button></div>`;
   } else if (sel.tipo === 'pieza') {
     const quitable = ['piso', 'techo', 'fondo', 'izq', 'der'].includes(sel.p);
-    h = `<p class="tit">${NOMBRE_PIEZA[sel.p] || sel.p}</p><p class="sub">${esc(m.nombre)} · tablero de ${+m.tablero || 15} mm</p>
+    const esTrasera = sel.p === 'fondo', tmS = traseraMelamina(m);
+    h = `<p class="tit">${esTrasera ? 'Trasera' : NOMBRE_PIEZA[sel.p] || sel.p}</p><p class="sub">${esc(m.nombre)} · ${esTrasera ? (tmS ? 'melamina de 15 mm entre los costados' : 'cholguán de 3 mm por detrás') : `tablero de ${+m.tablero || 15} mm`}</p>
+      ${esTrasera ? bloqueTrasera(m) : ''}
       ${sel.p === 'piso' ? '<p class="ed-ayuda">Si el mueble va apoyado sobre una cubierta u otro mueble, puedes quitar la base: el interior llega hasta abajo.</p>' : ''}
       ${sel.p === 'izq' || sel.p === 'der' ? bloquePartes(m, sel) : quitable ? '<div class="ed-botones"><button data-a="quitar-pieza" class="peligro">Quitar esta pieza (Supr)</button></div>' : ''}${bloqueMaterial()}`;
   } else if (sel.tipo === 'repisa') {
@@ -2420,7 +2440,8 @@ function props() {
   if (['frente', 'zocalo', 'cubierta', 'cuerpo', 'modulo', 'soporte'].includes(sel.tipo)) h += bloqueMaterial();
   if (['frente', 'cuerpo', 'modulo', 'repisa', 'cubierta'].includes(sel.tipo) && !m.artefacto) h += bloqueLuces(m);
   // Techo y soporte también al tocar una sección, una pieza o el soporte (ej. el nicho del microondas)
-  if (['modulo', 'cuerpo', 'frente', 'pieza', 'soporte', 'repisa', 'zocalo'].includes(sel.tipo) && m && !m.artefacto) h += bloqueAbrir(m) + bloqueAislar(m);
+  if (['modulo', 'cuerpo', 'frente', 'pieza', 'soporte', 'repisa', 'zocalo'].includes(sel.tipo) && m && !m.artefacto) h += bloqueAbrir(m);
+  if (m && !m.artefacto && sel.tipo !== 'artefacto') h += bloqueAislar(m); // «Ver solo este mueble» al tocar cualquier parte
   // Girar el mueble desde cualquiera de sus partes (en 3D, al tocar el mueble se elige una parte y antes no había cómo girarlo)
   if (['frente', 'pieza', 'soporte', 'repisa', 'zocalo', 'cubierta'].includes(sel.tipo) && m && !m.artefacto) {
     h += `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Girar el mueble · ${esc(m.nombre)}</p>
@@ -2517,19 +2538,20 @@ function bloqueAbrir(m) {
 
 // Ver solo este mueble, desde sus 4 lados (dueño, 2026-11-25)
 function bloqueAislar(m) {
-  if (vista !== '3d' || v34) return '';
-  if (aislado !== m.id) return `<div class="ed-plantilla" style="margin-top:12px"><div class="ed-botones"><button data-a="aislar">Ver solo este mueble</button></div>
-    <p class="ed-ayuda">Oculta lo demás para trabajar este mueble y verlo de frente, atrás y de cada lado.</p></div>`;
-  return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Solo este mueble · verlo desde</p>
-    <div class="ed-botones"><button data-a="lado:frente">Frente</button><button data-a="lado:atras">Atrás</button><button data-a="lado:izq">Izquierda</button><button data-a="lado:der">Derecha</button></div>
-    <div class="ed-botones"><button data-a="aislar-salir">Volver al proyecto (Esc)</button></div></div>`;
+  if (v34 || vista === 'planta' || vista === 'inferior') return '';
+  if (!aislado || !grupoAislado().some((x) => x.id === m.id)) return `<div class="ed-plantilla" style="margin-top:12px"><div class="ed-botones"><button data-a="aislar">Ver solo este mueble</button></div>
+    <p class="ed-ayuda">Oculta lo demás para trabajar este mueble: en 3D lo ves de frente, atrás y de cada lado; en el plano (Frente) lo divides y le agregas puertas, cajones y repisas.</p></div>`;
+  return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Solo este mueble</p>
+    ${vista === '3d' ? '<div class="ed-botones"><button data-a="lado:frente">Frente</button><button data-a="lado:atras">Atrás</button><button data-a="lado:izq">Izquierda</button><button data-a="lado:der">Derecha</button></div>' : ''}
+    <div class="ed-botones">${vista === '3d' ? '<button data-a="aislar-plano" class="ed-primario">Editar en el plano (Frente)</button>' : '<button data-a="aislar-3d">Verlo en 3D</button>'}<button data-a="aislar-salir">Volver al proyecto (Esc)</button></div>
+    <p class="ed-ayuda">${vista === '3d' ? 'En el plano funcionan todas las herramientas: Dividir |, Dividir —, cotas y arrastrar divisiones.' : 'Usa Dividir | y Dividir — de la barra, arrastra las divisiones o escribe las cotas.'}${m.tipo === 'esquinero' || m.anexo ? ' Las secciones de los lados del esquinero se eligen en su panel y se editan una a una.' : ''}</p></div>`;
 }
 function verLado(m, lado) { // gira la cámara para mirar esa cara del mueble (por el camino corto)
   const r = +m.rotacion || 0, obj = { frente: -r, atras: 180 - r, izq: 90 - r, der: -90 - r }[lado];
   const [, ry] = st.angles, d = ((((obj - ry) % 360) + 540) % 360) - 180;
   st.view(-12, ry + d);
 }
-function salirAislado() { aislado = null; render(); encuadrar(true); }
+function salirAislado() { aislado = null; render(); encuadrar(true); dibujarPlano(); }
 
 // Panel del módulo esquinero: solución de esquina, medidas de cada lado y cajones
 function panelEsquinero(m) {
@@ -2553,7 +2575,7 @@ function panelEsquinero(m) {
       ${S?.frenteCajon ? num('frente_cajon', 'Frente del cajón (por lado)', g.ld) : ''}
       ${g.sol === '3' ? opciones('hojas_lateral', 'Hojas de la puerta lateral', String(m.hojas_lateral || 'auto'), { auto: 'Automático (2 sobre 60 cm)', 1: '1 hoja', 2: '2 hojas' }, 'ancho2') : ''}
       ${g.sol === '3' ? `<div class="ed-repisas ancho2"><span>Repisas del trapecio (cada lado)</span><button data-a="esq-trap-" title="Quitar una repisa">−</button><b>${repisasTrap(m)}</b><button data-a="esq-trap+" title="Agregar una repisa">+</button></div>` : ''}
-      ${g.sol === '3' ? `<div class="ancho2"><p class="ed-ayuda" style="margin:6px 0 4px"><b>Secciones después de la puerta lateral</b> (se editan como un basal: puertas, cajones, divisiones, repisas)</p><div class="ed-botones">${['a', 'b'].map((l) => (g[`an${l}`] ? `<button data-a="esq-sec-ver:${l}">Editar la sección del lado ${l === 'a' ? 1 : 2} (${cm(g[`an${l}`])} cm)</button>` : `<button data-a="esq-sec:${l}">+ Sección en el lado ${l === 'a' ? 1 : 2}</button>`)).join('')}</div><p class="ed-ayuda">Para quitarla, elígela y bórrala: la puerta lateral vuelve a ocupar ese espacio.</p></div>` : ''}
+      ${g.sol && !g.aereo ? `<div class="ancho2"><p class="ed-ayuda" style="margin:6px 0 4px"><b>Secciones después de ${g.sol === '3' ? 'la puerta lateral' : 'la hoja'}</b> (se editan como un basal: puertas, cajones, divisiones, repisas${g.sol === '3' ? '' : '; el lado se alarga lo que mide la sección'})</p><div class="ed-botones">${['a', 'b'].map((l) => (g[`an${l}`] ? `<button data-a="esq-sec-ver:${l}">Editar la sección del lado ${l === 'a' ? 1 : 2} (${cm(g[`an${l}`])} cm)</button>` : `<button data-a="esq-sec:${l}">+ Sección en el lado ${l === 'a' ? 1 : 2}</button>`)).join('')}</div><p class="ed-ayuda">Para quitarla, elígela y bórrala: ${g.sol === '3' ? 'la puerta lateral vuelve a ocupar ese espacio' : 'el lado se acorta y el basal de al lado crece'}. Su ancho se cambia en su panel.</p></div>` : ''}
       ${num('x', 'Posición X', m.x, { min: -9999 })}${num('z', 'Posición Z (fondo)', m.z, { min: -9999 })}
       ${num('rotacion', 'Giro en planta', m.rotacion, { u: '°', step: 90, min: -360 })}
     </div>
@@ -2562,7 +2584,7 @@ function panelEsquinero(m) {
     <p class="ed-ayuda">Vale para todo el proyecto y el cliente la puede cambiar en su portal (pestaña Cubierta). La 45° cuesta más (mecanizado y desperdicio en diagonal); si el material de la cubierta no la permite, se cobra en 90°. Cada brazo es una sola tira hasta donde terminan los muebles de ese muro.</p>`}
     ${g.sol ? (v34?.id === m.id
       ? `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Vista 3/4 · abrir y cerrar</p><div class="ed-botones">${partesInterior(m, g).map((p) => `<button data-a="esq34:${p.key}"${v34.abiertos.includes(p.key) ? ' class="ed-primario"' : ''}>${esc(p.nombre)}</button>`).join('')}</div>
-        <div class="ed-botones"><button data-a="esq34-salir">Salir de la vista 3/4</button></div><p class="ed-ayuda">También con un clic sobre el cajón o la puerta. La vista queda fija; Esc sale.</p></div>`
+        <div class="ed-botones"><button data-a="esq34-salir">Salir de la vista 3/4</button></div><p class="ed-ayuda">También con un clic sobre el cajón o la puerta. Arrastra para girarla un poco (hasta 35° a cada lado); Esc sale.</p></div>`
       : '<div class="ed-botones"><button data-a="esq34-entrar" class="ed-primario">Ver por dentro (vista 3/4)</button></div>') : ''}
     <div class="ed-botones"><button data-a="esq-sugerido">Medidas sugeridas (${sug.ancho} × ${sug.profundidad})</button><button data-a="girar-" title="Girar 90° a la izquierda (R)">⟲ 90°</button><button data-a="girar+" title="Girar 90° a la derecha">⟳ 90°</button><button data-a="borrar-modulo" class="peligro">Eliminar</button></div>
     ${S && !['1', '3'].includes(g.sol) || g.sol === '1' ? `<p class="ed-ayuda">Línea de aire en el rincón entre las dos hojas: ${cm(luzRincon(g) * 10)} mm (mínimo 3 mm; crece si el ancho de la hoja no la deja girar).</p>` : ''}
@@ -2570,23 +2592,26 @@ function panelEsquinero(m) {
     ${g.sol === '1' ? (() => { const b = bandejaGiratoria(g), hz = holgurasBandeja(g, b); return `<p class="ed-ayuda">Bandejas: Ø ${cm(2 * b.r)} cm (se piden cuadradas de ${cm(2 * b.r)} × ${cm(2 * b.r)}). De su borde a los costados: ${cm(hz.latA)} y ${cm(hz.latB)} cm; a las traseras: ${cm(hz.trasA)} y ${cm(hz.trasB)} cm. Las puertas mandan: al cambiar el diámetro o la hoja, cambian las 2 hojas, el esquinero y el basal de al lado. En Planta, toca la bandeja para ver sus cotas.${(() => { const he = hojasEditables(m, g); return he && Math.abs(he.a - he.b) > .5 ? ` Ojo: las 2 hojas deben ser iguales (hoy ${cm(he.a)} y ${cm(he.b)}); escribe la hoja para igualarlas.` : ''; })()}</p>`; })() : ''}
     ${g.sol === '3' ? (() => { const k = cajonSpaceCorner(g), c = CORREDERAS_LARGOS.filter((l) => l <= Math.min(k.latA, k.latB)).pop(); return `<p class="ed-ayuda">Cajón en diagonal: caja de ${cm(Math.min(k.latA, k.latB))} cm de largo, pasillo de ${cm(k.pasillo)} cm. Corredera: ${c ? `${c} cm` : 'ninguna cabe'}${c && Math.min(k.latA, k.latB) - c > 10 ? ' (la caja es bastante más larga: si quieres, busca una corredera más larga en Imperial)' : ''}.</p>`; })() : ''}
     ${(() => { const he = hojasEditables(m, g); if (!he) return ''; const fuera = [he.a, he.b].some((w) => w < he.rango[0] - .15 || w > he.rango[1] + .15); return `<p class="ed-ayuda${fuera ? ' ed-error' : ''}">${g.sol === '3' ? 'Puertas laterales' : 'Hojas'}: de ${he.rango[0]} a ${he.rango[1]} cm cada una${fuera ? ' · alguna está fuera de ese rango' : ''}. Al cambiar una, el lado se alarga o se acorta y el rincón queda en su lugar.</p>`; })()}
+    ${bloqueAislar(m)}
     <p class="ed-ayuda">Lado 1 = el que va junto al muro de atrás; lado 2 = el que sale hacia adelante junto al muro del costado. El fondo de cada lado es el del cuerpo, como la profundidad de un basal. Al cambiar un largo, el rincón queda en su lugar.</p>
     <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 40 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : 'todo el basal (puerta lateral)'}`).join(' · ')}.</p>` : ''}</div>`;
 }
 // ----- vista fija 3/4 del interior de un esquinero (dueño, 2026-11-22/25): la cámara mira el rincón desde la
 // habitación en diagonal y no se puede girar; clic en un cajón o puerta lo abre o lo cierra (o el botón del panel).
+const GIRO_34 = 35; // grados que se puede girar a cada lado en la vista 3/4
 function entrar34(m) {
   if (vista !== '3d') setVista('3d');
   v34 = { id: m.id, abiertos: geoEsquinero(m).sol === '1' ? ['auto'] : [] }; // la puerta giratoria parte girando sola
   sel = { tipo: 'modulo', m: m.id };
   const r = +m.rotacion || 0;
-  st.lock(true); st.set(-30, (m.esquina === 'izq' ? -45 : 45) - r);
+  const y0 = (m.esquina === 'izq' ? -45 : 45) - r; // mira el rincón en diagonal; se puede girar un poco (dueño, 2026-11-28)
+  st.lock(false); st.limits(-60, -8); st.yawLimits(y0 - GIRO_34, y0 + GIRO_34); st.set(-30, y0);
   render(); encuadrar(true); giroAuto();
-  aviso('Vista 3/4: haz clic en un cajón o una puerta para abrirlo o cerrarlo (también con los botones del panel). Esc sale.');
+  aviso('Vista 3/4: arrastra para girarla un poco (los muebles que tapan quedan transparentes); clic en un cajón o una puerta para abrirlo o cerrarlo. Esc sale.');
 }
 function salir34(redibujar = true) {
   if (!v34) return;
-  v34 = null; st.lock(vista !== '3d');
+  v34 = null; st.lock(vista !== '3d'); st.yawLimits(); if (vista === '3d') st.limits(-70, 0);
   if (redibujar) { render(); encuadrar(true); }
 }
 // Puerta giratoria «girar sola» (dueño, 2026-11-25): la puerta en L y sus 2 bandejas giran en círculo sin parar.
@@ -2724,6 +2749,13 @@ function aplicarCampo(m, k, v, s = {}) {
     for (const x of modelo.modulos) if (x.grupo && x.grupo === m.grupo) x.grupo_nombre = String(v).slice(0, 60);
   } else if (k === 'costados') {
     if (v) m.costados = v; else delete m.costados;
+  } else if (k === 'trasera') { // cholguán (por defecto) o melamina 15 mm
+    if (v === 'melamina') m.trasera = 'melamina';
+    else {
+      delete m.trasera;
+      const c = m.materiales?.['cuerpo|fondo'];
+      if (c && (c.startsWith('color:') || c.startsWith('liston:') || (codigosCholguan && !codigosCholguan.has(colorCholguan(c))))) { delete m.materiales['cuerpo|fondo']; aviso(`No hay cholguán ${nombreMaterial(c)}: la trasera vuelve al color del cuerpo.`); }
+    }
   } else if (k === 'sin_soporte') { // quitar o volver a poner el soporte delantero
     const q = (m.quitar || []).filter((p) => p !== 'soporte');
     m.quitar = v === 'si' ? [...q, 'soporte'] : q;
@@ -2962,7 +2994,12 @@ $('#props').addEventListener('click', (e) => {
   if (a.startsWith('cortar:')) { cortarCostado(a.slice(7)); return; }
   if (a === 'borrar-parte') { borrarParte(); return; }
   if (a === 'unir-costado') { const p = sel.p; cambiar(() => { delete m.partes[p]; if (!Object.keys(m.partes).length) delete m.partes; }); sel = { tipo: 'pieza', m: m.id, p }; render(); return; }
-  if (a === 'aislar') { aislado = m.id; render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo «${m.nombre}»: míralo desde sus 4 lados con los botones del panel. Esc vuelve al proyecto.`); return; }
+  if (a === 'aislar') {
+    aislado = m.id;
+    if (vista === 'frente') { pan2d.frente = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en el plano: divídelo y agrégale puertas, cajones o repisas. Esc vuelve al proyecto.`); return; }
+    render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo «${m.nombre}»: míralo desde sus 4 lados o edítalo en el plano con los botones del panel. Esc vuelve al proyecto.`); return;
+  }
+  if (a === 'aislar-plano' || a === 'aislar-3d') { const id = aislado; pan2d.frente = [0, 0]; zoom = 1; setVista(a === 'aislar-plano' ? 'frente' : '3d'); aislado = id; render(); encuadrar(true); dibujarPlano(); if (a === 'aislar-3d') verLado(m, 'frente'); return; }
   if (a === 'aislar-salir') { salirAislado(); return; }
   if (a === 'abrir-todo') { abrirEd('*'); return; }
   if (a === 'cerrar-todo') { cerrarEd('*'); return; }
@@ -3082,7 +3119,7 @@ function borrarSel() {
 function setVista(v) {
   const salia34 = !!v34;
   v34 = null; // cualquier botón de vista (también 3D) sale de la vista 3/4: vuelven la cubierta y la cámara libre
-  aislado = null; // y de «Ver solo este mueble»
+  if (v !== '3d' && v !== 'frente') aislado = null; // «Ver solo este mueble» sigue en 3D y Frente; Planta y Abajo lo cierran
   vista = v;
   $$('[data-vista]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vista === v)));
   lienzo.classList.toggle('frente', v === 'frente');

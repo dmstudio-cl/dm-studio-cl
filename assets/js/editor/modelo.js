@@ -429,6 +429,11 @@ export const fondoTotal = (m) => +m.profundidad + (m.artefacto || m.tipo === 'es
 // · Bisagras: se cotizan todas semicurvas (el dueño las define en persona después de aprobar).
 // · Cubierta: 6 cm de vuelo en los 4 lados.
 export const esIsla = (m) => m?.tipo === 'isla';
+// Trasera del mueble (dueño, 2026-11-28): cholguán de 3 mm atornillado por detrás de los costados (tapa sus cantos y el
+// soporte de pino), o melamina de 15 mm metida entre los costados (la isla siempre). Con melamina, el interior pierde 1,5 cm.
+export const traseraMelamina = (m) => !!m && !m.anexo && m.tipo !== 'esquinero' && (m.tipo === 'isla' || m.trasera === 'melamina');
+// Cholguán que existe en el color pedido (las blancas usan el cholguán blanco)
+export const colorCholguan = (c) => { const k = String(c || '').replace(/^liston:/, ''); return !k || /^blanc/.test(k) ? 'blanco' : k; };
 export const grosorCostado = (m) => {
   const T = tablero(m); if (!esIsla(m)) return T;
   const g = m.costado_grosor == null || m.costado_grosor === '' ? 5 : +m.costado_grosor;
@@ -729,7 +734,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     const Z = m.tipo === 'aereo' ? 0 : (+m.zocalo || 0);
     const id = m.id;
     const T = tablero(m); // 1,5 cm (melamina 15 mm) o 1,8 cm
-    const TC = grosorCostado(m), isla = esIsla(m); // costado (doble en la isla, crece hacia adentro)
+    const TC = grosorCostado(m), isla = esIsla(m), tm = traseraMelamina(m); // costado (doble en la isla, crece hacia adentro); tm: trasera de melamina entre los costados
     const ZF = isla ? D : D + T;                  // cara de adelante de los frentes (en la isla, empotrados al ras)
     // canto a la vista de una división: el material que se le soltó encima (clave «…|canto») o, en la isla, el color del frente
     const canto = (base, key) => {
@@ -803,8 +808,9 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       const conTechoDib = m.techo === 'si' ? true : m.techo === 'no' ? false : !(fab && esBasal);
       if (!quitada('techo') && conTechoDib) B({ w: W - 2 * T, h: T, d: D, x: W / 2, y: H - T / 2, z: D / 2 }, tab('techo'), `${id}|cuerpo|techo`); // techo
       if (!quitada('fondo') && isla) B({ w: W - 2 * TC, h: H - piso, d: T, x: W / 2, y: piso + (H - piso) / 2, z: T / 2 }, propio('cuerpo|fondo') || ((c) => (c === 'back' || c === 'top' ? M.frente : M.cuerpo)), `${id}|cuerpo|fondo`); // isla: trasera de melamina entre los costados
-      else if (!quitada('fondo')) B({ w: W - 2 * T, h: H - piso - T, d: .6, x: W / 2, y: piso + (H - piso - T) / 2, z: .3 }, tab('fondo'), `${id}|cuerpo|fondo`); // fondo
-      if (uB && !quitada('fondo')) { // mueble en L: la trasera es una sola pieza que sigue y tapa el costado del mueble de la esquina
+      else if (!quitada('fondo') && tm) { const yt = conTechoDib && !quitada('techo') ? H - T : H; B({ w: W - 2 * TC, h: yt - piso, d: T, x: W / 2, y: piso + (yt - piso) / 2, z: T / 2 }, tab('fondo'), `${id}|cuerpo|fondo`); } // trasera de melamina 15 mm entre los costados
+      else if (!quitada('fondo') && !uB) B({ w: W, h: H - Z, d: .3, x: W / 2, y: Z + (H - Z) / 2, z: -.15 }, tab('fondo'), `${id}|cuerpo|fondo`); // cholguán por detrás de los costados, de abajo del cuerpo hasta arriba: tapa los cantos y el soporte de pino
+      if (uB && !quitada('fondo') && !tm) { // mueble en L: la trasera es una sola pieza que sigue y tapa el costado del mueble de la esquina
         const ex = +uB.A.profundidad, x0 = uB.ladoB === 'izq' ? -ex : 0, x1 = uB.ladoB === 'izq' ? W : W + ex;
         B({ w: x1 - x0, h: H - Z, d: .3, x: (x0 + x1) / 2, y: Z + (H - Z) / 2, z: -.15 }, tab('fondo'), `${id}|cuerpo|fondo`);
       }
@@ -815,7 +821,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         const tramo = (k) => (sL ? sL[k] : { x0: TC, x1: W - TC });
         const tf = tramo('frente'), ta = tramo('atras');
         if (!quitada('soporte')) B({ w: tf.x1 - tf.x0, h: SOPORTE, d: T, x: (tf.x0 + tf.x1) / 2, y: H - SOPORTE / 2, z: D - T / 2 }, propio('soporte') || (isla ? M.frente : M.cuerpo), `${id}|soporte|frente`); // color propio por mueble (en la isla se ve: color del frente)
-        B({ w: ta.x1 - ta.x0, h: SOPORTE, d: T, x: (ta.x0 + ta.x1) / 2, y: H - SOPORTE / 2, z: isla ? T + T / 2 : T / 2 }, PINO, `${id}|soporte|atras`); // en la isla, por dentro: lo tapa la trasera de melamina
+        B({ w: ta.x1 - ta.x0, h: SOPORTE, d: T, x: (ta.x0 + ta.x1) / 2, y: H - SOPORTE / 2, z: tm ? T + T / 2 : T / 2 }, PINO, `${id}|soporte|atras`); // con trasera de melamina (isla), por delante de ella
         const li = W - 2 * T;
         if (m.tipo === 'aereo') B({ w: li, h: SOPORTE, d: T, x: W / 2, y: Z + T + SOPORTE / 2, z: T / 2 }, PINO, `${id}|soporte|anclaje`);
       }
@@ -823,11 +829,11 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     if (ver('frentes')) {
       if (ver('cuerpo')) for (const dv of divisionesH(m)) { // divisiones entre secciones: dentro de los costados
         const xa = dv.x0 + (dv.x0 < .05 ? TC : T / 2), xb = dv.x1 - (dv.x1 > W - .05 ? TC : T / 2), kd = `f|${dv.col}|${dv.fila}`;
-        B({ w: xb - xa, h: T, d: isla ? D - T : D, x: (xa + xb) / 2, y: dv.y, z: isla ? T + (D - T) / 2 : D / 2 }, canto(propio(`${kd}|div`, 'cuerpo') || M.cuerpo, `${kd}|div`), `${id}|${kd}|div`);
+        B({ w: xb - xa, h: T, d: tm ? D - T : D, x: (xa + xb) / 2, y: dv.y, z: tm ? T + (D - T) / 2 : D / 2 }, canto(propio(`${kd}|div`, 'cuerpo') || M.cuerpo, `${kd}|div`), `${id}|${kd}|div`);
       }
       // Repisa: fija (justa, hasta el canto) o móvil (más corta; en el editor lleva una marca roja en su canto)
       const repisas = (c, k, ref, xa, xb) => nivelesRepisa(c).forEach((y, i) => {
-        const z0r = isla ? T : .6, zFr = isla && c.tipo !== 'abierto' ? D - T : D; // isla: desde la trasera hasta la puerta empotrada
+        const z0r = tm ? T : 0, zFr = isla && c.tipo !== 'abierto' ? D - T : D; // isla: desde la trasera hasta la puerta empotrada
         const fija = repisaFija(m, c, i), dr = fija ? zFr - z0r : zFr - z0r - .5, h = fija ? 0 : .1, mat = propio(`${k}|rep|${i}`, `${k}|rep`, 'cuerpo') || M.cuerpo;
         B({ w: xb - xa - 2 * h, h: T, d: dr, x: (xa + xb) / 2, y, z: z0r + dr / 2 }, mat, `${ref}|rep|${i}`);
         if (fab && !fija) B({ w: Math.max(1, xb - xa - 6), h: .3, d: .1, x: (xa + xb) / 2, y, z: z0r + dr + .05 }, { bg: '#b4322e' }, `${ref}|rep|${i}`);
@@ -884,7 +890,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
           } else if (c.tipo === 'cajon') { // sale lo que mide su corredera, con su caja
             const xa = c.x0 + (c.x0 < .05 ? TC : T / 2) + 1.25, xb = c.x1 - (c.x1 > W - .05 ? TC : T / 2) - 1.25;
             const zFr = FI ? D - T : D; // la caja llega hasta la cara de atrás del frente (empotrado en la isla)
-            const lc = Math.max(10, FI ? D - 2 * T - 2 : D - CHOLGUAN - 2), corr = CORREDERAS_M.filter((l) => l <= lc).pop() || CORREDERAS_M[0];
+            const lc = Math.max(10, FI ? D - 2 * T - 2 : D - (tm ? T : 0) - 2), corr = CORREDERAS_M.filter((l) => l <= lc).pop() || CORREDERAS_M[0];
             const yb = FI ? FI.y0 + .2 : (c.y0 <= Z + .05 ? Z + T : c.y0) + .5, yt = Math.max(yb + 6, FI ? FI.y1 - 2 : cy + fh / 2 - 2), ac = yt - yb;
             const gr = grupoMovil(G, ref, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: corr }, .8, abiertos), NEG = { bg: '#141210' };
             gr.box({ w: FI ? FI.x1 - FI.x0 : fw, h: hh, d: T, x: FI ? (FI.x0 + FI.x1) / 2 : c.x, y: yy, z: FI ? D - T / 2 : zf, tex: MF, ref });

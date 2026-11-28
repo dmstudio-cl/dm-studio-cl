@@ -195,10 +195,13 @@ export function createScene(el) {
       build();
       const f = marcoDe(m), r = +m.rotacion || 0;
       st.resetPan(); volarA(f.c, f.size);
-      st.view(esq?.sol ? -30 : -26, (esq ? (m.esquina === 'izq' ? -45 : 45) : -10) - r); // casi de frente al mueble, así los vecinos no lo tapan (el esquinero, hacia el rincón)
+      const y0 = (esq ? (m.esquina === 'izq' ? -45 : 45) : -10) - r; // casi de frente al mueble, así los vecinos no lo tapan (el esquinero, hacia el rincón)
+      const [, ya] = st.angles, y1 = ya + ((((y0 - ya) % 360) + 540) % 360) - 180; // por el camino corto
+      st.yawLimits(y1 - 40, y1 + 40); // se gira un poco alrededor del mueble (dueño, 2026-11-28); lo demás queda tenue
+      st.view(esq?.sol ? -30 : -26, y1);
     },
     desenfocar() {
-      if (!foco) return; foco = null; zoom = 1; build();
+      if (!foco) return; foco = null; zoom = 1; st.yawLimits(); build();
       const f = marcoGeneral(); st.resetPan(); volarA(f.c, f.size); st.view(...VISTAS['tres-cuartos']);
     },
     // abre o cierra una puerta o cajón del mueble enfocado (clave = data-esq-anim del grupo)
