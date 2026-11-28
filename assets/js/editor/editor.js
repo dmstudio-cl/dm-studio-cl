@@ -7,7 +7,7 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado } from './modelo.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
@@ -315,7 +315,8 @@ const claveDeRef = (ref) => {
   // (dueño, 2026-11-25) cualquier pieza de melamina toma el material que se le suelta encima y va a la hoja de corte de ese
   // material: el ref del 3D se traduce a la clave que leen el dibujo y el despiece
   if (k === 'soporte|frente') k = 'soporte';
-  else if (/^soporte\|(atras|anclaje)$/.test(k)) return null; // pino tapa: no es melamina
+  else if (/^soporte\|(atras|anclaje)$/.test(k)) k = `soporte_${k.slice(8)}`; // soportes traseros (pino): con una melamina pasan a melamina 15 mm (dueño, 2026-11-28)
+  else if (/^esq34\|giro\|bandeja$/.test(k)) k = 'esq|bandeja'; // bandejas de la puerta giratoria
   else if (/^cuerpo\|dv\d+$/.test(k)) k = `div|${k.match(/\d+$/)[0]}`; // división vertical entre columnas
   else if (/^f\|\d+\|\d+\|h\d+$/.test(k)) k = k.replace(/\|h\d+$/, ''); // una hoja: el frente de su sección
   else if (k === 'esq|int') k = 'esq|repisa'; // repisas y bandejas del esquinero
@@ -369,6 +370,9 @@ function nombreClave(k) {
   if (k === 'zocalo') return 'el zócalo'; if (k === 'cubierta') return 'la cubierta';
   if (k === 'soporte') return 'el soporte delantero';
   if (k === 'cuerpo|fondo_b') return 'la trasera del lado 2'; // esquinero
+  if (k === 'soporte_atras') return 'el soporte trasero'; if (k === 'soporte_anclaje') return 'el soporte de anclaje';
+  if (k === 'esq|bandeja') return 'las bandejas de la puerta giratoria';
+  if (/^f\|\d+\|\d+\|caja$/.test(k)) return 'la caja del cajón'; if (/^f\|\d+\|\d+\|fondo$/.test(k)) return 'el fondo del cajón';
   if (k.endsWith('|canto')) return `el canto de ${nombreClave(k.slice(0, -6))}`;
   if (/^div\|\d+$/.test(k)) return `la división vertical ${+k.slice(4) + 1}`;
   if (/\|dh\d+$/.test(k)) return 'la división entre puertas';
@@ -394,10 +398,19 @@ function aplicarMaterial(dest, mid) {
   const esTr = (dest.k === 'cuerpo|fondo' || dest.k === 'cuerpo|fondo_b') && !m.anexo && !traseraMelaminaEn(m, dest.k);
   const aMel = esTr && (mid.startsWith('color:') || mid.startsWith('liston:') || (codigosCholguan && !codigosCholguan.has(colorCholguan(mid)))) && !/^blanc/.test(mid); // sin sesión de GitHub no se sabe la lista: queda cholguán
   const conCholguan = esTr && !aMel && codigosCholguan?.has(colorCholguan(mid));
+  const fondoCj = /^f\|\d+\|\d+\|fondo$/.test(dest.k) ? dest.k.slice(0, -6) : null; // fondo del cajón
+  const fondoMel = !!fondoCj && (mid.startsWith('color:') || mid.startsWith('liston:') || (!!codigosCholguan && !codigosCholguan.has(colorCholguan(mid)) && !/^blanc/.test(mid)));
   cambiar(() => {
     m.materiales = { ...(m.materiales || {}), [dest.k]: mid };
+    if (fondoCj) { m.fondos_melamina = (m.fondos_melamina || []).filter((x) => x !== fondoCj); if (fondoMel) m.fondos_melamina.push(fondoCj); if (!m.fondos_melamina.length) delete m.fondos_melamina; }
     if (aMel) { if (m.tipo === 'esquinero') m[dest.k === 'cuerpo|fondo_b' ? 'trasera_b' : 'trasera_a'] = 'melamina'; else m.trasera = 'melamina'; }
   });
+  if (/^f\|\d+\|\d+\|fondo$/.test(dest.k)) { // fondo del cajón (dueño, 2026-11-28): cholguán de ese color o, si no existe, melamina 15 mm
+    const mel = fondoMel;
+    aviso(mel ? `${nombreMaterial(mid)} no existe en cholguán: el fondo del cajón pasa a melamina 15 mm (atornillado bajo la caja). Ctrl+Z deshace.` : `Fondo del cajón en cholguán ${nombreMaterial(mid)}. Ctrl+Z deshace.`);
+    if (!$('#tab-mat').hidden) pintarMateriales(); return;
+  }
+  if (dest.k === 'zocalo') { aviso(mid.startsWith('color:') ? `Zócalo pintado ${nombreMaterial(mid).toLowerCase()} (sigue de pino tapa). Ctrl+Z deshace.` : `Zócalo de pino con enchape de ${nombreMaterial(mid)} 15 mm al frente (el pino se corre 1,5 cm; el retiro a la vista sigue igual). Los costados se enchapan desde el panel del zócalo. Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   if (aMel) { aviso(`${nombreMaterial(mid)} no existe en cholguán: ${m.tipo === 'esquinero' ? `la trasera del lado ${dest.k === 'cuerpo|fondo_b' ? 2 : 1}` : 'la trasera'} de «${m.nombre}» pasa a melamina 15 mm (se cotiza en esa plancha). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   if (conCholguan) { aviso(`Cholguán ${nombreMaterial(mid)} en la trasera de «${m.nombre}». Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   aviso(`${nombreMaterial(mid)} aplicado en ${nombreClave(dest.k)} de «${m.nombre}». Ctrl+Z deshace.`);
@@ -2366,6 +2379,11 @@ function props() {
     h = `<p class="tit">Zócalo</p><p class="sub">${esc(m.nombre)} · marco de 4 lados · ${cm(z.x1 - z.x0)} × ${cm(z.z1 - z.z0)} cm</p>
       <div class="ed-campos">${num('zocalo', 'Alto', m.zocalo)}${num('zocalo_retiro', 'Retiro del frente', z.frente)}
         ${num('zocalo_atras', 'Retiro de atrás', z.atras)}${num('zocalo_izq', 'Retiro izquierdo', z.izq)}${num('zocalo_der', 'Retiro derecho', z.der)}</div>
+      ${zocaloEnchapado(m) ? `<p class="ed-ayuda" style="margin:8px 0 4px"><b>Enchape de ${esc(nombreMaterial(m.materiales.zocalo))} 15 mm</b> sobre el pino (el frente siempre; la cara queda en el retiro y el pino 1,5 cm más adentro)</p>
+      <label class="ed-check"><input type="checkbox" data-k="zocalo_enchape_izq"${m.zocalo_enchape_izq ? ' checked' : ''}> También el costado izquierdo</label>
+      <label class="ed-check"><input type="checkbox" data-k="zocalo_enchape_der"${m.zocalo_enchape_der ? ' checked' : ''}> También el costado derecho</label>
+      ${m.tipo === 'isla' ? `<label class="ed-check"><input type="checkbox" data-k="zocalo_enchape_atras"${m.zocalo_enchape_atras ? ' checked' : ''}> También atrás</label>` : ''}
+      <p class="ed-ayuda">Un color básico solo pinta el pino; una melamina lo enchapa y se cotiza. Para volver al pino, «Quitar» el material del zócalo.</p>` : ''}
       <div class="ed-botones">${vista !== 'inferior' ? '<button data-a="ver-abajo" class="ed-primario">Ver desde abajo</button>' : ''}<button data-a="zocalo-centrar">Centrar a los lados</button></div>
       <p class="ed-ayuda">Cada retiro es cuánto entra el zócalo desde ese borde del mueble. Desde abajo puedes arrastrar cada lado o el marco completo.</p>`;
   } else if (sel.tipo === 'frente') {
