@@ -304,10 +304,12 @@ export function dibujarEsquinero(G, m, o) {
   if (ver('zocalo') && Z > 0) for (const t of zocaloEsquinero(g, T, m)) B(t.x0, t.x1, 0, Z, t.z0, t.z1, enchZ ? (fab ? PINO : M.zocalo) : propio('zocalo') || (fab ? PINO : M.zocalo), `${id}|zocalo`);
   if (ver('zocalo') && Z > 0 && enchZ) for (const t of enchapeZocaloEsq(g, m)) B(t.x0, t.x1, 0, Z, t.z0, t.z1, propio('zocalo'), `${id}|zocalo`); // enchape de melamina en los 2 frentes
   if (ver('cuerpo')) {
-    B(0, W, Z, Z + T, 0, fa, MC, `${id}|cuerpo|piso`); B(xb, W, Z, Z + T, fa, L, MC, `${id}|cuerpo|piso`); // base en L
+    // cada pieza con el material que se le soltó (dueño, 2026-11-28: el despiece ya lo cobraba, el dibujo lo ignoraba)
+    const MP = propio('cuerpo|piso') || MC, MI = propio('cuerpo|izq') || MC, MD = propio('cuerpo|der') || MC, MT = propio('cuerpo|techo') || MC;
+    B(0, W, Z, Z + T, 0, fa, MP, `${id}|cuerpo|piso`); B(xb, W, Z, Z + T, fa, L, MP, `${id}|cuerpo|piso`); // base en L
     const yl = g.aereo ? H - T : H; // en el aéreo los laterales van entre la base y el techo
-    B(0, T, Z + T, yl, 0, fa, MC, `${id}|cuerpo|izq`); B(xb, W, Z + T, yl, L - T, L, MC, `${id}|cuerpo|der`); // laterales
-    if (g.aereo) { B(0, W, H - T, H, 0, fa, MC, `${id}|cuerpo|techo`); B(xb, W, H - T, H, fa, L, MC, `${id}|cuerpo|techo`); } // techo en L
+    B(0, T, Z + T, yl, 0, fa, MI, `${id}|cuerpo|izq`); B(xb, W, Z + T, yl, L - T, L, MD, `${id}|cuerpo|der`); // laterales
+    if (g.aereo) { B(0, W, H - T, H, 0, fa, MT, `${id}|cuerpo|techo`); B(xb, W, H - T, H, fa, L, MT, `${id}|cuerpo|techo`); } // techo en L
     // traseras (dueño, 2026-11-28): la de melamina va sobre la base, entre el lateral y el rincón (la del lado 1 pasa,
     // la del lado 2 topa contra ella); el cholguán va por detrás y tapa el canto de la melamina del otro lado
     const yTr = g.aereo ? H - T : H, MA = propio('cuerpo|fondo') || MC, MB = propio('cuerpo|fondo_b') || MC;
