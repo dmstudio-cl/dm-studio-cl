@@ -160,6 +160,8 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
 
   // ----- vista
   let locked = false, ortho = false;
+  let yawMin = null, yawMax = null; // giro horizontal limitado (vista 3/4 de un mueble); null = libre
+  const yawClamp = (y) => (yawMin == null ? y : Math.max(yawMin, Math.min(yawMax, y)));
   let rx0 = rx, ry0 = ry, curX = rx, curY = ry, tgtX = rx, tgtY = ry, frame = 0, spinning = autorotate;
   // Giro extra que se suma al del arrastre (p. ej. el que entrega el scroll).
   let extX = 0, extY = 0;
@@ -230,7 +232,7 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
       drag.x = c.x; drag.y = c.y; return;
     }
     if (!drag || e.pointerId !== drag.id) return;
-    tgtY = drag.ry + (e.clientX - drag.x) * .4;
+    tgtY = yawClamp(drag.ry + (e.clientX - drag.x) * .4);
     if (drag.mouse) tgtX = Math.max(minRx, Math.min(maxRx, drag.rx - (e.clientY - drag.y) * .25));
     request();
   });
@@ -240,7 +242,7 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
   el.addEventListener('pointercancel', end);
   el.addEventListener('keydown', (e) => {
     const k = { ArrowLeft: -15, ArrowRight: 15 }[e.key]; if (!k || locked) return;
-    e.preventDefault(); spinning = false; hideHint(); tgtY += k; request();
+    e.preventDefault(); spinning = false; hideHint(); tgtY = yawClamp(tgtY + k); request();
   });
   const hint = el.querySelector('.viewer-hint');
   const hideHint = () => { if (hint) hint.style.opacity = '0'; };
@@ -258,6 +260,8 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
     lock(on) { locked = !!on; },
     // Límites de inclinación vertical (grados).
     limits(min, max) { minRx = min; maxRx = max; },
+    // Límites del giro horizontal (grados, absolutos); sin argumentos, libre.
+    yawLimits(min = null, max = null) { yawMin = min == null ? null : Math.min(min, max); yawMax = max == null ? null : Math.max(min, max); },
     // Vista ortogonal (sin perspectiva): el frente se ve como un plano a escala.
     ortho(on) { ortho = !!on; resize(); },
     // Escala actual en píxeles por centímetro y centro encuadrado (cm).

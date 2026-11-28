@@ -55,6 +55,12 @@ export function nuevoEsquinero(id, { x = 0, z = 0, rotacion = 0, esquina = 'der'
 }
 // Medidas sugeridas para una solución (el dueño las ajusta en el panel)
 export function medidasSugeridas(m, sol = m.solucion) {
+  const r0 = medidasSugeridasSin(m, sol);
+  if (sol !== m.solucion || sol === '3') return r0; // el space corner mete la sección en su largo (achica la puerta lateral)
+  const T = (+m.tablero || 15) / 10, c = (w) => (w > 0 ? (sol === '1' ? w - T : w) : 0); // giratoria: el lateral pasa a ser el costado de afuera de la sección
+  return { ancho: r0.ancho + c(+m.anexo_a || 0), profundidad: r0.profundidad + c(+m.anexo_b || 0) }; // tipos 1, 2a y 2b: la sección alarga el lado
+}
+function medidasSugeridasSin(m, sol) {
   const f0 = m.aereo ? FONDO_AEREO : 58, s = SOLUCIONES[sol], lado = s ? s.lado : 32, fa = +m.fondo_a || f0, fb = +m.fondo_b || f0;
   if (s?.hojasIguales) { // puerta giratoria (dueño, 2026-11-26): 2 hojas iguales, las más grandes que deja el fondo más corto (− 1 cm)
     const T = (+m.tablero || 15) / 10, h = Math.max(s.hojas[0], Math.min(s.hojas[1], Math.floor(Math.min(fa, fb) - 1))), r = (v) => Math.round(v * 10) / 10;
@@ -83,7 +89,8 @@ export function geoEsquinero(m) {
   // yTop: techo del interior útil (bajo la barra delantera; en el aéreo, bajo su techo de melamina)
   // anexo (dueño, 2026-11-26): ancho del basal absorbido dentro de cada lado (solo space corner); el compartimento
   // lateral termina en su costado
-  const ana = sol === '3' ? Math.max(0, +m.anexo_a || 0) : 0, anb = sol === '3' ? Math.max(0, +m.anexo_b || 0) : 0;
+  // (dueño, 2026-11-28) en todos los tipos: en el 1, 2a y 2b la sección va después de la hoja y alarga el lado
+  const ana = sol ? Math.max(0, +m.anexo_a || 0) : 0, anb = sol ? Math.max(0, +m.anexo_b || 0) : 0;
   return { m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? 7 : 1, X: (x) => (izq ? W - x : x) };
 }
 
@@ -108,12 +115,12 @@ export function frentesPlanta(m) {
 // define el lado con menor fondo (dueño). Ej.: 90 × 90 fondo 58 → Ø 59; 96 × 96 fondo 52,2 → Ø 82,6.
 export function bandejaGiratoria(g) {
   const cx = g.xb, cz = g.fa, fMin = Math.min(g.fa, g.fb);
-  const libre = Math.min(cx - g.T, g.L - g.T - cz, fMin - CHOL);
+  const libre = Math.min(cx - (g.ana || g.T), g.L - (g.anb || g.T) - cz, fMin - CHOL); // con sección, hasta su costado
   return { cx, cz, r: Math.max(5, Math.floor((libre - 1) * 10) / 10) };
 }
 // Distancias del borde de la bandeja giratoria a las caras interiores (cm): laterales (costados) y traseras (cholguán)
 export function holgurasBandeja(g, b = bandejaGiratoria(g)) {
-  return { latA: b.cx - b.r - g.T, latB: g.L - g.T - b.cz - b.r, trasA: b.cz - b.r - CHOL, trasB: g.W - CHOL - b.cx - b.r };
+  return { latA: b.cx - b.r - (g.ana || g.T), latB: g.L - (g.anb || g.T) - b.cz - b.r, trasA: b.cz - b.r - CHOL, trasB: g.W - CHOL - b.cx - b.r };
 }
 export function bandejaCarrusel(g) {
   const cx = g.xb + 3, cz = g.fa - 3;
@@ -160,8 +167,9 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
     // larga del inglete, el canto del inglete sin tapacanto); en el modelo van de tope (la hoja 2 tapa el rincón)
     const c3 = { ancho: 2, alto: 1 };
     // en la punta, 5 mm de aire contra el costado (dueño, 2026-11-25): al girar, la puerta pasa a unos 4,7 mm de él
-    hoja('A', [T + AIRE_GIRO, xb - T], 'puerta', 'Puerta en L, hoja del lado 1 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's0' }, { corte: xb - T - AIRE_GIRO, cantos: c3, tope: 's1' }, yb, yt);
-    hoja('B', [fa, L - T - AIRE_GIRO], 'puerta', 'Puerta en L, hoja del lado 2 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's1' }, { corte: L - T - AIRE_GIRO - fa, cantos: c3, tope: 's0' }, yb, yt);
+    const oA = g.ana ? g.ana - T : 0, oB = g.anb ? g.anb - T : 0; // con sección (dueño, 2026-11-28): la hoja parte en su costado
+    hoja('A', [T + AIRE_GIRO + oA, xb - T], 'puerta', 'Puerta en L, hoja del lado 1 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's0' }, { corte: xb - T - AIRE_GIRO - oA, cantos: c3, tope: 's1' }, yb, yt);
+    hoja('B', [fa, L - T - AIRE_GIRO - oB], 'puerta', 'Puerta en L, hoja del lado 2 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's1' }, { corte: L - T - AIRE_GIRO - fa - oB, cantos: c3, tope: 's0' }, yb, yt);
   }
   if (sol === '2a' || sol === '2b') { hoja('A', A, 'puerta', 'Puerta del lado 1', { en: 's1' }); hoja('B', B, 'puerta', 'Puerta del lado 2', { en: 's0' }); }
   if (sol === '4') pisos((y0, ya, i) => { // cada fila gira en su eje del rincón: el tirador va en el extremo de afuera
@@ -201,7 +209,8 @@ export function hojasEditables(m, g = geoEsquinero(m)) {
   if (s.hojasIguales) { // puerta giratoria: cada lado = fondo del otro lado + lateral + 5 mm de aire + la hoja (iguales)
     // la hoja no puede ser más larga que el fondo más corto − 1 cm: al girar, su punta tocaría la trasera
     const rango = [s.hojas[0], Math.min(s.hojas[1], Math.floor(Math.min(g.fa, g.fb) - 1))];
-    return { rango, iguales: true, a: A ? A.corte : 0, b: Bf ? Bf.corte : 0, anchoPara: (v) => v + g.fb + g.T + AIRE_GIRO, profundidadPara: (v) => v + g.fa + g.T + AIRE_GIRO }; }
+    const oA = g.ana ? g.ana - g.T : 0, oB = g.anb ? g.anb - g.T : 0; // con sección: el lado la suma
+    return { rango, iguales: true, a: A ? A.corte : 0, b: Bf ? Bf.corte : 0, anchoPara: (v) => v + g.fb + g.T + AIRE_GIRO + oA, profundidadPara: (v) => v + g.fa + g.T + AIRE_GIRO + oB }; }
   return { rango: s.hojas, a: A ? A.corte : 0, b: Bf ? Bf.corte : 0, anchoPara: (v) => v * nA + g.fb + extra + iA, profundidadPara: (v) => v * nB + g.fa + extra + iB };
 }
 
@@ -443,8 +452,8 @@ function dibujarInterior(G, m, g, o, top) {
       plano(x0 - fx, x1, y + T / 2 - .2, z0, z1 + fz, NEGRO); est(x0, x1, y - T / 2, y + T / 2, z0, z1);
     };
     if (sol === '2a') { // repisas fijas en L, repartidas parejo en el alto (se agregan o se quitan en el panel)
-      for (const y of nivelesL(g)) { repisa(T, W - CHOL, y, CHOL, fa - .3, 0, e); repisa(xb, W - CHOL, y, fa - .3, L - T, e, 0); }
-    } else { const y1 = yIn + (yTop - yIn) / 3, y2 = yIn + 2 * (yTop - yIn) / 3; repisa(T, W - CHOL, y1, CHOL, fa - .3, 0, e); repisa(xb, W - CHOL, y2, CHOL, L - T, e, 0); }
+      for (const y of nivelesL(g)) { repisa(g.ana || T, W - CHOL, y, CHOL, fa - .3, 0, e); repisa(xb, W - CHOL, y, fa - .3, L - (g.anb || T), e, 0); }
+    } else { const y1 = yIn + (yTop - yIn) / 3, y2 = yIn + 2 * (yTop - yIn) / 3; repisa(g.ana || T, W - CHOL, y1, CHOL, fa - .3, 0, e); repisa(xb, W - CHOL, y2, CHOL, L - (g.anb || T), e, 0); }
   }
   if (sol === '3') {
     const k = cajonSpaceCorner(g), sale = 45, dx = -sale / Math.SQRT2 * sx, dz = sale / Math.SQRT2; // sale en diagonal hacia la habitación
@@ -520,7 +529,7 @@ export function despieceEsquinero(m, ctx) {
   const hl = g.aereo ? hs - T : hs;
   add('cuerpo|izq', 'Lateral del lado 1', mat('cuerpo|izq', cuerpo), r1(fa - .3), r1(hl), { ancho: 0, alto: 1 });
   add('cuerpo|der', 'Lateral del lado 2', mat('cuerpo|der', cuerpo), r1(fb - .3), r1(hl), { ancho: 0, alto: 1 });
-  const f = m.materiales?.['cuerpo|fondo'] || m.materiales?.cuerpo, ch = `cholguan:${f ? String(f).replace(/^liston:/, '') : 'blanco'}`;
+  const f = m.materiales?.['cuerpo|fondo'] || m.materiales?.cuerpo, fc = f ? String(f).replace(/^liston:/, '') : '', ch = `cholguan:${!fc || /^blanc/.test(fc) ? 'blanco' : fc}`; // las blancas usan el cholguán blanco
   add('cuerpo|fondo', 'Fondo del lado 1 (cholguán)', ch, W, Hc, undefined, 'cholguan');
   add('cuerpo|fondo', 'Fondo del lado 2 (cholguán)', ch, r1(L - .3), Hc, undefined, 'cholguan');
   // soportes: delanteros desde el interior de cada lateral hasta la punta larga del inglete; traseros hasta la esquina del muro
@@ -540,7 +549,8 @@ export function despieceEsquinero(m, ctx) {
   frs.forEach((fr, i) => add(`esq|${i}`, fr.nombre, mat(`esq|${i}`, mat('frentes', frente)), mm(fr.corte), mm(fr.y1 - fr.y0), fr.cantos || c4, 'tablero', fr.cajon != null ? { cajon: `esq${fr.cajon}` } : {})); // frente de cajón: cuenta para su mínimo
   ficha.tiradores = frs.filter((fr) => fr.tir).length;
   const semicurvas = (n) => { herrajes.bisagras += n; herrajes.bisagras_semicurvas += n; };
-  const ri = (W - T - .3 - .2), rj = (L - T - .3 - .2); // interior de cada lado, con 1 mm de juego por lado
+  const iA = g.ana || T, iB = g.anb || T; // con sección, el interior termina en su costado
+  const ri = (W - iA - .3 - .2), rj = (L - iB - .3 - .2); // interior de cada lado, con 1 mm de juego por lado
   // 2a y 2b (dueño, 2026-11-24): bisagras de 165° cierre suave, 2 si la hoja mide 30 cm y 3 si es más ancha
   if (sol === '2a' || sol === '2b') ficha.bisagras_165 = frs.filter((fr) => fr.clase === 'puerta').reduce((s, fr) => s + (Math.round(fr.corte) <= 30 ? 2 : 3), 0);
   if (sol === '1') { // 2 bandejas de ¾ de círculo: se piden cuadradas y el círculo se corta en el taller
@@ -550,7 +560,7 @@ export function despieceEsquinero(m, ctx) {
   }
   if (sol === '2a') for (let i = 0; i < repisasL(m); i++) { // repisas en L (cantidad en el panel)
     add('esq|repisa', `Repisa fija en L ${i + 1} (se pide rectangular; calado en el taller)`, mat('esq|repisa', cuerpo), r1(ri), r1(rj), undefined, 'tablero',
-      { nota: `Calado: quitar ${r1(xb - T)} × ${r1(L - fa - T)} cm en el rincón del frente`, tapacanto_taller: r1(xb - T + L - fa - T) });
+      { nota: `Calado: quitar ${r1(xb - iA)} × ${r1(L - fa - iB)} cm en el rincón del frente`, tapacanto_taller: r1(xb - iA + L - fa - iB) });
   }
   if (sol === '2b') {
     add('esq|repisa', 'Repisa recta del lado 1 (más abajo)', mat('esq|repisa', cuerpo), r1(ri), r1(fa - .3 - .2), { ancho: 1, alto: 0 });

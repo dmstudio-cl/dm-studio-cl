@@ -91,7 +91,10 @@ function ponerAncho(b, W, r) {
 // al cambiar el tipo. medidas = { ancho, profundidad } nuevas del esquinero.
 export const ajustarEsquineroConVecinos = (modelo, e, medidas) => cambiarTipoConVecinos(modelo, e, e.solucion, medidas);
 export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
-  const grupo = e.grupo ? modelo.modulos.filter((x) => x.grupo === e.grupo && x !== e && !x.artefacto && x.tipo !== 'esquinero' && (x.tipo === 'aereo') === !!e.aereo) : [];
+  // (dueño, 2026-11-28) en el 1, 2a y 2b, al ajustar medidas sin cambiar el tipo, las secciones se quedan dentro del
+  // esquinero (no son vecinos); al cambiar de tipo vuelven a ser basales sueltos, como en el space corner
+  const conservar = sol === e.solucion && sol !== '3';
+  const grupo = e.grupo ? modelo.modulos.filter((x) => x.grupo === e.grupo && x !== e && !x.artefacto && x.tipo !== 'esquinero' && (x.tipo === 'aereo') === !!e.aereo && !(conservar && x.anexo?.esq === e.id)) : [];
   const vec = { a: null, b: null };
   for (const b of grupo) { const l = b.anexo?.esq === e.id ? b.anexo.lado : ladoDelEsquinero(e, b); if (l && !vec[l]) vec[l] = b; }
   const s0 = medidasSugeridas(e), eraSugerida = +e.ancho === s0.ancho && +e.profundidad === s0.profundidad;
@@ -110,7 +113,7 @@ export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
     if (b?.anexo) { Object.assign(b, b.anexo.antes); delete b.anexo; }
     const v0 = b || null; if (v0?.cajones_originales) { v0.columnas = v0.cajones_originales.columnas; v0.tiradores = v0.cajones_originales.tiradores; delete v0.cajones_originales; } // recupera sus cajones
     else if (!b && guardado) { const nb = JSON.parse(JSON.stringify(guardado)); delete nb._libre; modelo.modulos.push(nb); vec[l] = nb; }
-    delete e[`absorbido_${l}`]; delete e[`anexo_${l}`];
+    delete e[`absorbido_${l}`]; if (!conservar) delete e[`anexo_${l}`];
     if (vec[l]) antes[l] = +vec[l].ancho;
   }
   e.solucion = sol; // 2) el esquinero toma las medidas sugeridas del tipo nuevo (en los lados con vecino)
@@ -163,8 +166,13 @@ export function limpiarAnexos(modelo) {
     let mover = false;
     for (const l of ['a', 'b']) {
       const ax = modelo.modulos.find((m) => m.anexo?.esq === e.id && m.anexo.lado === l), k = `anexo_${l}`;
+      if (e.solucion !== '3') { // 1, 2a, 2b (dueño, 2026-11-28): la hoja queda igual y el lado crece o se acorta con la sección
+        const w0 = +e[k] || 0, w1 = ax ? r1(+ax.ancho) : 0; if (Math.abs(w0 - w1) < .05) continue;
+        if (w1) e[k] = w1; else delete e[k];
+        const d = crece(e, w1) - crece(e, w0), med = { ancho: +e.ancho + (l === 'a' ? d : 0), profundidad: +e.profundidad + (l === 'b' ? d : 0) };
+        avisos.push(...ajustarEsquineroConVecinos(modelo, e, med)); continue;
+      }
       if (!ax) { if (e[k]) { delete e[k]; mover = true; } continue; }
-      if (e.solucion !== '3') continue;
       const g = geoEsquinero({ ...e, [k]: 0 }), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + .15, largo = l === 'a' ? +e.ancho : +e.profundidad;
       const max = Math.floor((largo - base0 - .3 - 35) * 10) / 10; // la puerta lateral no baja de 35 cm
       if (+ax.ancho > max) { ax.ancho = Math.max(10, max); ax.columnas?.forEach((c, i, cs) => { c.ancho = +(ax.ancho / cs.length).toFixed(3); }); avisos.push(`La sección del lado ${l === 'a' ? 1 : 2} queda de ${cm(ax.ancho)} cm: la puerta lateral no baja de 35 cm`); }
@@ -177,8 +185,10 @@ export function limpiarAnexos(modelo) {
 // Agrega una sección después de la puerta lateral del space corner (dueño, 2026-11-26): un basal dentro del esquinero
 // (anexo) que se edita como cualquier mueble (puertas, cajones, divisiones, repisas). Devuelve el aviso o el error.
 export function agregarSeccion(modelo, e, l, ancho = 40) {
-  if (e.solucion !== '3') return { error: 'Solo el space corner lleva secciones después de la puerta lateral.' };
+  if (!e.solucion) return { error: 'Primero elige el tipo de esquina.' };
+  if (e.aereo) return { error: 'El esquinero aéreo todavía no lleva secciones en sus lados.' };
   if (modelo.modulos.some((m) => m.anexo?.esq === e.id && m.anexo.lado === l)) return { error: 'Ese lado ya tiene una sección: tócala para editarla.' };
+  if (e.solucion !== '3') return seccionDespuesDeHoja(modelo, e, l, ancho);
   const g = geoEsquinero(e), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + .15, largo = l === 'a' ? +e.ancho : +e.profundidad;
   const max = Math.floor((largo - base0 - .3 - 35) * 10) / 10;
   if (max < 25) return { error: `No cabe: con este largo, la puerta lateral quedaría bajo 35 cm. Alarga el lado ${l === 'a' ? 1 : 2}.` };
@@ -189,6 +199,23 @@ export function agregarSeccion(modelo, e, l, ancho = 40) {
     anexo: { esq: e.id, lado: l, fuera: l === 'a' ? (e.esquina === 'izq' ? 'der' : 'izq') : (e.esquina === 'izq' ? 'izq' : 'der'), antes: { cubierta: !!e.cubierta, profundidad: fondo } } });
   modelo.modulos.push(b); e[`anexo_${l}`] = r1(w); repegar(modelo, e);
   return { aviso: `Sección de ${cm(w)} cm en el lado ${l === 'a' ? 1 : 2}, después de la puerta lateral: tócala para ponerle puertas, cajones, divisiones o repisas.`, id: b.id };
+}
+// Tipos 1, 2a y 2b (dueño, 2026-11-28): la sección va después de la hoja del esquinero, dentro de él (comparte su base,
+// trasera, soportes, zócalo y cubierta). La hoja queda igual: el lado se alarga lo que mide la sección y el basal de al
+// lado (si lo hay) se achica con las reglas de siempre.
+// Cuánto crece el lado con una sección de ancho w: en la puerta giratoria la hoja va entre los costados y el lateral del
+// esquinero pasa a ser el costado de afuera de la sección (crece w − tablero); en 2a y 2b la hoja va sobre el costado (w)
+const crece = (e, w) => (w ? (e.solucion === '1' ? w - geoEsquinero(e).T : w) : 0);
+function seccionDespuesDeHoja(modelo, e, l, ancho) {
+  const g = geoEsquinero(e), w = Math.max(25, r1(ancho)), fondo = l === 'a' ? g.fa : g.fb;
+  if (!e.grupo) { e.grupo = uid('g'); e.grupo_nombre = e.grupo_nombre || 'Mueble en L'; }
+  const b = nuevoModulo({ ancho: w, alto: +e.alto, profundidad: fondo, zocalo: +e.zocalo || 0 });
+  Object.assign(b, { nombre: `Sección del esquinero (lado ${l === 'a' ? 1 : 2})`, grupo: e.grupo, grupo_nombre: e.grupo_nombre, cubierta: false,
+    anexo: { esq: e.id, lado: l, fuera: l === 'a' ? (e.esquina === 'izq' ? 'der' : 'izq') : (e.esquina === 'izq' ? 'izq' : 'der'), antes: { cubierta: !!e.cubierta, profundidad: fondo } } });
+  modelo.modulos.push(b); e[`anexo_${l}`] = w;
+  const d = crece(e, w), med = { ancho: +e.ancho + (l === 'a' ? d : 0), profundidad: +e.profundidad + (l === 'b' ? d : 0) };
+  const av = ajustarEsquineroConVecinos(modelo, e, med);
+  return { aviso: `Sección de ${cm(w)} cm en el lado ${l === 'a' ? 1 : 2}, después de la hoja: el lado crece ${cm(d)} cm${av.length ? ` (${av.join('; ')})` : ''}. Tócala para ponerle puertas, cajones, divisiones o repisas.`, id: b.id };
 }
 // Basales agrupados con el esquinero (o absorbidos por él)
 export const tieneVecinos = (modelo, e) => !!(e.absorbido_a || e.absorbido_b || (e.grupo && modelo.modulos.some((x) => x !== e && x.grupo === e.grupo && !x.artefacto && x.tipo !== 'esquinero' && (x.tipo === 'aereo') === !!e.aereo)));
