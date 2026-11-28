@@ -21,6 +21,7 @@ import { evaluarCubierta } from './cubiertas.js';
 import { optimizarDespiece, optimizarCholguan, svgPlancha, vetaLibre } from './optimizador.js';
 import { descargarImperial, skuDe, bajoMinimo } from './imperial.js';
 import { planoHTML } from './plano.js';
+import { extremosZocaloEsq, frentesEsquinero } from './esquinero.js';
 import { SOLUCIONES, ORDEN_SOLUCIONES, ORDEN_AEREO, geoEsquinero, nuevoEsquinero, medidasSugeridas, luzRincon, cajonSpaceCorner, hojasEditables, bandejaGiratoria, holgurasBandeja, partesInterior, repisasL, repisasTrap } from './esquinero.js';
 const CORREDERAS_LARGOS = [25, 30, 35, 40, 45, 50, 55, 60];
 
@@ -412,7 +413,7 @@ function aplicarMaterial(dest, mid) {
     aviso(mel ? `${nombreMaterial(mid)} no existe en cholguán: el fondo del cajón pasa a melamina 15 mm (atornillado bajo la caja). Ctrl+Z deshace.` : `Fondo del cajón en cholguán ${nombreMaterial(mid)}. Ctrl+Z deshace.`);
     if (!$('#tab-mat').hidden) pintarMateriales(); return;
   }
-  if (dest.k === 'zocalo') { aviso(mid.startsWith('color:') ? `Zócalo pintado ${nombreMaterial(mid).toLowerCase()} (sigue de pino tapa). Ctrl+Z deshace.` : `Zócalo de pino con enchape de ${nombreMaterial(mid)} 15 mm al frente (el pino se corre 1,5 cm; el retiro a la vista sigue igual). Los costados se enchapan desde el panel del zócalo. Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
+  if (dest.k === 'zocalo') { aviso(mid.startsWith('color:') ? `Zócalo pintado ${nombreMaterial(mid).toLowerCase()} (sigue de pino tapa). Ctrl+Z deshace.` : `Zócalo de pino con enchape de ${nombreMaterial(mid)} 15 mm al frente (el pino se corre 1,5 cm; el retiro a la vista sigue igual). ${modulo(dest.m)?.tipo === 'esquinero' ? 'Los extremos y sus retiros se ajustan en el panel del esquinero (sección Zócalo).' : 'Los costados se enchapan desde el panel del zócalo.'} Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   if (aMel) { aviso(`${nombreMaterial(mid)} no existe en cholguán: ${m.tipo === 'esquinero' ? `la trasera del lado ${dest.k === 'cuerpo|fondo_b' ? 2 : 1}` : 'la trasera'} de «${m.nombre}» pasa a melamina 15 mm (se cotiza en esa plancha). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   if (conCholguan) { aviso(`Cholguán ${nombreMaterial(mid)} en la trasera de «${m.nombre}». Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   aviso(`${nombreMaterial(mid)} aplicado en ${nombreClave(dest.k)} de «${m.nombre}». Ctrl+Z deshace.`);
@@ -2058,12 +2059,33 @@ escena.addEventListener('pointerup', (e) => {
 // mueble (x desde su costado izquierdo mirando el frente, y desde el piso de su elevación), igual que en Frente.
 function dividir3d(e, s) {
   const m = s?.m && modulo(s.m);
-  if (!m || s.tipo !== 'frente' || m.tipo === 'esquinero' || m.artefacto) { aviso(m?.tipo === 'esquinero' ? 'El esquinero se cambia desde su panel; sus secciones de los lados sí se dividen.' : 'Toca una puerta, un cajón o una sección abierta para dividirla.'); return; }
+  if (m?.tipo === 'esquinero') { dividirHojaEsq(e, m); return; }
+  if (!m || s.tipo !== 'frente' || m.artefacto) { aviso('Toca una puerta, un cajón o una sección abierta para dividirla.'); return; }
   const p = st.pick(e.clientX, e.clientY); if (!p) return;
   const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0));
   const ly = p.y - (+m.elevacion || 0);
   cambiar(() => (herr === 'div-v' ? dividirV(m, s.col, lx) : dividirH(m, s.col, s.fila, ly)));
   sel = { tipo: 'frente', m: m.id, col: s.col, fila: s.fila }; render();
+}
+// Dividir | sobre una hoja del esquinero (dueño, 2026-11-28): desde donde se toca hasta el extremo de afuera queda una
+// sección (como «+ Sección en el lado», se edita como un basal) y la hoja se achica; el largo del lado no cambia.
+function dividirHojaEsq(e, m) {
+  const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]'), i = /\|esq\|(\d+)$/.exec(f?.dataset.ref || '');
+  const g = geoEsquinero(m), fr = i ? frentesEsquinero(m, g)[+i[1]] : null;
+  if (!fr) { aviso('Toca una hoja del esquinero para cortarla en una sección.'); return; }
+  if (herr === 'div-h') { aviso('Las hojas del esquinero van enteras de alto. Para cajones o repisas, usa Dividir | sobre la hoja: lo que queda hacia afuera pasa a ser una sección y ahí se divide en filas.'); return; }
+  const p = st.pick(e.clientX, e.clientY); if (!p) return;
+  const [lx, lz] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), xn = g.X(lx);
+  const l = fr.lado === 'B' ? 'b' : 'a', w = r1(l === 'a' ? xn : g.L - lz); // del extremo de afuera hasta donde se tocó
+  if (w < 25) { aviso('La sección queda bajo 25 cm: toca más hacia el centro de la hoja.'); return; }
+  const A0 = +m.ancho, P0 = +m.profundidad; let r = {};
+  cambiar(() => {
+    r = agregarSeccion(modelo, m, l, w); if (r.error) return;
+    if (m.solucion !== '3') ajustarEsquineroConVecinos(modelo, m, { ancho: A0, profundidad: P0 }); // el lado vuelve a su largo: se achica la hoja
+  });
+  if (r.error) { aviso(r.error); return; }
+  sel = { tipo: 'modulo', m: r.id }; render();
+  const he = hojasEditables(m); aviso(`Sección de ${cm(w)} cm en el lado ${l === 'a' ? 1 : 2}${he ? `; la hoja quedó en ${cm(l === 'a' ? he.a : he.b)} cm` : ''}. Tócala para ponerle puertas, cajones, divisiones o repisas.`);
 }
 // ----- selección múltiple
 const idsSel = () => (sel?.tipo === 'multi' ? sel.ids : sel?.m && sel.tipo !== 'muro' ? [sel.m] : []);
@@ -2627,6 +2649,10 @@ function panelEsquinero(m) {
       ${num('alto', 'Alto', m.alto)}${g.aereo ? num('elevacion', 'Altura desde el piso', m.elevacion) : num('zocalo', 'Zócalo', m.zocalo)}
       ${opciones('trasera_a', 'Trasera del lado 1', g.melA ? 'melamina' : '', { '': 'Cholguán 3 mm', melamina: 'Melamina 15 mm' })}${opciones('trasera_b', 'Trasera del lado 2', g.melB ? 'melamina' : '', { '': 'Cholguán 3 mm', melamina: 'Melamina 15 mm' })}
       ${opciones('esquina', 'Rincón del muro', m.esquina === 'izq' ? 'izq' : 'der', { der: 'A la derecha', izq: 'A la izquierda' }, 'ancho2')}
+      ${!g.aereo && +m.zocalo > 0 ? (() => { const zx = extremosZocaloEsq(g, m); return `<p class="ed-ayuda ancho2" style="margin:6px 0 0"><b>Zócalo</b> (pino; retiros desde la cara de cada pieza)</p>
+        ${num('zocalo_retiro', 'Retiro del frente', m.zocalo_retiro ?? 5)}${num('zocalo_ext_a', 'Retiro extremo lado 1', zx.ra)}${num('zocalo_ext_b', 'Retiro extremo lado 2', zx.rb)}
+        ${zx.ench ? `<label class="ed-check ancho2"><input type="checkbox" data-k="zocalo_enchape_a"${m.zocalo_enchape_a ? ' checked' : ''}> Enchapar también el extremo del lado 1</label><label class="ed-check ancho2"><input type="checkbox" data-k="zocalo_enchape_b"${m.zocalo_enchape_b ? ' checked' : ''}> Enchapar también el extremo del lado 2</label>` : ''}
+        <p class="ed-ayuda ancho2" style="margin:0">Extremo = la punta de cada lado (junto al lateral). 2 cm por defecto; 0 lo deja a ras, por ejemplo en la punta de una península. ${zx.ench ? 'Con melamina en el zócalo, marca los extremos que quedan a la vista.' : 'Suelta una melamina sobre el zócalo para enchaparlo (un color básico solo lo pinta).'}</p>`; })() : ''}
       ${(() => { const he = hojasEditables(m, g); if (!he) return ''; if (he.iguales) return num('esq_hoja_a', 'Hojas de la puerta en L (iguales)', cm(Math.max(he.a, he.b)).replace(',', '.')) + num('esq_diametro', 'Diámetro de las bandejas', cm(2 * bandejaGiratoria(g).r).replace(',', '.')); const t = g.sol === '3' ? 'Puerta lateral' : 'Hoja'; return num('esq_hoja_a', `${t} del lado 1`, cm(he.a).replace(',', '.')) + num('esq_hoja_b', `${t} del lado 2`, cm(he.b).replace(',', '.')); })()}
       ${g.sol === '1' ? num('soporte_alto', 'Alto de la barra delantera', g.sop) : ''}
       ${g.sol === '2a' ? `<div class="ed-repisas ancho2"><span>Repisas en L</span><button data-a="esq-rep-" title="Quitar una repisa">−</button><b>${repisasL(m)}</b><button data-a="esq-rep+" title="Agregar una repisa">+</button></div>` : ''}
