@@ -313,11 +313,27 @@ export function geometriaLuz(caja, L) {
   const haz = arma(t, c);                       // haz que sale de la cara
   return { cara, na, u, v, lado, tira, sobre, haz };
 }
-// Base o techo de un esquinero: 2 brazos que siguen la L, y las tiras se juntan en el rincón
-export function brazosEsquinero(m, caja) {
-  const g = geoEsquinero(cuerpoDe(m).m), cu = cuerpoDe(m), { W, L, fa, xb } = g;
+// Base o techo de un esquinero: 2 brazos que siguen la L. Las 2 tiras se juntan donde se cruzan sus líneas, adelante,
+// al centro o atrás (dueño, 2026-11-29: la tira hace la L en cualquiera de las posiciones)
+export function brazosEsquinero(m, caja, luz = {}) {
+  const g = geoEsquinero(cuerpoDe(m).m), cu = cuerpoDe(m), { W, L, fa, xb } = g, margen = 3;
   const brazo = (x0, x1, z0, z1, extra) => { const [a, b] = [g.X(x0), g.X(x1)].sort((p, q) => p - q); return { y: caja.y, h: caja.h, x: cu.dx + (a + b) / 2, w: b - a, z: cu.dz + (z0 + z1) / 2, d: z1 - z0, ...extra }; };
-  return [brazo(0, xb + 4, 0, fa, { eje: 0 }), brazo(xb, W, fa - 4, L, { eje: 2, invertir: !g.izq })];
+  const z1 = luz.pos === 'inicio' ? margen : luz.pos === 'centro' ? fa / 2 : fa - margen;           // línea del brazo 1
+  const x2 = luz.pos === 'inicio' ? W - margen : luz.pos === 'centro' ? (xb + W) / 2 : xb + margen; // línea del brazo 2
+  const [fin1, ini2] = luz.giro ? [xb, fa] : [x2 + 1, z1 - 1]; // girada: tiras cortas a lo ancho de cada brazo
+  return [brazo(0, fin1, 0, fa, { eje: 0 }), brazo(xb, W, ini2, L, { eje: 2, invertir: !g.izq })];
+}
+// «Bajo / sobre el mueble» en un esquinero: la misma tira y el mismo halo de los demás muebles, en L por los 2 muros
+export function dibujarLuzEsquinero(G, m, L) {
+  if (L.en !== 'modulo' || (L.lado !== 'abajo' && L.lado !== 'arriba')) return;
+  const g = geoEsquinero(m), { W, H, fa, xb } = g, largo = g.L, abajo = L.lado === 'abajo';
+  const rgb = (TONOS_LUZ[L.tono] || TONOS_LUZ.calida)[1], a = Math.max(.15, Math.min(1, L.intensidad == null ? .8 : +L.intensidad)), c = (k) => `rgba(${rgb}, ${Math.min(1, k * a).toFixed(2)})`;
+  const z = fa - 5, x = xb + 5, y = abajo ? -.4 : H + .4, brillo = { bg: `linear-gradient(rgb(255, 255, 255), rgb(${rgb}))` };
+  G.box({ w: x + .6 - 2, h: .6, d: 1.2, x: g.X((2 + x + .6) / 2), y, z, tex: brillo, emisiva: true });
+  G.box({ w: 1.2, h: .6, d: largo - 2 - z, x: g.X(x), y, z: (z + largo - 2) / 2, tex: brillo, emisiva: true });
+  const alto = abajo ? 70 : 60, ym = abajo ? -35 : H + 30, halo = { bg: `linear-gradient(${abajo ? 'to bottom' : 'to top'}, ${c(.8)}, ${c(.3)} 35%, rgba(${rgb}, 0) 90%)` };
+  G.box({ w: W, h: alto, d: .01, x: W / 2, y: ym, z: .25, tex: halo, emisiva: true, caras: ['front'] });
+  G.box({ w: .01, h: alto, d: largo, x: g.X(W - .25), y: ym, z: largo / 2, tex: halo, emisiva: true, caras: [g.izq ? 'right' : 'left'] });
 }
 // Una trasera lleva soportes por delante: la luz de esa cara se mide sobre lo que queda a la vista entre ellos
 export function areaLibre(c, cara, soportes) {
@@ -1061,6 +1077,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     if (m.tipo === 'esquinero') {
       const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, deMaterial, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: interior?.id === m.id ? interior : interior && m.union?.con === interior.id ? { id: m.id, abiertos: [] } : null }; // el que comparte compartimento también muestra su interior
       dibujarEsquinero(G, m, oe);
+      if (ver('luces')) for (const L of m.luces || []) if (L) dibujarLuzEsquinero(G, m, L);
       if (ver('cubierta') && interior?.id !== m.id) { // la cubierta va sobre la medida completa (con las placas)
         dibujarEsquinero(G0, orig, { ...oe, ver: (k) => k === 'cubierta', interior: null });
         for (const a of artefactosDe(orig)) dibujarArtefacto(G0, a, +orig.alto + CT, `${id}|a|${a.id}`, M); // lavaplatos o encimera sobre la L
@@ -1286,7 +1303,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     const sub = String(L.en).slice(2), suyas = x.cajas.filter((c) => c.ref === `${x.id}|${sub}`);
     const enL = x.mueble.tipo === 'esquinero' && /^cuerpo\|(piso|techo)$/.test(sub) && suyas.length;
     const sop = /^cuerpo\|fondo/.test(sub) ? x.cajas.filter((c) => c.ref.startsWith(`${x.id}|soporte|`)) : null;
-    for (const c of enL ? brazosEsquinero(x.mueble, suyas[0]) : suyas) dibujarLuzPlaca(x.grupo, sop ? areaLibre(c, L.cara || 'front', sop) : c, L);
+    for (const c of enL ? brazosEsquinero(x.mueble, suyas[0], L) : suyas) dibujarLuzPlaca(x.grupo, sop ? areaLibre(c, L.cara || 'front', sop) : c, L);
   }
   // Esquinero sin solución elegida: pin rojo «?» sobre el rincón (como los pines de comentarios)
   for (const m of modelo.modulos) {
