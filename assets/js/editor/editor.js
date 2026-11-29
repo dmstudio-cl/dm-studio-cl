@@ -862,18 +862,21 @@ $('#props').addEventListener('input', entradaLuz);
 const tabLuces = $('#luces-tab'), abrirLuces = $('#luces-abrir');
 let lucesPlegado = false; try { lucesPlegado = localStorage.getItem('dm-editor-luces') === 'cerrado'; } catch (e) {}
 const PIEZAS_LUZ = ['pieza', 'repisa', 'placa', 'soporte', 'div', 'divhoja', 'zocalo', 'cubierta', 'frente', 'esq']; // placas
+const tocada = () => (v34 ? v34.placa || {} : sel); // la placa elegida para la luz: en la vista 3/4, la tocada ahí
 function muebleConLuz() { // el mueble cuya placa está elegida (dueño, 2026-11-29: él decide en cuál va la luz)
-  if ((vista !== '3d' && vista !== 'frente') || v34 || !sel?.m || !PIEZAS_LUZ.includes(sel.tipo)) return null;
+  if (v34) return vista === '3d' && v34.placa ? modulo(v34.id) : null;
+  if ((vista !== '3d' && vista !== 'frente') || !sel?.m || !PIEZAS_LUZ.includes(sel.tipo)) return null;
   const m = modulo(sel.m); return m && !m.artefacto ? m : null;
 }
 let posLuz = 'fin', giroLuz = false; // dónde va la próxima tira
 function bloqueLuzPlaca(m) {
-  if (!sel.ref) return '<p class="ed-ayuda">Para poner luz en una placa, tócala en el 3D por la cara donde la quieres.</p>';
-  const cara = sel.cara3d || 'front', luces = (m.luces || []).filter((L) => L.en === `p:${sel.ref}`);
+  const t = tocada();
+  if (!t.ref) return '<p class="ed-ayuda">Para poner luz en una placa, tócala en el 3D por la cara donde la quieres.</p>';
+  const cara = t.cara3d || 'front', luces = (m.luces || []).filter((L) => L.en === `p:${t.ref}`);
   const opciones = (v, lista) => Object.entries(lista).map(([k, n]) => `<option value="${k}"${v === k ? ' selected' : ''}>${n}</option>`).join('');
-  const posDe = (c, giro) => POSICIONES_LUZ[ejesLuz(tamanoPlaca(m, sel.ref), c, giro).v];
+  const posDe = (c, giro) => POSICIONES_LUZ[ejesLuz(tamanoPlaca(m, t.ref), c, giro).v];
   const carasN = Object.fromEntries(Object.entries(CARAS_LUZ).map(([k, [n]]) => [k, n]));
-  return `<div class="ed-luces"><p class="sub">En esta placa · ${esc(nombrePlacaLuz(sel.ref))}</p>
+  return `<div class="ed-luces"><p class="sub">En esta placa · ${esc(nombrePlacaLuz(t.ref))}</p>
     <label class="ed-campo">Cara<select data-nueva="cara">${opciones(cara, carasN)}</select></label>
     <label class="ed-campo">La tira va<select data-nueva="pos">${opciones(posLuz, posDe(cara, giroLuz))}</select></label>
     <label class="ed-check"><input type="checkbox" data-nueva="giro"${giroLuz ? ' checked' : ''}> Girar la tira</label>
@@ -908,7 +911,7 @@ tabLuces.addEventListener('click', (e) => {
 });
 tabLuces.addEventListener('change', (e) => { // cara, posición y giro de la próxima tira
   const k = e.target.dataset?.nueva; if (!k) return;
-  if (k === 'cara') sel.cara3d = e.target.value; else if (k === 'pos') posLuz = e.target.value; else giroLuz = e.target.checked;
+  if (k === 'cara') tocada().cara3d = e.target.value; else if (k === 'pos') posLuz = e.target.value; else giroLuz = e.target.checked;
   panelLuces();
 });
 // Botones de las luces (panel derecho y panel de luces). Devuelve true si el botón era de luces
@@ -916,9 +919,9 @@ function accionLuz(a, m) {
   if (a.startsWith('tono:')) { tonoLuz = a.slice(5); props(); return true; }
   const nuevaLuz = (o) => ({ id: uid('l'), tono: tonoLuz, intensidad: .8, lado: 'arriba', ...o });
   if (a === 'luz-placa') { // tira sobre la cara elegida de la placa tocada
-    const en = `p:${sel.ref}`, cara = sel.cara3d || 'front';
+    const t = tocada(), en = `p:${t.ref}`, cara = t.cara3d || 'front';
     cambiar(() => { m.luces = [...(m.luces || []), nuevaLuz({ en, cara, pos: posLuz, ...(giroLuz ? { giro: true } : {}) })]; });
-    aviso(`Luz en ${nombrePlacaLuz(sel.ref).toLowerCase()}, cara ${CARAS_LUZ[cara][0].toLowerCase()}. Capas → «Noche» muestra cómo ilumina.`); return true;
+    aviso(`Luz en ${nombrePlacaLuz(t.ref).toLowerCase()}, cara ${CARAS_LUZ[cara][0].toLowerCase()}. Capas → «Noche» muestra cómo ilumina.`); return true;
   }
   if (a.startsWith('luz+:')) { cambiar(() => { m.luces = [...(m.luces || []), nuevaLuz({ en: 'modulo', lado: a.slice(5) })]; }); return true; }
   if (a === 'luz+rep') { // bajo esta repisa: ilumina el espacio que queda debajo
@@ -2492,10 +2495,11 @@ escena.addEventListener('pointerdown', (e) => {
 escena.addEventListener('pointerdown', (e) => { toque = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY } : null; }); // clic derecho o 2 dedos mueven la cámara
 escena.addEventListener('pointerup', (e) => {
   if (!toque || Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 5) return;
-  if (v34) { // vista 3/4: solo abre y cierra (en la puerta giratoria, la hoja tocada da una vuelta)
+  if (v34) { // vista 3/4: abre y cierra (en la puerta giratoria, la hoja tocada da una vuelta); una placa fija, para sus luces
     const f = document.elementFromPoint(e.clientX, e.clientY), h = /\|esq34\|giro\|([AB])$/.exec(f?.closest?.('[data-ref]')?.dataset.ref || '');
     if (h) { vuelta34(h[1]); return; }
-    const p = f?.closest('[data-esq-anim]'); if (p) alternar34(p.dataset.esqAnim); return;
+    const p = f?.closest('[data-esq-anim]'); if (p) { alternar34(p.dataset.esqAnim); return; }
+    tocarPlaca34(f?.closest('[data-ref]')); return;
   }
   // El motor captura el puntero al arrastrar: se busca la cara que está bajo el cursor.
   const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]');
@@ -3406,11 +3410,12 @@ function entrar34(m) {
   const y0 = (m.esquina === 'izq' ? -45 : 45) - r; // mira el rincón en diagonal; se puede girar un poco (dueño, 2026-11-28)
   st.lock(false); st.limits(-60, -8); st.yawLimits(y0 - GIRO_34, y0 + GIRO_34); st.set(-30, y0);
   render(); encuadrar(true); giroAuto();
-  aviso('Vista 3/4: arrastra para girarla un poco (los muebles que tapan quedan transparentes); clic en un cajón o una puerta para abrirlo o cerrarlo. Esc sale.');
+  aviso('Vista 3/4: arrastra para girarla un poco; clic en un cajón o una puerta para abrirlo o cerrarlo, y en la trasera u otra placa para ponerle luz. Esc sale.');
 }
 function salir34(redibujar = true) {
   if (!v34) return;
   v34 = null; st.lock(vista !== '3d'); st.yawLimits(); if (vista === '3d') st.limits(-70, INCLINA);
+  panelLuces();
   if (redibujar) { render(); encuadrar(true); }
 }
 // Puerta giratoria «girar sola» (dueño, 2026-11-25): la puerta en L y sus 2 bandejas giran en círculo sin parar.
@@ -3433,6 +3438,12 @@ function vuelta34(hoja) {
   const paso = (deg) => ({ transform: g.dataset.cerrado.replace(/rotateY\([^)]*\)/, `rotateY(${deg}deg)`) });
   g.animate([paso(0), paso(360 * s)], { duration: 7000, iterations: 1, easing: 'ease-in-out' });
   props();
+}
+// Tocar la trasera, la base, un costado, el techo o un soporte en la vista 3/4 abre las luces de esa cara (dueño, 2026-11-29)
+function tocarPlaca34(cara) {
+  const [id, ...r] = (cara?.dataset.ref || '').split('|'), sub = r.join('|');
+  v34.placa = id === v34.id && cara.dataset.cara && /^(cuerpo|soporte)\|/.test(sub) ? { ref: sub, cara3d: cara.dataset.cara } : null;
+  panelLuces();
 }
 function alternar34(key) {
   if (!v34) return;
