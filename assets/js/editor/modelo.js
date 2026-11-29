@@ -33,6 +33,9 @@ export const MAX_HOJA = 45; // ancho máximo de una hoja de puerta (cm): más an
 export const hojasMin = (w) => Math.max(2, Math.ceil(w / MAX_HOJA - 1e-6));
 export const hojasDe = (fr, w) => Math.max(hojasMin(w), Math.round(+fr?.hojas || 0));
 export const GAP = .3;    // luz entre frentes
+// Cajón vertical de tablas (dueño, 2026-11-29): un cajón con armazón abierto y travesaños (alto estándar 10 cm)
+export const esTablas = (f) => f?.tipo === 'cajon' && f.caja === 'tablas';
+export const TRAVESANO = 10;
 // Puerta abatible (bisagras arriba o abajo); una sección ancha lleva varias hojas abatibles, una al lado de otra
 export const esAbatible = (f) => (f?.tipo === 'puerta' || f?.tipo === 'puerta_doble') && (f.bisagra === 'arriba' || f.bisagra === 'abajo');
 // Reparte el ancho del mueble en n puertas de la MISMA medida final. Cada puerta pierde 1,5 mm hacia cada vecino
@@ -552,6 +555,11 @@ export function tiradoresCliente(m, sel) {
     if (!['puerta', 'puerta_doble', 'cajon'].includes(tipo)) continue;
     const id = `auto-${c.col}-${c.fila}`;
     const base = { col: c.col, fila: c.fila, color };
+    if (esTablas(f)) { // tirador vertical al centro, arriba
+      const dyT = forma === 'perfil' ? 0 : Math.max(0, c.h / 2 - (forma === 'boton' ? 6 : largoBarra / 2 + 4));
+      out.push({ id, ...base, ...modeloDe(forma, c, 90), dx: 0, dy: dyT, rot: forma === 'boton' ? 0 : 90 });
+      continue;
+    }
     const horizontal = tipo === 'cajon' || f.bisagra === 'arriba' || f.bisagra === 'abajo';
     if (horizontal) {
       // cajón y puertas abatibles: tirador horizontal junto al canto que se abre
@@ -1113,9 +1121,16 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             gr.box({ w: FI ? FI.x1 - FI.x0 : fw, h: hh, d: T, x: FI ? (FI.x0 + FI.x1) / 2 : c.x, y: yy, z: FI ? D - T / 2 : zf, tex: MF, ref });
             const z0 = zFr - lc, bx = (x0, x1, y0, y1, za, zb, tex = M.cuerpo, extra = {}) => gr.box({ w: x1 - x0, h: y1 - y0, d: zb - za, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (za + zb) / 2, tex, ref, ...extra });
             const MCj = propio(`${k}|caja`) || M.cuerpo, MFo = propio(`${k}|fondo`) || { bg: '#e2ddd3' };
-            bx(xa, xa + T, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xb - T, xb, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xa + T, xb - T, yb, yt - .8, z0, z0 + T, MCj, { ref: `${ref}|caja` }); // laterales y trasera
-            bx(xa + T, xb - T, yb + .3, yb + .4, z0 + T, zFr, MFo, { caras: ['top'], ref: `${ref}|fondo` });         // fondo
-            for (const [p, q, r, t] of [[xa, xa + T, z0, zFr], [xb - T, xb, z0, zFr], [xa + T, xb - T, z0, z0 + T]]) bx(p, q, yt + .02, yt + .1, r, t, NEG, { caras: ['top'] }); // contorno negro arriba
+            if (esTablas(fr)) { // base completa abajo, travesaños a los lados (2 abajo, 2 al medio, 1 arriba) y la pieza de atrás
+              const tr = Math.min(Math.max(3, +fr.travesano || TRAVESANO), Math.max(3, (yt - yb - T) / 3)), yB = yb + T, ym = (yB + yt) / 2, R = { ref: `${ref}|caja` };
+              bx(xa, xb, yb, yB, z0, zFr, MCj, R);
+              for (const [y0r, y1r, lados] of [[yB, yB + tr, 2], [ym - tr / 2, ym + tr / 2, 2], [yt - tr, yt, 1]]) { bx(xa, xa + T, y0r, y1r, z0, zFr, MCj, R); if (lados > 1) bx(xb - T, xb, y0r, y1r, z0, zFr, MCj, R); }
+              bx(xa + T, xb - T, yB, yt, z0, z0 + T, MCj, R);
+            } else {
+              bx(xa, xa + T, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xb - T, xb, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xa + T, xb - T, yb, yt - .8, z0, z0 + T, MCj, { ref: `${ref}|caja` }); // laterales y trasera
+              bx(xa + T, xb - T, yb + .3, yb + .4, z0 + T, zFr, MFo, { caras: ['top'], ref: `${ref}|fondo` });         // fondo
+              for (const [p, q, r, t] of [[xa, xa + T, z0, zFr], [xb - T, xb, z0, zFr], [xa + T, xb - T, z0, z0 + T]]) bx(p, q, yt + .02, yt + .1, r, t, NEG, { caras: ['top'] }); // contorno negro arriba
+            }
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0: c.x0, x1: c.x1, ox: 0, oz: 0 });
           } else B({ w: fw, h: fh, d: T, x: c.x, y: cy, z: zf }, MF, ref);
         } else if (c.tipo === 'puerta_doble') { // n hojas iguales (máx. 45 cm cada una)

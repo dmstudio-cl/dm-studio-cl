@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
+import { celdas, esTablas, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { despieceEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
@@ -406,7 +406,8 @@ export function despiece(modelo) {
         const tope = (c.y1 >= H - .05 ? y1i : frenteY1) - 2, piso = Math.max(frenteY0, y0i, sobreDiv);
         const ac = r1(Math.max(6, tope - piso)), ic = r1(wi - 2 * 1.25), lc = r1(Dk - 2 - (dentro ? T : 0)); // largo de la caja (laterales)
         const corr = CORREDERAS.filter((l) => l <= lc).pop() || CORREDERAS[0]; // la más cercana sin pasarse de la caja
-        herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + 1; // un par por cajón
+        const tablas = esTablas(f), juegos = tablas ? 2 : 1; // el de tablas lleva 3 rieles (2 abajo y 1 arriba): se compran 2 juegos
+        herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + juegos; // un par por cajón
         // Caja (dueño, 2026-11-23): sin frente interior. Los laterales van directo al frente con tarugos.
         // Fondo como bandeja: los laterales llevan una ranura de 3 × 5 mm por dentro, a 5 mm del borde inferior; el
         // fondo entra por atrás hasta topar con el frente, pasa bajo la trasera (8 mm más baja que los laterales) y se
@@ -415,13 +416,21 @@ export function despiece(modelo) {
         const cj = { cajon: k }; // marca las piezas del cajón: el Worker aplica la mano de obra mínima por cajón
         const ranura = ' (ranura 3 × 5 mm a 5 mm del borde inferior; va al frente con tarugos)';
         const mCj = mat(`${k}|caja`, BLANCA); // (dueño, 2026-11-28) la caja toma la melamina que se le suelte
-        add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
-        add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
-        add(`${k}|caja`, 'Caja de cajón: trasera (8 mm más baja: el fondo pasa por debajo)', mCj, ic - 2 * T, r1(ac - .8), { ancho: 1, alto: 0 }, 'tablero', cj);
-        const fF = m.materiales?.[`${k}|fondo`]; // fondo: cholguán de ese color, o melamina 15 mm si ese color no existe en cholguán
-        if (fF && (m.fondos_melamina || []).includes(k)) add(`${k}|fondo`, 'Fondo de cajón (melamina 15 mm, atornillado bajo la caja, sin ranura)', limpio(fF), ic, lc, { ancho: 0, alto: 0 }, 'tablero', cj);
-        else add(`${k}|fondo`, 'Fondo de cajón (cholguán, entra en la ranura)', `cholguan:${colorCholguan(limpio(fF))}`, r1(ic - 2 * T + 1), lc, undefined, 'cholguan', cj);
-        cajones.push({ m: m.id, k, corredera: corr });
+        if (tablas) { // cajón vertical de tablas (dueño, 2026-11-29): base completa por debajo; sobre ella, 5 travesaños y la pieza de atrás entre ellos
+          const tr = Math.max(3, +f.travesano || TRAVESANO), n = 'Cajón de tablas:';
+          add(`${k}|caja`, `${n} base (completa, por debajo de todo)`, mCj, ic, lc, { ancho: 1, alto: 2 }, 'tablero', { ...cj, acostada: true });
+          for (const [donde, veces, cantos] of [['de abajo (sobre la base)', 2, 1], ['del medio', 2, 2], ['de arriba (al costado o encima: se regula en el taller)', 1, 2]])
+            for (let i = 0; i < veces; i++) add(`${k}|caja`, `${n} travesaño ${donde}, va al frente con tarugos`, mCj, lc, tr, { ancho: cantos, alto: 0 }, 'tablero', { ...cj, eje_z: true });
+          add(`${k}|caja`, `${n} pieza de atrás (entre los travesaños)`, mCj, r1(ic - 2 * T), r1(ac - T), { ancho: 1, alto: 0 }, 'tablero', cj);
+        } else {
+          add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
+          add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
+          add(`${k}|caja`, 'Caja de cajón: trasera (8 mm más baja: el fondo pasa por debajo)', mCj, ic - 2 * T, r1(ac - .8), { ancho: 1, alto: 0 }, 'tablero', cj);
+          const fF = m.materiales?.[`${k}|fondo`]; // fondo: cholguán de ese color, o melamina 15 mm si ese color no existe en cholguán
+          if (fF && (m.fondos_melamina || []).includes(k)) add(`${k}|fondo`, 'Fondo de cajón (melamina 15 mm, atornillado bajo la caja, sin ranura)', limpio(fF), ic, lc, { ancho: 0, alto: 0 }, 'tablero', cj);
+          else add(`${k}|fondo`, 'Fondo de cajón (cholguán, entra en la ranura)', `cholguan:${colorCholguan(limpio(fF))}`, r1(ic - 2 * T + 1), lc, undefined, 'cholguan', cj);
+        }
+        cajones.push({ m: m.id, k, corredera: corr, ...(juegos > 1 ? { juegos } : {}) });
       }
     }
     for (const d of divsH) if (!cs.some((c) => c.col === d.col && c.fila === d.fila)) { // división bajo una fila dividida en partes
