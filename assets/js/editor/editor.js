@@ -28,7 +28,7 @@ import { evaluarCubierta } from './cubiertas.js';
 import { optimizarDespiece, optimizarCholguan, svgPlancha, vetaLibre } from './optimizador.js';
 import { descargarImperial, skuDe, bajoMinimo } from './imperial.js';
 import { planoHTML } from './plano.js';
-import { vistaZocaloEsq, extremosZocaloEsq, frentesEsquinero } from './esquinero.js';
+import { vistaZocaloEsq, extremosZocaloEsq, frentesEsquinero, vuelosEsquinero, puntaLibre } from './esquinero.js';
 import { materialCaraZocalo, fijarCaraZocalo, pinturaZocalo, esCholguanZocalo, CARAS_ZOCALO, CARAS_ZOCALO_L, NOMBRES_ZOCALO } from './zocalo.js';
 import { SOLUCIONES, ORDEN_SOLUCIONES, ORDEN_AEREO, geoEsquinero, nuevoEsquinero, medidasSugeridas, luzRincon, cajonSpaceCorner, hojasEditables, bandejaGiratoria, holgurasBandeja, partesInterior, repisasL, repisasTrap } from './esquinero.js';
 const CORREDERAS_LARGOS = [25, 30, 35, 40, 45, 50, 55, 60];
@@ -43,7 +43,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 const CLAVE = 'dm-editor-modelo';
 
 const lienzo = $('#lienzo'), escena = $('#escena'), plano = $('#plano'), estadoEl = $('#estado');
-const st = createStage(escena, { rx: -20, ry: -30, minRx: -70, maxRx: 0 });
+const INCLINA = 35; // grados que la cámara 3D puede mirar desde abajo
+const st = createStage(escena, { rx: -20, ry: -30, minRx: -70, maxRx: 35 });
 
 // ===================== estado =====================
 let modelo = cargar() || ejemplo();
@@ -847,12 +848,55 @@ function bloqueLuces(m) {
       <button data-a="luz-:${L.id}" title="Quitar">✕</button></div>`).join('')}
     <p class="ed-ayuda">${sel.tipo === 'modulo' || sel.tipo === 'cuerpo' ? 'Para luces en repisas, haz clic en una repisa o en la sección; para el lado de las sillas, en la cubierta.' : 'Capas → «Noche» oscurece la escena para ver cómo iluminan.'}</p></div>`;
 }
-$('#props').addEventListener('input', (e) => { // intensidad y tono de una luz (sin rehacer todo el panel)
+function entradaLuz(e) { // intensidad y tono de una luz (sin rehacer todo el panel)
   const id = e.target.dataset?.luz; if (!id || !sel?.m) return;
   const m = modulo(sel.m), L = m?.luces?.find((x) => x.id === id); if (!L) return;
   if (e.target.dataset.lk === 'intensidad') { L.intensidad = Math.round(+e.target.value) / 100; render({ panel: false }); guardar(); }
   if (e.target.dataset.lk === 'tono') { cambiar(() => { L.tono = e.target.value; }); }
+}
+$('#props').addEventListener('input', entradaLuz);
+// ----- panel de luces a la izquierda (dueño, 2026-11-29): se abre al tocar la base de un mueble aéreo y se puede plegar
+const tabLuces = $('#luces-tab'), abrirLuces = $('#luces-abrir');
+let lucesPlegado = false; try { lucesPlegado = localStorage.getItem('dm-editor-luces') === 'cerrado'; } catch (e) {}
+function baseAerea() { // el mueble aéreo cuya base está elegida (el esquinero aéreo todavía no lleva luces)
+  if ((vista !== '3d' && vista !== 'frente') || v34 || sel?.tipo !== 'pieza' || sel.p !== 'piso') return null;
+  const m = modulo(sel.m); return m && m.tipo === 'aereo' ? m : null;
+}
+function panelLuces() {
+  const m = baseAerea(), abierto = !!m && !lucesPlegado, antes = !tabLuces.hidden;
+  tabLuces.hidden = !abierto; abrirLuces.hidden = !m || abierto; $('.ed-main').classList.toggle('con-luces', abierto);
+  tabLuces.innerHTML = abierto ? `<div class="ed-sets-cab"><b>Luces</b><button type="button" data-luces-cerrar title="Plegar las luces">‹ Ocultar</button></div>
+    <p class="ed-ayuda">${esc(m.nombre)} · bajo la base. «Abajo» ilumina la cubierta o el mueble de abajo.</p>${bloqueLuces(m)}` : '';
+  if (antes !== abierto) setTimeout(() => { encuadrar(true); dibujarPlano(); flechas?.pintar(); }, 260); // el dibujo toma el espacio nuevo
+}
+function plegarLuces(si) { lucesPlegado = si; try { localStorage.setItem('dm-editor-luces', si ? 'cerrado' : 'abierto'); } catch (e) {} panelLuces(); }
+abrirLuces.addEventListener('click', (e) => { e.stopPropagation(); plegarLuces(false); });
+for (const ev of ['pointerdown', 'pointerup', 'wheel']) abrirLuces.addEventListener(ev, (e) => e.stopPropagation());
+tabLuces.addEventListener('input', entradaLuz);
+tabLuces.addEventListener('click', (e) => {
+  if (e.target.closest('[data-luces-cerrar]')) { plegarLuces(true); return; }
+  const a = e.target.closest('[data-a]')?.dataset.a, m = baseAerea(); if (a && m) accionLuz(a, m);
 });
+// Botones de las luces (panel derecho y panel de luces). Devuelve true si el botón era de luces
+function accionLuz(a, m) {
+  if (a.startsWith('tono:')) { tonoLuz = a.slice(5); props(); return true; }
+  const nuevaLuz = (o) => ({ id: uid('l'), tono: tonoLuz, intensidad: .8, lado: 'arriba', ...o });
+  if (a.startsWith('luz+:')) { cambiar(() => { m.luces = [...(m.luces || []), nuevaLuz({ en: 'modulo', lado: a.slice(5) })]; }); return true; }
+  if (a === 'luz+rep') { // bajo esta repisa: ilumina el espacio que queda debajo
+    const en = `f|${sel.col}|${sel.fila}`, i = sel.i;
+    if ((m.luces || []).some((L) => L.en === en && +L.esp === i)) { aviso('Esta repisa ya tiene luz.'); return true; }
+    cambiar(() => { m.luces = [...(m.luces || []), nuevaLuz({ en, esp: i })]; }); return true;
+  }
+  if (a === 'luz+esp') { // una luz en cada espacio de la sección (bajo cada repisa y bajo el techo de la sección)
+    const en = `f|${sel.col}|${sel.fila}`, n = celdas(m).find((x) => x.col === sel.col && x.fila === sel.fila)?.repisas || 0;
+    cambiar(() => { m.luces = [...(m.luces || []).filter((L) => L.en !== en), ...Array.from({ length: n + 1 }, (_, e) => nuevaLuz({ en, esp: e }))]; });
+    aviso(`${n + 1} luces: una en cada espacio de la sección.`); return true;
+  }
+  if (a === 'luz+cub') { const lado = ladoVuelo(m); cambiar(() => { m.luces = [...(m.luces || []).filter((L) => !(L.en === 'cubierta' && L.lado === lado)), nuevaLuz({ en: 'cubierta', lado })]; }); return true; }
+  if (a === 'luces-quitar') { const ids = lucesDeSel(m).map((L) => L.id); cambiar(() => { m.luces = (m.luces || []).filter((L) => !ids.includes(L.id)); }); return true; }
+  if (a.startsWith('luz-:')) { const id = a.slice(5); cambiar(() => { m.luces = (m.luces || []).filter((L) => L.id !== id); }); return true; }
+  return false;
+}
 
 // Bloque del panel de una pieza: su material propio (o el general) y cómo quitarlo
 function bloqueMaterial() {
@@ -2401,7 +2445,7 @@ function soltarExtruir() {
 }
 // arrastrar la misma cara elegida también extruye (sin girar la vista)
 escena.addEventListener('pointerdown', (e) => {
-  if (e.button > 0 || sel?.tipo !== 'cubierta' || !sel.cara || vista !== '3d') return;
+  if (e.button > 0 || sel?.tipo !== 'cubierta' || !sel.cara || vista !== '3d' || modulo(sel.m)?.tipo === 'esquinero') return;
   const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]');
   const lado = { front: 'frente', back: 'atras', left: 'izq', right: 'der' }[f?.dataset.cara];
   if (f?.dataset.ref === `${sel.m}|cubierta` && lado === sel.cara) empezarExtruir(e);
@@ -2422,7 +2466,7 @@ escena.addEventListener('pointerup', (e) => {
   sel = nuevo;
   if (sel?.tipo === 'cubierta') sel.cara = { front: 'frente', back: 'atras', left: 'izq', right: 'der' }[f.dataset.cara] || null; // la cara tocada se puede extruir
   render();
-  if (sel?.tipo === 'cubierta' && sel.cara) { orientarHacia(caraCubierta(modulo(sel.m), sel.cara).n); aviso(`Cara ${LADOS_CUB[sel.cara]} de la cubierta: arrastra su flecha (o la cara) para extruirla.`); }
+  if (sel?.tipo === 'cubierta' && sel.cara && modulo(sel.m)?.tipo !== 'esquinero') { orientarHacia(caraCubierta(modulo(sel.m), sel.cara).n); aviso(`Cara ${LADOS_CUB[sel.cara]} de la cubierta: arrastra su flecha (o la cara) para extruirla.`); }
 });
 // ----- flechas de extrusión sobre lo elegido (dueño, 2026-11-29, como en Shapr3D) -----
 function manejadoresSel() {
@@ -2820,6 +2864,7 @@ const opciones = (k, label, v, obj, cls = '') =>
   `<label class="ed-campo ${cls}">${label}<select data-k="${k}">${Object.entries(obj).map(([a, b]) => `<option value="${a}"${a === v ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>`;
 
 function props() {
+  panelLuces();
   const P = $('#props');
   if (!sel) {
     P.innerHTML = `<div class="ed-vacio"><p>Selecciona una pieza en la vista o en las capas.</p>
@@ -3279,6 +3324,7 @@ function panelEsquinero(m) {
     </div>
     ${bloqueListaPiezas(m)}
     ${g.aereo ? '' : `<label class="ed-check"><input type="checkbox" data-k="cubierta"${m.cubierta ? ' checked' : ''}> Lleva cubierta (en L)</label>`}
+    ${g.aereo || !m.cubierta ? '' : (() => { const u = vuelosEsquinero(m); return `<p class="ed-ayuda" style="margin:8px 0 4px"><b>Cuánto sale la cubierta del mueble</b> (también con las flechas, tocando la cubierta)</p><div class="ed-campos">${num('vuelo_a', 'Frente, lado 1', u.a)}${num('vuelo_b', 'Frente, lado 2', u.b)}${puntaLibre(m, 'a') ? num('vuelo_fin_a', 'Punta, lado 1', u.finA) : ''}${puntaLibre(m, 'b') ? num('vuelo_fin_b', 'Punta, lado 2', u.finB) : ''}</div>`; })()}
     ${g.aereo || !m.cubierta ? '' : `<p class="ed-ayuda" style="margin:8px 0 4px"><b>Unión de la cubierta en el rincón</b></p><div class="ed-botones"><button data-a="union-cub:90"${modelo.union_cubierta !== '45' ? ' class="ed-primario"' : ''}>90° (recta estándar)</button><button data-a="union-cub:45"${modelo.union_cubierta === '45' ? ' class="ed-primario"' : ''}>45° (ingletada)</button></div>
     <p class="ed-ayuda">Vale para todo el proyecto y el cliente la puede cambiar en su portal (pestaña Cubierta). La 45° cuesta más (mecanizado y desperdicio en diagonal); si el material de la cubierta no la permite, se cobra en 90°. Cada brazo es una sola tira hasta donde terminan los muebles de ese muro.</p>`}
     ${g.sol ? (v34?.id === m.id
@@ -3324,7 +3370,7 @@ function entrar34(m) {
 }
 function salir34(redibujar = true) {
   if (!v34) return;
-  v34 = null; st.lock(vista !== '3d'); st.yawLimits(); if (vista === '3d') st.limits(-70, 0);
+  v34 = null; st.lock(vista !== '3d'); st.yawLimits(); if (vista === '3d') st.limits(-70, INCLINA);
   if (redibujar) { render(); encuadrar(true); }
 }
 // Puerta giratoria «girar sola» (dueño, 2026-11-25): la puerta en L y sus 2 bandejas giran en círculo sin parar.
@@ -3753,22 +3799,7 @@ $('#props').addEventListener('click', (e) => {
   if (a === 'abrir-todo') { abrirEd('*'); return; }
   if (a === 'cerrar-todo') { cerrarEd('*'); return; }
   if (a.startsWith('lado:')) { verLado(m, a.slice(5)); return; }
-  if (a.startsWith('tono:')) { tonoLuz = a.slice(5); props(); return; }
-  const nuevaLuz = (o) => ({ id: uid('l'), tono: tonoLuz, intensidad: .8, lado: 'arriba', ...o });
-  if (a.startsWith('luz+:')) { cambiar(() => { m.luces = [...(m.luces || []), nuevaLuz({ en: 'modulo', lado: a.slice(5) })]; }); return; }
-  if (a === 'luz+rep') { // bajo esta repisa: ilumina el espacio que queda debajo
-    const en = `f|${sel.col}|${sel.fila}`, i = sel.i;
-    if ((m.luces || []).some((L) => L.en === en && +L.esp === i)) { aviso('Esta repisa ya tiene luz.'); return; }
-    cambiar(() => { m.luces = [...(m.luces || []), nuevaLuz({ en, esp: i })]; }); return;
-  }
-  if (a === 'luz+esp') { // una luz en cada espacio de la sección (bajo cada repisa y bajo el techo de la sección)
-    const en = `f|${sel.col}|${sel.fila}`, n = celdas(m).find((x) => x.col === sel.col && x.fila === sel.fila)?.repisas || 0;
-    cambiar(() => { m.luces = [...(m.luces || []).filter((L) => L.en !== en), ...Array.from({ length: n + 1 }, (_, e) => nuevaLuz({ en, esp: e }))]; });
-    aviso(`${n + 1} luces: una en cada espacio de la sección.`); return;
-  }
-  if (a === 'luz+cub') { const lado = ladoVuelo(m); cambiar(() => { m.luces = [...(m.luces || []).filter((L) => !(L.en === 'cubierta' && L.lado === lado)), nuevaLuz({ en: 'cubierta', lado })]; }); return; }
-  if (a === 'luces-quitar') { const ids = lucesDeSel(m).map((L) => L.id); cambiar(() => { m.luces = (m.luces || []).filter((L) => !ids.includes(L.id)); }); return; }
-  if (a.startsWith('luz-:')) { const id = a.slice(5); cambiar(() => { m.luces = (m.luces || []).filter((L) => L.id !== id); }); return; }
+  if (accionLuz(a, m)) return;
   if (a === 'barra-desayuno') { const lado = sel.cara && sel.cara !== 'frente' ? sel.cara : 'atras'; cambiar(() => { m[`vuelo_${lado}`] = 60; }); aviso('Cubierta con 60 cm de vuelo para sentarse. Ajusta la medida en el panel o arrastrando el borde en Planta.'); return; }
   if (a === 'ver-abajo') { setVista('inferior'); render(); return; }
   if (a === 'zocalo-centrar') { const z = marcoZocalo(m), v = r1((z.izq + z.der) / 2); cambiar(() => { m.zocalo_izq = v; m.zocalo_der = v; }); return; }
@@ -3907,7 +3938,7 @@ function setVista(v) {
   if (v === 'frente') { st.lock(true); st.limits(-89, 89); st.ortho(true); st.set(0, 0); if (herr === 'muros') setHerr('sel'); }
   else if (v === 'planta') { st.lock(true); st.limits(-90, 90); st.ortho(true); st.set(-90, 0); if (herr.startsWith('div')) setHerr('sel'); }
   else if (v === 'inferior') { st.lock(true); st.limits(-90, 90); st.ortho(true); st.set(90, 0); if (herr !== 'sel') setHerr('sel'); }
-  else { st.lock(false); st.limits(-70, 0); st.ortho(false); st.set(-24, -30); if (herr !== 'sel') setHerr('sel'); }
+  else { st.lock(false); st.limits(-70, INCLINA); st.ortho(false); st.set(-24, -30); if (herr !== 'sel') setHerr('sel'); }
   render({ panel: salia34 }); // al salir de la vista 3/4 el panel vuelve a mostrar «Ver por dentro»
   encuadrar(true); dibujarPlano();
   referencias.pintarPanel();

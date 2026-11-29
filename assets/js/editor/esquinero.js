@@ -73,10 +73,17 @@ function medidasSugeridasSin(m, sol) {
 
 // Cubierta en L del esquinero en coordenadas locales del mueble (ya reflejada si el rincón va a la izquierda):
 // [brazo 1 (lado A, completo), brazo 2 (resto del lado B)], cada uno { x0, x1, z0, z1 }. Sirve para apoyar artefactos.
+// Vuelos de la cubierta del esquinero (dueño, 2026-11-29): cuánto sale del frente de cada lado (6 cm por defecto) y de la
+// punta de cada lado (0; solo si ahí no hay otro mueble pegado: unión de compartimentos, basal vecino o sección)
+export const puntaLibre = (m, l) => !(m?.union?.lado === l || m?.[`vecino_${l}`] || +m?.[`anexo_${l}`]);
+export function vuelosEsquinero(m) {
+  const v = (k, def) => (m?.[k] != null && m[k] !== '' ? Math.max(0, +m[k] || 0) : def);
+  return { a: v('vuelo_a', VUELO), b: v('vuelo_b', VUELO), finA: puntaLibre(m, 'a') ? v('vuelo_fin_a', 0) : 0, finB: puntaLibre(m, 'b') ? v('vuelo_fin_b', 0) : 0 };
+}
 export function zonasCubiertaEsq(m) {
-  const g = geoEsquinero(m), f = g.fa + g.T + VUELO, xs = (a, b) => (g.izq ? [g.W - b, g.W - a] : [a, b]);
-  const [a0, a1] = xs(0, g.W), [b0, b1] = xs(g.xb - g.T - VUELO, g.W);
-  return [{ x0: a0, x1: a1, z0: 0, z1: f }, { x0: b0, x1: b1, z0: f, z1: g.L }];
+  const g = geoEsquinero(m), u = vuelosEsquinero(m), f = g.fa + g.T + u.a, xs = (a, b) => (g.izq ? [g.W - b, g.W - a] : [a, b]);
+  const [a0, a1] = xs(-u.finA, g.W), [b0, b1] = xs(g.xb - g.T - u.b, g.W);
+  return [{ x0: a0, x1: a1, z0: 0, z1: f }, { x0: b0, x1: b1, z0: f, z1: g.L + u.finB }];
 }
 
 // Medidas válidas del esquinero, con el rincón a la derecha. X() refleja una x si el rincón va a la izquierda.
@@ -383,8 +390,8 @@ export function dibujarEsquinero(G, m, o) {
     });
   }
   if (ver('cubierta') && m.cubierta) { // cubierta en L: el lado A completo y el resto del lado B
-    const tex = propio('cubierta') || M.cubierta, f = fa + T + VUELO;
-    B(0, W, H, H + CT, 0, f, tex, `${id}|cubierta`); B(xb - T - VUELO, W, H, H + CT, f, L, tex, `${id}|cubierta`);
+    const tex = propio('cubierta') || M.cubierta, u = vuelosEsquinero(m), f = fa + T + u.a;
+    B(-u.finA, W, H, H + CT, 0, f, tex, `${id}|cubierta`); B(xb - T - u.b, W, H, H + CT, f, L + u.finB, tex, `${id}|cubierta`);
   }
 }
 
