@@ -71,6 +71,7 @@ permalink: /admin/editor/
 
 <main class="ed-main">
   <aside class="ed-panel ed-izq">
+    <button type="button" id="izq-plegar" class="ed-plegar" aria-expanded="true" title="Ocultar este panel"><span class="ico" aria-hidden="true">‹</span><span class="txt">Ocultar</span></button>
     <details class="ed-sec" data-sec="capas" open>
       <summary>Capas</summary>
       <div class="ed-capas" id="capas">
@@ -94,8 +95,40 @@ permalink: /admin/editor/
       <label class="ed-campo ancho2">Melamina de frentes<select id="melamina" class="ed-input"></select></label>
       <div class="ed-campos" id="colores"></div>
     </details>
-    <details class="ed-sec" data-sec="cocinasderef">
-      <summary>Cocinas de referencia</summary>
+    <details class="ed-sec" data-sec="revisioncoc" open>
+      <summary>Revisión de la cocina</summary>
+      <div id="revision"></div>
+    </details>
+    <details class="ed-sec" data-sec="imagenderefe">
+      <summary>Imagen de referencia</summary>
+      <div id="ref-panel"></div>
+      <input type="file" id="ref-archivo" accept="image/*,application/pdf" hidden>
+    </details>
+  </aside>
+
+  <section class="ed-lienzo" id="lienzo">
+    <div class="ed-escena" id="escena" aria-label="Modelo en CSS 3D"></div>
+    <svg class="ed-plano" id="plano" aria-hidden="true"></svg>
+    <p class="ed-estado" id="estado"></p>
+  </section>
+
+  <aside class="ed-panel ed-der">
+    <div class="ed-tabs" role="tablist">
+      <button data-tab="props" aria-pressed="true">Propiedades</button>
+      <button data-tab="mat" aria-pressed="false">Materiales</button>
+      <button data-tab="cat" aria-pressed="false" title="Módulos, artefactos, ventanas, puertas y tiradores para agregar al proyecto">Catálogo</button>
+      <button data-tab="coment" id="tab-btn-coment" aria-pressed="false" hidden>Comentarios <b id="n-coment"></b></button>
+    </div>
+    <section id="tab-props">
+      <div id="props"></div>
+    </section>
+    <section id="tab-mat" hidden>
+      <div id="materiales"></div>
+      <div id="mat-acab"></div>
+    </section>
+    <section id="tab-cat" hidden>
+    <details class="ed-sec" data-sec="cocinasderef" open>
+      <summary>Módulos y cocinas</summary>
       <p class="ed-ayuda">Inserta una cocina completa y ajusta sus medidas generales: los módulos se reparten solos.</p>
       <div class="ed-biblio ed-plantillas" id="plantillas">
         <button type="button" data-plantilla="lineal">Lineal</button>
@@ -135,10 +168,6 @@ permalink: /admin/editor/
         <button type="button" data-objeto="colgante">Lámpara colgante</button>
       </div>
     </details>
-    <details class="ed-sec" data-sec="revisioncoc" open>
-      <summary>Revisión de la cocina</summary>
-      <div id="revision"></div>
-    </details>
     <details class="ed-sec" data-sec="ventanasypue">
       <summary>Ventanas y puertas</summary>
       <p class="ed-ayuda">Elige un muro (en Planta o con el selector de la vista Frente) y agrega un modelo; luego ajusta sus medidas.</p>
@@ -152,36 +181,11 @@ permalink: /admin/editor/
         <button type="button" data-vano="vano">Vano libre</button>
       </div>
     </details>
-    <details class="ed-sec" data-sec="imagenderefe">
-      <summary>Imagen de referencia</summary>
-      <div id="ref-panel"></div>
-      <input type="file" id="ref-archivo" accept="image/*,application/pdf" hidden>
-    </details>
     <details class="ed-sec" data-sec="tiradores">
       <summary>Tiradores</summary>
       <p class="ed-ayuda">Arrastra uno sobre un frente. Luego muévelo o gíralo.</p>
       <div class="ed-biblio" id="biblio"></div>
     </details>
-  </aside>
-
-  <section class="ed-lienzo" id="lienzo">
-    <div class="ed-escena" id="escena" aria-label="Modelo en CSS 3D"></div>
-    <svg class="ed-plano" id="plano" aria-hidden="true"></svg>
-    <p class="ed-estado" id="estado"></p>
-  </section>
-
-  <aside class="ed-panel ed-der">
-    <div class="ed-tabs" role="tablist">
-      <button data-tab="props" aria-pressed="true">Propiedades</button>
-      <button data-tab="mat" aria-pressed="false">Materiales</button>
-      <button data-tab="coment" id="tab-btn-coment" aria-pressed="false" hidden>Comentarios <b id="n-coment"></b></button>
-    </div>
-    <section id="tab-props">
-      <div id="props"></div>
-    </section>
-    <section id="tab-mat" hidden>
-      <div id="materiales"></div>
-      <div id="mat-acab"></div>
     </section>
     <section id="tab-coment" hidden>
       <div class="ed-contacto" id="coment-cliente"></div>

@@ -18,6 +18,7 @@ export function createScene(el) {
   st.panLimit(300); // moverse por el entorno hasta 3 m del centro (clic derecho, 2 dedos o las flechas en pantalla)
 
   let soloMuebles = (() => { try { return localStorage.getItem('dm-portal-solo') === '1'; } catch { return false; } })();
+  let deNoche = false; try { deNoche = localStorage.getItem('dm-portal-noche') === '1'; } catch {}
   let proyecto = null, sel = {}, roomVisible = true, zoom = 1, modeloActual = null, catalogo = [], piezaSel = null;
   let foco = null; // mueble enfocado (dueño, 2026-11-25): { id, abiertos: [claves de puertas y cajones abiertos] }
   // Fondo CSS de un material por pieza: melamina del catálogo (id) o color ('color:#rrggbb')
@@ -182,6 +183,9 @@ export function createScene(el) {
     toggleRoom() { roomVisible = !roomVisible; build(); encuadrar(); return roomVisible; },
     toggleSolo() { soloMuebles = !soloMuebles; try { localStorage.setItem('dm-portal-solo', soloMuebles ? '1' : '0'); } catch {} build(); return soloMuebles; },
     get soloMuebles() { return soloMuebles; },
+    // vista de noche: oscurece las caras y deja encendidas las luces del mueble
+    noche(on) { deNoche = !!on; try { localStorage.setItem('dm-portal-noche', deNoche ? '1' : '0'); } catch {} st.noche(deNoche ? .62 : 0); },
+    get deNoche() { return deNoche; },
     pick, toScreen,
     // ----- mueble enfocado (portal, dueño 2026-11-25): acercamiento a una vista 3/4 del mueble (la cámara se puede
     // mover) y sus puertas y cajones se abren y cierran con un toque
