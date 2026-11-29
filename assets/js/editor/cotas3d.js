@@ -36,9 +36,9 @@ export function iniciarCotas3d({ st, lienzo, leer, escribir }) {
       b.addEventListener('pointerdown', (e) => e.stopPropagation());
       b.addEventListener('click', (e) => {
         e.stopPropagation(); escribiendo = true;
-        const i = document.createElement('input'); i.type = 'number'; i.step = '0.1'; i.min = '0'; i.value = Math.round(valor * 10) / 10; i.style.cssText = b.style.cssText; i.setAttribute('aria-label', titulo);
+        const i = document.createElement('input'); i.type = 'number'; i.step = '0.1'; i.value = Math.round(valor * 10) / 10; i.style.cssText = b.style.cssText; i.setAttribute('aria-label', titulo);
         let hecho = false;
-        const fin = (ok) => { if (hecho) return; hecho = true; escribiendo = false; const v = parseFloat(i.value.replace(',', '.')); i.remove(); if (ok && isFinite(v) && v >= 0 && Math.abs(v - valor) > .01) escribir(s.m, s.k, lado, v, valor); else pintar(); };
+        const fin = (ok) => { if (hecho) return; hecho = true; escribiendo = false; const v = parseFloat(i.value.replace(',', '.')); i.remove(); if (ok && isFinite(v) && Math.abs(v - valor) > .01) escribir(s.m, s.k, lado, v, valor); else pintar(); }; // el editor valida el rango (la trasera de melamina admite negativo abajo)
         i.addEventListener('keydown', (k) => { k.stopPropagation(); if (k.key === 'Enter') fin(true); if (k.key === 'Escape') fin(false); });
         i.addEventListener('pointerdown', (k) => k.stopPropagation());
         i.addEventListener('blur', () => fin(true));
@@ -49,7 +49,7 @@ export function iniciarCotas3d({ st, lienzo, leer, escribir }) {
     // distancia quitada por cada lado, justo afuera del borde
     [[0, 3, bordes[0]], [1, 2, bordes[1]], [0, 1, bordes[2]], [3, 2, bordes[3]]].forEach(([a, b, lado]) => {
       const p = medio(a, b), vx = p.x - centro.x, vy = p.y - centro.y, n = Math.hypot(vx, vy) || 1, v = +rec[lado] || 0;
-      poner({ x: p.x + vx / n * 20, y: p.y + vy / n * 20 }, `${FLECHA[lado]} ${cm(v)}`, `Espacio ${NOMBRE_LADO_COTA[lado]} (cm)`, v, lado, v ? 'con' : '');
+      poner({ x: p.x + vx / n * 20, y: p.y + vy / n * 20 }, v < 0 ? `${FLECHA[lado]} baja ${cm(-v)}` : `${FLECHA[lado]} ${cm(v)}`, `Espacio ${NOMBRE_LADO_COTA[lado]} (cm)`, v, lado, v ? 'con' : '');
     });
     // medida de la placa (ancho × alto), al centro
     const la = LADO_LIBRE(bordes.slice(0, 2)), lh = LADO_LIBRE(bordes.slice(2));

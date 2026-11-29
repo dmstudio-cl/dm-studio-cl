@@ -462,3 +462,29 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-cotas3d button:hover, .ed-cotas3d button.con { border-color: #b4322e; }
 .ed-cotas3d button.medida { background: rgba(90, 1, 1, .88); }
 .ed-cotas3d input { width: 74px; padding: 5px 6px; background: #0b0b0d; color: #fff; border: 1px solid #b4322e; border-radius: 7px; }
+
+/* Lista de piezas del mueble en el panel (dueño, 2026-11-28) */
+.ed-piezas { margin-top: 14px; }
+.ed-piezas ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.ed-pz { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line-2); border-radius: 9px; }
+.ed-pz.sel { border-color: #b4322e; background: rgba(180, 50, 46, .1); }
+.ed-pz-mat { padding: 0; background: none; border: 0; cursor: pointer; }
+.ed-pz-mat .ed-esfera { display: block; width: 30px; height: 30px; }
+.ed-pz-txt { min-width: 0; cursor: pointer; }
+.ed-pz-txt b { display: block; font-size: .78rem; line-height: 1.25; }
+.ed-pz-txt span { display: block; font: 500 .72rem/1.35 var(--mono, ui-monospace, monospace); }
+.ed-pz-txt small { display: block; color: var(--muted); font-size: .7rem; line-height: 1.35; }
+.ed-pz-cantos { position: relative; width: 46px; height: 38px; }
+.ed-pz-cantos .c { position: absolute; padding: 0; min-height: 0; cursor: pointer; background: rgba(236, 231, 221, .12); border: 0; border-radius: 2px; }
+.ed-pz-cantos .c.lleva { background: #ece7dd; }
+.ed-pz-cantos .c.propio { outline: 1px solid #b4322e; }
+.ed-pz-cantos .t, .ed-pz-cantos .b { left: 8px; right: 8px; height: 8px; }
+.ed-pz-cantos .l, .ed-pz-cantos .r { top: 8px; bottom: 8px; width: 8px; }
+.ed-pz-cantos .t { top: 0; } .ed-pz-cantos .b { bottom: 0; } .ed-pz-cantos .l { left: 0; } .ed-pz-cantos .r { right: 0; }
+.ed-pz-med { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ed-pz-med label { display: flex; align-items: center; gap: 6px; font-size: .72rem; color: var(--muted); }
+.ed-pz-med input { width: 100%; min-width: 0; }
+.ed-popgrid { width: 300px; }
+.ed-bolas { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; max-height: 230px; overflow: auto; }
+.ed-popgrid .ed-bolas button { padding: 2px; background: none; border: 0; }
+.ed-popgrid .ed-bolas .ed-esfera { display: block; width: 28px; height: 28px; }

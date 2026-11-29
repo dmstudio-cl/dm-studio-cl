@@ -288,12 +288,18 @@ export const LADO_CARA = { front: 'frente', back: 'atras', left: 'izq', right: '
 export const BORDES_CARA = { front: ['izq', 'der', 'sup', 'inf'], back: ['der', 'izq', 'sup', 'inf'], right: ['frente', 'atras', 'sup', 'inf'], left: ['atras', 'frente', 'sup', 'inf'], top: ['izq', 'der', 'atras', 'frente'], bottom: ['izq', 'der', 'frente', 'atras'] };
 // ----- medidas propias de una placa (dueño, 2026-11-28): m.recortes[clave] = { izq, der, sup, inf, frente, atras } =
 // cm que se le quitan por cada lado a una trasera ('cuerpo|fondo', 'cuerpo|fondo_b') o a una placa agregada ('placa|id').
-export const admiteRecorte = (k) => /^cuerpo\|fondo(_b)?$|^placa\|[^|]+$/.test(k);
+export const admiteRecorte = (k) => /^cuerpo\|fondo(_b)?$|^placa\|[^|]+$|^f\|\d+\|\d+\|rep\|\d+$/.test(k);
+// Trasera de melamina que baja (dueño, 2026-11-28): va entre los costados, así que solo puede crecer hacia abajo, por
+// detrás de la base (que se acorta 15 mm) y hasta el piso. Se guarda como espacio «inf» negativo de la trasera.
+export const puedeBajarTrasera = (m) => traseraMelamina(m) && m.tipo !== 'esquinero' && !m.anexo && !esIsla(m);
+export const bajaMaxima = (m) => (puedeBajarTrasera(m) ? (m.tipo === 'aereo' ? 0 : +m.zocalo || 0) + tablero(m) : 0);
+export const traseraBaja = (m) => Math.min(bajaMaxima(m), Math.max(0, -(+m.recortes?.['cuerpo|fondo']?.inf || 0)));
 function conRecortes(g, m) {
   const caja = (o) => {
     const r = o.ref && m.recortes[claveDePieza(String(o.ref).split('|').slice(1).join('|'))];
     if (!r) return g.box(o);
-    const n = (l) => Math.max(0, +r[l] || 0), q = { ...o };
+    const baja = traseraBaja(m) && claveDePieza(String(o.ref).split('|').slice(1).join('|')) === 'cuerpo|fondo';
+    const n = (l) => (l === 'inf' && baja ? -traseraBaja(m) : Math.max(0, +r[l] || 0)), q = { ...o };
     q.w = o.w - n('izq') - n('der'); q.x = (o.x || 0) + (n('izq') - n('der')) / 2;
     q.h = o.h - n('inf') - n('sup'); q.y = (o.y || 0) + (n('inf') - n('sup')) / 2;
     q.d = o.d - n('atras') - n('frente'); q.z = (o.z || 0) + (n('atras') - n('frente')) / 2;
@@ -322,7 +328,7 @@ export function marcoZocalo(m, T = tablero(m)) {
   // Por defecto (regla del estudio): el marco de pino se retira 5 cm del frente, 4 cm de la trasera de la base y 2 cm de cada costado
   const def = (v, d) => (v == null || v === '' ? d : Math.max(0, +v || 0));
   const izq = def(m.zocalo_izq, 2), der = def(m.zocalo_der, 2);
-  const atras = def(m.zocalo_atras, 4 + CHOLGUAN), frente = def(m.zocalo_retiro, 5);
+  const frente = def(m.zocalo_retiro, 5), atras = Math.max(def(m.zocalo_atras, 4 + CHOLGUAN), traseraBaja(m) > T ? T : 0); // con la trasera que baja hasta el zócalo, este queda por delante de ella
   const x0 = Math.min(izq, W - min), x1 = Math.max(x0 + min, W - der);
   const z0 = Math.min(atras, D - min), z1 = Math.max(z0 + min, D - frente);
   // retiros a la vista (lo que se escribe en el panel); el pino va detrás del enchape de las caras enchapadas
@@ -933,7 +939,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         });
       };
       costado('izq', TC / 2, 'left'); costado('der', W - TC / 2, 'right');
-      if (!quitada('piso') && !anexo) B({ w: W - 2 * TC, h: T, d: D, x: W / 2, y: Z + T / 2, z: D / 2 }, canto(tab('piso')), `${id}|cuerpo|piso`); // base (el anexo se apoya en la del esquinero)
+      const dBaja = traseraBaja(m) ? T : 0; // la trasera de melamina que baja pasa por detrás de la base
+      if (!quitada('piso') && !anexo) B({ w: W - 2 * TC, h: T, d: D - dBaja, x: W / 2, y: Z + T / 2, z: (D + dBaja) / 2 }, canto(tab('piso')), `${id}|cuerpo|piso`); // base (el anexo se apoya en la del esquinero)
       if (isla) { // divisiones entre columnas: sus cantos se ven entre las puertas empotradas
         const xs = [...new Set(celdas(m).filter((c) => c.x1 < W - .05).map((c) => +c.x1.toFixed(2)))];
         xs.forEach((x, i) => B({ w: T, h: H - piso, d: D - T, x, y: piso + (H - piso) / 2, z: T + (D - T) / 2 }, canto(propio(`div|${i}`, 'cuerpo') || M.cuerpo, `div|${i}`), `${id}|cuerpo|dv${i}`));
