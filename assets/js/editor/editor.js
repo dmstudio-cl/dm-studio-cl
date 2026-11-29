@@ -21,6 +21,7 @@ import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
 import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
 import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion } from './vecinos.js';
+import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
 import { optimizarDespiece, optimizarCholguan, svgPlancha, vetaLibre } from './optimizador.js';
 import { descargarImperial, skuDe, bajoMinimo } from './imperial.js';
@@ -116,7 +117,7 @@ function cambiar(fn) {
   hist.push(vivoSnap ?? JSON.stringify(modelo)); vivoSnap = null; if (hist.length > 150) hist.shift(); // (vivoSnap: color probado en vivo)
   fut.length = 0;
   fn(modelo);
-  const avAnexos = limpiarAnexos(modelo); if (avAnexos.length) setTimeout(() => aviso(avAnexos.join('; ') + '.'), 0); // secciones del space corner al día
+  const avAnexos = [...limpiarAnexos(modelo), ...sincronizarUniones(modelo)]; if (avAnexos.length) setTimeout(() => aviso(avAnexos.join('; ') + '.'), 0); // secciones del space corner al día
   modelo.modulos.forEach(normalizar);
   guardar(); render();
 }
@@ -1373,8 +1374,10 @@ function objetosFrente() {
 // En Frente se ve uno a la vez: el que está elegido dentro del grupo (así la sección se divide como un basal).
 const grupoAislado = () => {
   const m = modulo(aislado); if (!m) { aislado = null; return []; }
-  if (aisladoG && m.grupo) return grupoDe(m); // el grupo completo (incluye las secciones del esquinero)
-  const e = m.anexo ? modulo(m.anexo.esq) || m : m; return [e, ...modelo.modulos.filter((x) => x.anexo?.esq === e.id)];
+  const e = m.anexo ? modulo(m.anexo.esq) || m : m;
+  const g = aisladoG && m.grupo ? grupoDe(m) : [e, ...modelo.modulos.filter((x) => x.anexo?.esq === e.id)]; // el grupo completo ya incluye las secciones
+  const otros = g.map((x) => x.union && modulo(x.union.con)).filter((x) => x && !g.includes(x)); // quien comparte compartimento
+  return [...g, ...otros];
 };
 // ¿El grupo tiene más muebles que el esquinero y sus secciones? (entonces se ofrece «Ver solo este grupo»)
 const grupoConOtros = (m) => { if (!m?.grupo) return false; const e = m.anexo ? m.anexo.esq : m.id; return grupoDe(m).some((x) => x.id !== e && x.anexo?.esq !== e && x.id !== m.id); };
@@ -1463,7 +1466,8 @@ function render({ panel = true } = {}) {
   const fo = focoEditor(); if (abiertosEd.id !== fo) abiertosEd = { id: fo, claves: [], activo: false }; // otro mueble: todo cerrado
   const abrirFoco = fo && abiertosEd.activo && modulo(fo)?.tipo !== 'esquinero' ? { id: fo, abiertos: abiertosEd.claves } : null;
   dibujar(st, conCliente(mv), { abrir: abrirFoco, capas: vista === 'frente' || vista === 'inferior' ? { ...capas, muros: false } : v34 ? { ...capas, cantoMuro: false } : capas, mats: mats(), sel: v34 ? null : selRef(), fabricacion: true, interior: v34, pisoClic: true });
-  const ve = fo ? [fo] : v34 ? [v34.id, ...modelo.modulos.filter((x) => x.anexo?.esq === v34.id).map((x) => x.id)] : null; // vista 3/4: el esquinero y sus secciones
+  const socio = (id) => modulo(id)?.union?.con; // quien comparte compartimento no se atenúa
+  const ve = fo ? [fo, socio(fo)].filter(Boolean) : v34 ? [v34.id, socio(v34.id), ...modelo.modulos.filter((x) => x.anexo?.esq === v34.id).map((x) => x.id)].filter(Boolean) : null; // vista 3/4: el esquinero y sus secciones
   if (ve) st.rig.querySelectorAll('.c3-f[data-ref]').forEach((f) => { const r = f.dataset.ref; if (!ve.some((id) => r.startsWith(`${id}|`)) && !/^(muro|vano|suelo)(\||$)/.test(r)) f.classList.add('c3-tenue-ed'); }); // los demás, semitransparentes
   const fuera = fueraCliente(); // muebles que el cliente no cotiza: atenuados (siguen editables)
   if (fuera.size) st.rig.querySelectorAll('[data-ref]').forEach((f) => { if (fuera.has(f.dataset.ref.split('|')[0])) f.classList.add('c3-fuera'); });
@@ -2712,10 +2716,12 @@ function pintarBiblio() {
 pintarBiblio();
 let codigosCholguan = null; // colores de cholguán de la configuración (se leen con la sesión de GitHub)
 let precioPlegable = null;
+let precioDiagonal = null;
 let precioPiston = null; // null = precios sin cargar (sin sesión de GitHub)
 function aplicarPrecios(cfg) {
   if (cfg) precioPiston = +cfg.herrajes?.piston_gas || 0;
   if (cfg) precioPlegable = +cfg.herrajes?.bisagra_plegable || 0;
+  if (cfg) precioDiagonal = +cfg.herrajes?.bisagra_diagonal || 0;
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
   codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
   catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id);
@@ -3233,7 +3239,7 @@ function panelEsquinero(m) {
         ${num('zocalo_retiro', 'Retiro del frente', m.zocalo_retiro ?? 5)}${num('zocalo_ext_a', 'Retiro extremo lado 1', zx.ra)}${num('zocalo_ext_b', 'Retiro extremo lado 2', zx.rb)}
         <p class="ed-ayuda ancho2" style="margin:0">Extremo = la punta de cada lado (junto al lateral). 2 cm por defecto; 0 lo deja a ras, por ejemplo en la punta de una península.</p>
         <div class="ancho2">${bloqueCarasZocalo(m)}</div>`; })() : ''}
-      ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; if (he.iguales) return num('esq_hoja_a', 'Hojas de la puerta en L (iguales)', cm(Math.max(he.a, he.b)).replace(',', '.')) + num('esq_diametro', 'Diámetro de las bandejas', cm(2 * bandejaGiratoria(g).r).replace(',', '.')); const t = g.sol === '3' ? 'Puerta lateral' : 'Hoja'; return num('esq_hoja_a', `${t} del lado 1`, cm(he.a).replace(',', '.')) + num('esq_hoja_b', `${t} del lado 2`, cm(he.b).replace(',', '.')); })()}
+      ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; if (he.iguales) return num('esq_hoja_a', 'Hojas de la puerta en L (iguales)', cm(Math.max(he.a, he.b)).replace(',', '.')) + num('esq_diametro', 'Diámetro de las bandejas', cm(2 * bandejaGiratoria(g).r).replace(',', '.')); const t = g.sol === '3' ? 'Puerta lateral' : 'Hoja'; return (he.union === 'a' ? '' : num('esq_hoja_a', `${t} del lado 1`, cm(he.a).replace(',', '.'))) + (he.union === 'b' ? '' : num('esq_hoja_b', `${t} del lado 2`, cm(he.b).replace(',', '.'))); })()}
       ${g.sol === '1' ? num('soporte_alto', 'Alto de la barra delantera', g.sop) : ''}
       ${g.sol === '2c' ? opciones('bisagra_en', 'La puerta se abre desde', m.bisagra_en === 'b' ? 'b' : '', { '': 'Lado 1 (muro de atrás)', b: 'Lado 2 (muro del costado)' }, 'ancho2') + num('bis_mueble', 'Bisagras 165° al mueble', m.bis_mueble ?? 2, { u: 'un', step: 1 }) + num('bis_hojas', 'Bisagras entre hojas', m.bis_hojas ?? 2, { u: 'un', step: 1 }) : ''}
       ${g.sol === '2a' || g.sol === '2c' ? `<div class="ed-repisas ancho2"><span>Repisas en L</span><button data-a="esq-rep-" title="Quitar una repisa">−</button><b>${repisasL(m)}</b><button data-a="esq-rep+" title="Agregar una repisa">+</button></div>` : ''}
@@ -3241,7 +3247,8 @@ function panelEsquinero(m) {
       ${S?.frenteCajon ? num('frente_cajon', 'Frente del cajón (por lado)', g.ld) : ''}
       ${g.sol === '3' ? opciones('hojas_lateral', 'Hojas de la puerta lateral', String(m.hojas_lateral || 'auto'), { auto: 'Automático (2 sobre 60 cm)', 1: '1 hoja', 2: '2 hojas' }, 'ancho2') : ''}
       ${g.sol === '3' ? `<div class="ed-repisas ancho2"><span>Repisas del trapecio (cada lado)</span><button data-a="esq-trap-" title="Quitar una repisa">−</button><b>${repisasTrap(m)}</b><button data-a="esq-trap+" title="Agregar una repisa">+</button></div>` : ''}
-      ${g.sol && !g.aereo ? `<div class="ancho2"><p class="ed-ayuda" style="margin:6px 0 4px"><b>Secciones después de ${g.sol === '3' ? 'la puerta lateral' : 'la hoja'}</b> (se editan como un basal: puertas, cajones, divisiones, repisas${g.sol === '3' ? '' : '; el lado se alarga lo que mide la sección'})</p><div class="ed-botones">${['a', 'b'].map((l) => (g[`an${l}`] ? `<button data-a="esq-sec-ver:${l}">Editar la sección del lado ${l === 'a' ? 1 : 2} (${cm(g[`an${l}`])} cm)</button>` : `<button data-a="esq-sec:${l}">+ Sección en el lado ${l === 'a' ? 1 : 2}</button>`)).join('')}</div><p class="ed-ayuda">Para quitarla, elígela y bórrala: ${g.sol === '3' ? 'la puerta lateral vuelve a ocupar ese espacio' : 'el lado se acorta y el basal de al lado crece'}. Su ancho se cambia en su panel.</p></div>` : ''}
+      ${g.sol && !g.aereo ? `<div class="ancho2"><p class="ed-ayuda" style="margin:6px 0 4px"><b>Secciones después de ${g.sol === '3' ? 'la puerta lateral' : 'la hoja'}</b> (se editan como un basal: puertas, cajones, divisiones, repisas${g.sol === '3' ? '' : '; el lado se alarga lo que mide la sección'})</p><div class="ed-botones">${['a', 'b'].filter((l) => m.union?.lado !== l).map((l) => (g[`an${l}`] ? `<button data-a="esq-sec-ver:${l}">Editar la sección del lado ${l === 'a' ? 1 : 2} (${cm(g[`an${l}`])} cm)</button>` : `<button data-a="esq-sec:${l}">+ Sección en el lado ${l === 'a' ? 1 : 2}</button>`)).join('')}</div><p class="ed-ayuda">Para quitarla, elígela y bórrala: ${g.sol === '3' ? 'la puerta lateral vuelve a ocupar ese espacio' : 'el lado se acorta y el basal de al lado crece'}. Su ancho se cambia en su panel.</p></div>` : ''}
+      ${bloqueUnion(m)}
       ${num('x', 'Posición X', m.x, { min: -9999 })}${num('z', 'Posición Z (fondo)', m.z, { min: -9999 })}
       ${num('rotacion', 'Giro en planta', m.rotacion, { u: '°', step: 90, min: -360 })}
     </div>
@@ -3258,10 +3265,23 @@ function panelEsquinero(m) {
     ${g.sol === '1' ? '<p class="ed-ayuda">La puerta pasa bajo la barra delantera (7 cm por defecto) y sobre la base, con 3 mm de aire arriba, abajo y a los lados: si cambias la barra, la puerta se ajusta sola.</p>' : ''}
     ${g.sol === '1' ? (() => { const b = bandejaGiratoria(g), hz = holgurasBandeja(g, b); return `<p class="ed-ayuda">Bandejas: Ø ${cm(2 * b.r)} cm (se piden cuadradas de ${cm(2 * b.r)} × ${cm(2 * b.r)}). De su borde a los costados: ${cm(hz.latA)} y ${cm(hz.latB)} cm; a las traseras: ${cm(hz.trasA)} y ${cm(hz.trasB)} cm. Las puertas mandan: al cambiar el diámetro o la hoja, cambian las 2 hojas, el esquinero y el basal de al lado. En Planta, toca la bandeja para ver sus cotas.${(() => { const he = hojasEditables(cuerpoDe(m).m); return he && Math.abs(he.a - he.b) > .5 ? ` Ojo: las 2 hojas deben ser iguales (hoy ${cm(he.a)} y ${cm(he.b)}); escribe la hoja para igualarlas.` : ''; })()}</p>`; })() : ''}
     ${g.sol === '3' ? (() => { const k = cajonSpaceCorner(g), c = CORREDERAS_LARGOS.filter((l) => l <= Math.min(k.latA, k.latB)).pop(); return `<p class="ed-ayuda">Cajón en diagonal: caja de ${cm(Math.min(k.latA, k.latB))} cm de largo, pasillo de ${cm(k.pasillo)} cm. Corredera: ${c ? `${c} cm` : 'ninguna cabe'}${c && Math.min(k.latA, k.latB) - c > 10 ? ' (la caja es bastante más larga: si quieres, busca una corredera más larga en Imperial)' : ''}.</p>`; })() : ''}
-    ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; const fuera = [he.a, he.b].some((w) => w < he.rango[0] - .15 || w > he.rango[1] + .15); return `<p class="ed-ayuda${fuera ? ' ed-error' : ''}">${g.sol === '3' ? 'Puertas laterales' : 'Hojas'}: de ${he.rango[0]} a ${he.rango[1]} cm cada una${fuera ? ' · alguna está fuera de ese rango' : ''}. Al cambiar una, el lado se alarga o se acorta y el rincón queda en su lugar.</p>`; })()}
+    ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; const fuera = [he.union === 'a' ? null : he.a, he.union === 'b' ? null : he.b].some((w) => w != null && (w < he.rango[0] - .15 || w > he.rango[1] + .15)); return `<p class="ed-ayuda${fuera ? ' ed-error' : ''}">${g.sol === '3' ? 'Puertas laterales' : 'Hojas'}: de ${he.rango[0]} a ${he.rango[1]} cm cada una${fuera ? ' · alguna está fuera de ese rango' : ''}. Al cambiar una, el lado se alarga o se acorta y el rincón queda en su lugar.</p>`; })()}
     ${bloqueAislar(m)}${bloqueGrupo(m)}
     <p class="ed-ayuda">Lado 1 = el que va junto al muro de atrás; lado 2 = el que sale hacia adelante junto al muro del costado. El fondo de cada lado es el del cuerpo, como la profundidad de un basal. Al cambiar un largo, el rincón queda en su lugar.</p>
     <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 25 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : 'todo el basal (puerta lateral)'}`).join(' · ')}.</p>` : ''}</div>`;
+}
+// Compartimento compartido entre 2 space corner frente a frente (dueño, 2026-11-29)
+function bloqueUnion(m) {
+  if (m.aereo || m.solucion !== '3') return '';
+  const u = m.union, titulo = '<p class="ed-ayuda" style="margin:6px 0 4px"><b>Compartimento compartido</b>';
+  if (u) {
+    const w = anchoPuertaCentral(m), fuera = w < 35 - .15 || w > 60 + .15;
+    return `<div class="ancho2">${titulo} por el lado ${nombreLado(u.lado)} con «${esc(u.nombre)}»: sin los 2 costados del centro, una sola puerta de ${cm(w)} cm, repisa en trapecio isósceles de una pieza y soportes de lado a lado. Las diagonales de los cajones quedan.</p></div>
+      ${u.dueno ? opciones('union_bisagra', 'La puerta cuelga de la diagonal de', m.union_bisagra === 'otro' ? 'otro' : '', { '': 'Este esquinero', otro: `El otro («${u.nombre}»)` }, 'ancho2') + num('bis_diagonal', 'Bisagras de 45°', m.bis_diagonal ?? 2, { u: 'un', step: 1 }) : ''}
+      <div class="ancho2">${fuera ? `<p class="ed-ayuda ed-error">La puerta compartida mide ${cm(w)} cm: fuera del rango de 35 a 60. Cambia el «Frente del cajón» de alguno de los 2.</p>` : ''}<div class="ed-botones"><button data-a="union-ir">${u.dueno ? 'Ir al otro esquinero' : 'Ir al que lleva la puerta'}</button><button data-a="union-separar">Separar compartimentos</button></div></div>`;
+  }
+  const cs = ['a', 'b'].flatMap((l) => candidatosUnion(modelo, m, l).map((c) => ({ ...c, l })));
+  return `<div class="ancho2">${titulo}</p>${cs.length ? `<div class="ed-botones">${cs.map((c) => `<button data-a="union:${c.l}:${c.id}:${c.lado}">Unir con «${esc(c.nombre)}» (mi lado ${nombreLado(c.l)}): una sola puerta</button>`).join('')}</div>` : ''}<p class="ed-ayuda" style="margin:0">Une 2 space corner que estén frente a frente en el mismo muro (tocándose o a menos de 30 cm), con el mismo fondo, alto y zócalo.</p></div>`;
 }
 // ----- vista fija 3/4 del interior de un esquinero (dueño, 2026-11-22/25): la cámara mira el rincón desde la
 // habitación en diagonal y no se puede girar; clic en un cajón o puerta lo abre o lo cierra (o el botón del panel).
@@ -3639,7 +3659,7 @@ $('#props').addEventListener('click', (e) => {
   if (b.dataset.a === 'girar-' || b.dataset.a === 'girar+') { girarConAviso(modulo(sel.m), b.dataset.a === 'girar-' ? 90 : -90); return; }
   const m = modulo(sel.m), a = b.dataset.a;
   if (a === 'duplicar') {
-    const c = JSON.parse(JSON.stringify(m)); c.id = uid(); c.x = +m.x + +m.ancho; c.nombre = m.nombre + ' (copia)';
+    const c = JSON.parse(JSON.stringify(m)); c.id = uid(); c.x = +m.x + +m.ancho; c.nombre = m.nombre + ' (copia)'; delete c.union;
     c.tiradores.forEach((t) => { t.id = uid('t'); });
     cambiar((d) => d.modulos.push(c)); sel = { tipo: 'modulo', m: c.id }; render(); return;
   }
@@ -3651,6 +3671,9 @@ $('#props').addEventListener('click', (e) => {
     return;
   }
   if (a === 'esq-trap-' || a === 'esq-trap+') { cambiar(() => { m.repisas_trap = Math.max(0, Math.min(4, repisasTrap(m) + (a === 'esq-trap+' ? 1 : -1))); }); return; } // repisas del trapecio (space corner)
+  if (a.startsWith('union:')) { const [, l, id, q] = a.split(':'); let r = {}; cambiar(() => { r = unirCompartimentos(modelo, m, l, id, q); }); aviso(r.error || r.aviso); return; }
+  if (a === 'union-separar') { cambiar(() => separarCompartimentos(modelo, m)); aviso('Compartimentos separados: cada space corner vuelve a tener su costado y su puerta. Ctrl+Z lo deshace.'); return; }
+  if (a === 'union-ir') { const o = m.union && modulo(m.union.con); if (o) { sel = { tipo: 'modulo', m: o.id }; render(); } return; }
   if (a.startsWith('esq-sec:')) { let r = {}; cambiar(() => { r = agregarSeccion(modelo, m, a.slice(8) === 'b' ? 'b' : 'a'); }); if (r.error) aviso(r.error); else { sel = { tipo: 'modulo', m: r.id }; render(); aviso(r.aviso); } return; }
   if (a.startsWith('esq-sec-ver:')) { const ax = modelo.modulos.find((x) => x.anexo?.esq === m.id && x.anexo.lado === a.slice(12)); if (ax) { sel = { tipo: 'modulo', m: ax.id }; render(); } return; }
   if (a === 'esq-rep-' || a === 'esq-rep+') { cambiar(() => { m.repisas_l = Math.max(0, Math.min(4, repisasL(m) + (a === 'esq-rep+' ? 1 : -1))); }); return; } // repisas en L del 2a (se reparten parejo)
@@ -4022,9 +4045,10 @@ function abrirDespiece() {
       ${(() => { // esquineros: platos giratorios, retenes (caja de 10) y ejes de acero (barra de 6 m)
         const E = d.esquineros || [], pl = E.reduce((s, e) => s + (+e.platos || 0), 0), rt = E.reduce((s, e) => s + (+e.retenes || 0), 0), br = E.reduce((s, e) => s + (+e.barra_cm || 0), 0);
         const pend = E.filter((e) => e.confirmar).length;
-        const b165 = E.reduce((s, e) => s + (+e.bisagras_165 || 0), 0), bpl = E.reduce((s, e) => s + (+e.bisagras_plegables || 0), 0);
+        const b165 = E.reduce((s, e) => s + (+e.bisagras_165 || 0), 0), bpl = E.reduce((s, e) => s + (+e.bisagras_plegables || 0), 0), b45 = E.reduce((s, e) => s + (+e.bisagras_diagonal || 0), 0);
         return (b165 ? `<tr><td>Bisagras de 165° cierre suave (esquinero)</td><td class="num">${b165}</td></tr>` : '')
           + (bpl ? `<tr><td>Bisagras de plegado entre hojas (esquinero)</td><td class="num">${bpl}${precioPlegable === 0 ? ' · falta su precio en Configuración de precios' : ''}</td></tr>` : '')
+          + (b45 ? `<tr><td>Bisagras de 45° para puerta en diagonal (esquinero)</td><td class="num">${b45}${precioDiagonal === 0 ? ' · falta su precio en Configuración de precios' : ''}</td></tr>` : '')
           + (pl ? `<tr><td>Platos giratorios de 15 cm (esquinero)</td><td class="num">${pl}</td></tr>` : '')
           + (rt ? `<tr><td>Retenes magnéticos (esquinero)</td><td class="num">${rt} · ${Math.ceil(rt / 10)} caja${rt > 10 ? 's' : ''} de 10</td></tr>` : '')
           + (br ? `<tr><td>Ejes de barra de acero 3/4" (esquinero)</td><td class="num">${cm(br / 100)} m · ${Math.ceil(br / 600)} barra${br > 600 ? 's' : ''} de 6 m</td></tr>` : '')
