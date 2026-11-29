@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
+import { celdas, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
 import { despieceEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 
@@ -162,7 +162,7 @@ export function despiece(modelo) {
   for (const orig of modelo.modulos || []) {
     if (!orig || orig.artefacto) continue; // artefactos de piso: referencia, no se fabrican
     const m = cuerpoDe(orig).m; // con placas agregadas, el cuerpo se achica por dentro de la medida
-    const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, c: { ...herrajes.correderas } };
+    const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, p: herrajes.pistones || 0, c: { ...herrajes.correderas } };
     const T = tablero(m), W = +m.ancho, H = +m.alto, D = +m.profundidad;
     const E = estructura(m), Z = E.Z, isla = !!E.isla, G = grosorCostado(m); // G: costado (doble en la isla, crece hacia adentro)
     const tm = traseraMelamina(m) && !isla; // trasera de melamina 15 mm entre los costados (dueño, 2026-11-28; la isla ya la lleva)
@@ -334,6 +334,15 @@ export function despiece(modelo) {
       const interior = x > .05 && x < W - .05, otra = interior && conFrente(vecino(c, x));
       herrajes.bisagras += n; if (otra) herrajes.bisagras_semicurvas += n; else herrajes.bisagras_rectas += n;
     };
+    // Puertas abatibles (dueño, 2026-11-29): las 2 bisagras van arriba o abajo, con la misma regla (semicurva si al otro
+    // lado de esa división hay otro frente; si no, recta). La que se levanta suma 2 pistones a gas por hoja (editable).
+    const vecinoV = (c, y) => cs.find((o) => o !== c && (Math.abs(o.y1 - y) < .05 || Math.abs(o.y0 - y) < .05) && Math.min(o.x1, c.x1) - Math.max(o.x0, c.x0) > 1);
+    const abatibles = (c, f, hojas) => {
+      const y = f.bisagra === 'arriba' ? c.y1 : c.y0, otra = isla || (y > Z + .05 && y < H - .05 && conFrente(vecinoV(c, y)));
+      herrajes.bisagras += 2 * hojas; if (otra) herrajes.bisagras_semicurvas += 2 * hojas; else herrajes.bisagras_rectas += 2 * hojas;
+      const p = f.bisagra === 'arriba' ? hojas * (f.pistones == null ? 2 : Math.max(0, Math.round(+f.pistones) || 0)) : 0;
+      if (p) herrajes.pistones = (herrajes.pistones || 0) + p;
+    };
     const divsH = divisionesH(m); // divisiones fijas entre secciones (las mismas que dibuja el 3D)
     for (const c of cs) {
       const k = `f|${c.col}|${c.fila}`;
@@ -353,7 +362,7 @@ export function despiece(modelo) {
       if (c.tipo === 'puerta') {
         add(k, 'Puerta', frente, fw, fh, c4);
         const f = m.columnas?.[c.col]?.frentes?.[c.fila] || {};
-        bisagras(c, f.bisagra === 'derecha' ? c.x1 : c.x0);
+        if (esAbatible(f)) abatibles(c, f, 1); else bisagras(c, f.bisagra === 'derecha' ? c.x1 : c.x0);
       }
       if (c.tipo === 'puerta_doble') {
         const { hojas: n, hoja: hw } = medidaFrente(m, c);
@@ -361,9 +370,12 @@ export function despiece(modelo) {
           add(k, `Puerta (hoja ${i + 1} de ${n})`, frente, hw, fh, c4, 'tablero', { hoja: i });
           const sinDiv = new Set(((m.columnas?.[c.col]?.frentes?.[c.fila] || {}).sin_div || []).map(Number)); // las que se quitaron: 3 mm entre hojas
           if (isla && i > 0 && !sinDiv.has(i)) add(`${k}|dh${i}`, conCanto('División entre puertas (fija a la base, la trasera y el soporte)', `${k}|dh${i}`), mat(`${k}|dh${i}`, mat(`${k}|div`, mat('cuerpo', cuerpoDef))), Dk, r1(fh + 2 * LUZ), { ancho: 0, alto: 1 }, 'tablero', { canto_color: 1, ...cantoDe(`${k}|dh${i}`) });
+          if (esAbatible(m.columnas?.[c.col]?.frentes?.[c.fila])) continue; // sus bisagras van arriba o abajo (abajo)
           if (i === 0) bisagras(c, c.x0); else if (i === n - 1) bisagras(c, c.x1);
           else { herrajes.bisagras += 2; herrajes.bisagras_semicurvas += 2; } // hoja del medio: abre hacia otra puerta
         }
+        const fd = m.columnas?.[c.col]?.frentes?.[c.fila];
+        if (esAbatible(fd)) abatibles(c, fd, n);
       }
       if (c.tipo === 'panel') add(k, 'Panel fijo', frente, fw, fh, c4);
       if (c.tipo === 'cajon') {
@@ -429,7 +441,7 @@ export function despiece(modelo) {
     // herrajes de este mueble = lo que sumó al total
     const cor = {};
     for (const [l, n] of Object.entries(herrajes.correderas)) { const d = n - (h0.c[l] || 0); if (d) cor[l] = d; }
-    porModulo[m.id] = { bisagras: herrajes.bisagras - h0.b, bisagras_rectas: herrajes.bisagras_rectas - h0.r, bisagras_semicurvas: herrajes.bisagras_semicurvas - h0.s, correderas: cor };
+    porModulo[m.id] = { bisagras: herrajes.bisagras - h0.b, bisagras_rectas: herrajes.bisagras_rectas - h0.r, bisagras_semicurvas: herrajes.bisagras_semicurvas - h0.s, correderas: cor, ...((herrajes.pistones || 0) > h0.p ? { pistones: herrajes.pistones - h0.p } : {}) };
   }
   herrajes.pino = { tiras: tirasPino(pinos), metros: Math.round(pinos.reduce((a, b) => a + b, 0)) / 100 };
   const cubiertas = tirasCubierta(segCub);

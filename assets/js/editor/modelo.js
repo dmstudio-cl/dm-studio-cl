@@ -32,6 +32,8 @@ export const MAX_HOJA = 45; // ancho máximo de una hoja de puerta (cm): más an
 export const hojasMin = (w) => Math.max(2, Math.ceil(w / MAX_HOJA - 1e-6));
 export const hojasDe = (fr, w) => Math.max(hojasMin(w), Math.round(+fr?.hojas || 0));
 export const GAP = .3;    // luz entre frentes
+// Puerta abatible (bisagras arriba o abajo); una sección ancha lleva varias hojas abatibles, una al lado de otra
+export const esAbatible = (f) => (f?.tipo === 'puerta' || f?.tipo === 'puerta_doble') && (f.bisagra === 'arriba' || f.bisagra === 'abajo');
 // Reparte el ancho del mueble en n puertas de la MISMA medida final. Cada puerta pierde 1,5 mm hacia cada vecino
 // (3 mm de luz entre hojas) y nada hacia afuera, así que las columnas de los extremos quedan 1,5 mm más angostas que
 // las del medio. divisiones: 'cada' (una división entre cada puerta) o 'pares' (una división cada 2 puertas: cada
@@ -519,7 +521,8 @@ export function tiradoresCliente(m, sel) {
       // cajón y puertas abatibles: tirador horizontal junto al canto que se abre
       const abajo = f.bisagra === 'arriba';
       const off = forma === 'perfil' ? c.h / 2 - .7 : c.h / 2 - Math.min(forma === 'boton' ? 6 : 5, c.h / 3);
-      out.push({ id, ...base, ...modeloDe(forma, c, 0), dx: 0, dy: abajo ? -off : off, rot: 0 });
+      const n = tipo === 'puerta_doble' ? c.hojas : 1, lw = (c.w - (n - 1) * GAP) / n; // varias hojas abatibles: un tirador cada una
+      for (let i = 0; i < n; i++) out.push({ id: n > 1 ? `${id}-${i}` : id, ...base, ...modeloDe(forma, n > 1 ? { ...c, w: lw } : c, 0), dx: -c.w / 2 + lw / 2 + i * (lw + GAP), dy: abajo ? -off : off, rot: 0 });
       continue;
     }
     const abajo = puertaAlta(m, c); // aéreos y puertas sobre 140 cm: el tirador abajo
@@ -1055,7 +1058,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             else { const lado = fr.bisagra === 'derecha' ? 'der' : 'izq'; hoja(x0f, FI ? FI.x1 : x0f + fw, lado, FI ? 110 : anguloBisagra(m, c, lado === 'der' ? c.x1 : c.x0), ref); }
           } else if (c.tipo === 'puerta_doble') {
             const n = c.hojas, lw = FI ? FI.w : (fw - (n - 1) * GAP) / n, paso = FI ? FI.w + FI.sep : lw + GAP;
-            for (let i = 0; i < n; i++) {
+            if (esAbatible(fr)) for (let i = 0; i < n; i++) B({ w: lw, h: hh, d: T, x: (FI ? FI.hojas[i].x0 : x0f + i * paso) + lw / 2, y: yy, z: ZF - T / 2, hoja: i }, MF, ref); // abatibles: por ahora cerradas
+            else for (let i = 0; i < n; i++) {
               const a = FI ? FI.hojas[i].x0 : x0f + i * paso, lado = i <= (n - 1) / 2 ? 'izq' : 'der';
               const ang = i === 0 ? anguloBisagra(m, c, c.x0) : i === n - 1 ? anguloBisagra(m, c, c.x1) : 110; // las del medio abren hacia otra puerta
               hoja(a, a + lw, lado, ang, `${ref}|h${i}`);

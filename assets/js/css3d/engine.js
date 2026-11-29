@@ -294,6 +294,11 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
       return { ref: face.dataset.ref, x: p.x / s, y: -p.y / s, z: p.z / s, // y el punto dentro de la cara (cm desde su esquina superior izquierda), para saber si se tocó un canto
         el: face, cara: face.dataset.cara, u: u / s, v: v / s, w: parseFloat(face.style.width) || 0, h: parseFloat(face.style.height) || 0 };
     },
+    // Un punto 3D (cm, y hacia arriba) en la pantalla (px desde la esquina del escenario)
+    punto(x, y, z) {
+      const s = this.scale, p = this.proyeccion().transformPoint(new DOMPoint(x * s, -y * s, z * s, 1));
+      return { x: el.clientWidth / 2 + p.x / p.w, y: el.clientHeight / 2 + p.y / p.w };
+    },
     // Esquinas de una cara en la pantalla (px desde la esquina del escenario): arriba-izq, arriba-der, abajo-der, abajo-izq
     quad(face) {
       const mat = (n) => { const t = getComputedStyle(n).transform; return new DOMMatrix(t === 'none' ? undefined : t); };
