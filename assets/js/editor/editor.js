@@ -3219,6 +3219,12 @@ function verLado(m, lado) { // gira la cámara para mirar esa cara del mueble (p
 }
 function salirAislado() { aislado = null; aisladoG = false; if (herr.startsWith('div')) setHerr('sel'); render(); encuadrar(true); dibujarPlano(); }
 
+// Lo que pasó con el basal que ocupaba ese lado (vecinos.js)
+function textoAbsorbido(a) {
+  const w = a?._libre;
+  if (w == null) return 'todo el basal (puerta lateral)';
+  return `«${esc(a.nombre || 'basal')}» fuera${w > .05 ? `, ${cm(w)} cm libres en el muro` : w < -.05 ? `, el lado se pasa ${cm(-w)} cm del muro` : ' (puerta lateral)'}`;
+}
 // Panel del módulo esquinero: solución de esquina, medidas de cada lado y cajones
 function panelEsquinero(m) {
   const g = geoEsquinero(m), S = SOLUCIONES[g.sol], sug = medidasSugeridas(m);
@@ -3268,7 +3274,7 @@ function panelEsquinero(m) {
     ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; const fuera = [he.union === 'a' ? null : he.a, he.union === 'b' ? null : he.b].some((w) => w != null && (w < he.rango[0] - .15 || w > he.rango[1] + .15)); return `<p class="ed-ayuda${fuera ? ' ed-error' : ''}">${g.sol === '3' ? 'Puertas laterales' : 'Hojas'}: de ${he.rango[0]} a ${he.rango[1]} cm cada una${fuera ? ' · alguna está fuera de ese rango' : ''}. Al cambiar una, el lado se alarga o se acorta y el rincón queda en su lugar.</p>`; })()}
     ${bloqueAislar(m)}${bloqueGrupo(m)}
     <p class="ed-ayuda">Lado 1 = el que va junto al muro de atrás; lado 2 = el que sale hacia adelante junto al muro del costado. El fondo de cada lado es el del cuerpo, como la profundidad de un basal. Al cambiar un largo, el rincón queda en su lugar.</p>
-    <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 25 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : 'todo el basal (puerta lateral)'}`).join(' · ')}.</p>` : ''}</div>`;
+    <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 25 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : textoAbsorbido(m[`absorbido_${l}`])}`).join(' · ')}.</p>` : ''}</div>`;
 }
 // Compartimento compartido entre 2 space corner frente a frente (dueño, 2026-11-29)
 function bloqueUnion(m) {
