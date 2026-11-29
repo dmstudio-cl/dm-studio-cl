@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, bolsillos, esEscondida, esTablas, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
+import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { despieceEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
@@ -417,7 +417,7 @@ export function despiece(modelo) {
         const tope = (c.y1 >= H - .05 ? y1i : frenteY1) - 2, piso = Math.max(frenteY0, y0i, sobreDiv);
         const ac = r1(Math.max(6, tope - piso)), ic = r1(wi - 2 * 1.25), lc = r1(Dk - 2 - (dentro ? T : 0)); // largo de la caja (laterales)
         const corr = CORREDERAS.filter((l) => l <= lc).pop() || CORREDERAS[0]; // la más cercana sin pasarse de la caja
-        const tablas = esTablas(f), juegos = tablas ? 2 : 1; // el de tablas lleva 3 rieles (2 abajo y 1 arriba): se compran 2 juegos
+        const tablas = esTablas(f), juegos = esExtraible(f) ? 2 : 1; // tablas y especiero llevan 3 rieles (2 abajo y 1 arriba): se compran 2 juegos
         herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + juegos; // un par por cajón
         // Caja (dueño, 2026-11-23): sin frente interior. Los laterales van directo al frente con tarugos.
         // Fondo como bandeja: los laterales llevan una ranura de 3 × 5 mm por dentro, a 5 mm del borde inferior; el
@@ -433,6 +433,14 @@ export function despiece(modelo) {
           for (const [donde, veces, cantos] of [['de abajo (sobre la base)', 2, 1], ['del medio', 2, 2], ['de arriba (al costado o encima: se regula en el taller)', 1, 2]])
             for (let i = 0; i < veces; i++) add(`${k}|caja`, `${n} travesaño ${donde}, va al frente con tarugos`, mCj, lc, tr, { ancho: cantos, alto: 0 }, 'tablero', { ...cj, eje_z: true });
           add(`${k}|caja`, `${n} pieza de atrás (entre los travesaños)`, mCj, r1(ic - 2 * T), r1(ac - T), { ancho: 1, alto: 0 }, 'tablero', cj);
+        } else if (esEspeciero(f)) { // especiero (dueño, 2026-11-29): como el de tablas, con repisas entre las barandas
+          const { n: niv, tr, topa } = repartoEspeciero(f, ac - T), n = 'Especiero:';
+          add(`${k}|caja`, `${n} base (completa, por debajo de todo)`, mCj, ic, lc, { ancho: 1, alto: 2 }, 'tablero', { ...cj, acostada: true });
+          for (let i = 0; i < niv; i++) for (let l = 0; l < 2; l++)
+            add(`${k}|caja`, `${n} travesaño de baranda, nivel ${i + 1}${i ? '' : ' (sobre la base)'}, va al frente con tarugos`, mCj, lc, tr, { ancho: i ? 2 : 1, alto: 0 }, 'tablero', { ...cj, eje_z: true });
+          add(`${k}|caja`, `${n} travesaño de arriba para el riel (${topa ? 'encima: topa con la baranda del último nivel' : 'al costado o encima: se regula en el taller'})`, mCj, lc, tr, { ancho: 2, alto: 0 }, 'tablero', { ...cj, eje_z: true });
+          add(`${k}|caja`, `${n} pieza de atrás (entre los travesaños, de alto completo)`, mCj, r1(ic - 2 * T), r1(ac - T), { ancho: 1, alto: 0 }, 'tablero', cj);
+          for (let i = 1; i < niv; i++) add(`${k}|caja`, `${n} repisa ${i} (entre los travesaños, contra la pieza de atrás)`, mCj, r1(ic - 2 * T), r1(lc - T), { ancho: 0, alto: 0 }, 'tablero', { ...cj, acostada: true });
         } else {
           add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
           add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);

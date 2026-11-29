@@ -2,7 +2,7 @@
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { createStage } from '../css3d/engine.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
-import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
+import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
@@ -1862,7 +1862,7 @@ function avisoEscondida(m, col, fila) {
   const util = c.w - b.reduce((s, k) => s + k.libre + tablero(m), 0);
   return `<p class="ed-ayuda">La tira de las bisagras lleva tapacanto en sus 4 cantos: Imperial la corta del ancho que indicas (mínimo 10 cm). Por puerta: división del bolsillo, tira, 2 bisagras rectas y 1 juego de correderas de ${corr} cm. Quedan unos ${cm(Math.max(0, util))} cm de ancho útil.${F.hoja > corr ? ` <b>La puerta (${cm(F.hoja)} cm) es más ancha que la corredera: no entra completa.</b>` : ''}</p>`;
 }
-const nombreFrente = (f) => (esTablas(f) ? 'Cajón de tablas' : esEscondida(f) ? (f.tipo === 'puerta_doble' ? 'Puertas escondidas' : 'Puerta escondida') : TIPOS_FRENTE[f.tipo] || f.tipo);
+const nombreFrente = (f) => (esTablas(f) ? 'Cajón de tablas' : esEspeciero(f) ? 'Especiero' : esEscondida(f) ? (f.tipo === 'puerta_doble' ? 'Puertas escondidas' : 'Puerta escondida') : TIPOS_FRENTE[f.tipo] || f.tipo);
 // Frente de más abajo de una columna (el que define la cota de abajo)
 const frenteAbajo = (cs, ci) => cs.filter((k) => k.col === ci).sort((a, b) => a.y0 - b.y0)[0];
 // Ancho de columna para que su puerta (o cada hoja) mida «puerta» cm: + 3 mm entre hojas y 1,5 mm hacia cada vecino
@@ -2330,14 +2330,14 @@ function ubicarTirador(m, ci, fi, modeloT, punto = null) {
   const t = { id: uid('t'), modelo: modeloT, color: 'negro', col: ci, fila: fi, dx: 0, dy: 0, rot: 0 };
   const largo = /barra/.test(modeloT);
   if (punto) { t.dx = snap(punto.x - c.x, .5); t.dy = snap(punto.y - c.y, .5); }
-  else if (esTablas(f)) t.dy = Math.max(0, snap(c.h / 2 - (largo ? def.largo / 2 : 0) - 6, .5)); // vertical, arriba
+  else if (esExtraible(f)) t.dy = Math.max(0, snap(c.h / 2 - (largo ? def.largo / 2 : 0) - 6, .5)); // vertical, arriba
   else if (f.tipo === 'cajon') t.dy = Math.max(0, snap(c.h / 2 - 7, .5));
   else if (f.tipo === 'puerta' || f.tipo === 'puerta_doble') {
     const lado = f.bisagra === 'derecha' ? -1 : 1;
     t.dx = snap(lado * (c.w / 2 - 4), .5);
     t.dy = snap((puertaAlta(m, c) ? -1 : 1) * (c.h / 2 - (largo ? def.largo / 2 : 0) - 6), .5); // aéreos y puertas sobre 140 cm: abajo
   }
-  if (largo && (f.tipo !== 'cajon' || esTablas(f))) t.rot = 90;
+  if (largo && (f.tipo !== 'cajon' || esExtraible(f))) t.rot = 90;
   if (Math.abs(t.dx) < 1) t.dx = 0; if (Math.abs(t.dy) < 1) t.dy = 0;
   return t;
 }
@@ -3005,12 +3005,14 @@ function props() {
         ${esc2 && f.tipo === 'puerta' ? opciones('f.bisagra', 'Lado del bolsillo (bisagras)', f.bisagra === 'derecha' ? 'derecha' : 'izquierda', { izquierda: 'Izquierda', derecha: 'Derecha' }, 'ancho2') : ''}
         ${tieneBis && !esc2 ? opciones('f.bisagra', 'Bisagra', f.tipo === 'puerta_doble' && !ab ? 'izquierda' : f.bisagra || 'izquierda', f.tipo === 'puerta_doble' ? { izquierda: 'A los lados (abren desde el centro)', arriba: 'Arriba (abatibles)', abajo: 'Abajo (abatibles)' } : { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo (abatible)' }, 'ancho2') : ''}
         ${ab && f.bisagra === 'arriba' ? opciones('f.pistones', 'Pistones a gas por hoja', String(f.pistones == null ? 2 : f.pistones), { 2: '2 (uno a cada lado)', 1: '1', 0: 'Sin pistón' }, 'ancho2') : ''}
-        ${f.tipo === 'cajon' ? opciones('f.caja', 'Tipo de cajón', f.caja || '', { '': 'Normal', tablas: 'De tablas (vertical)' }, 'ancho2') : ''}
-        ${esTablas(f) ? num('f.travesano', 'Alto de los travesaños', f.travesano || TRAVESANO, { min: 3 }) : ''}
+        ${f.tipo === 'cajon' ? opciones('f.caja', 'Tipo de cajón', f.caja || '', { '': 'Normal', tablas: 'De tablas (vertical)', especiero: 'Especiero (vertical)' }, 'ancho2') : ''}
+        ${esEspeciero(f) ? opciones('f.niveles', 'Niveles para frascos', String(nivelesEspeciero(f)), { 2: '2 niveles', 3: '3 niveles', 4: '4 niveles' }) : ''}
+        ${esExtraible(f) ? num('f.travesano', esEspeciero(f) ? 'Alto de las barandas' : 'Alto de los travesaños', f.travesano || TRAVESANO, { min: 3 }) : ''}
         ${f.tipo === 'cajon' ? opciones('f.montaje', 'Frente del cajón', f.montaje || 'sobre', { sobre: 'Sobre los cantos (como una puerta)', dentro: 'Dentro de las separaciones' }, 'ancho2') : ''}
         ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', u.padre ? 'Ancho de esta parte' : 'Ancho de columna', col.ancho)}
       </div>
       ${esc2 ? avisoEscondida(m, sel.col, sel.fila) : ''}
+      ${esEspeciero(f) ? '<p class="ed-ayuda">Especiero: base, una repisa por nivel con una baranda a cada lado, pieza de atrás y un travesaño arriba para el tercer riel. Se cobran 2 juegos de correderas. Cada pieza y su medida está en la lista de abajo.</p>' : ''}
       ${tieneBis && !esc2 ? `<p class="ed-ayuda">${ab ? (f.bisagra === 'arriba' ? 'Bisagras arriba: se levanta, con pistones a gas.' : 'Bisagras abajo: se abre hacia abajo.') + ' Cada hoja mide máximo 45 cm de ancho: si la sección es más ancha lleva varias, una al lado de otra.' : f.tipo === 'puerta_doble' ? 'Las hojas abren hacia los lados desde el centro. En Planta se ve el arco de apertura.' : `Bisagra = el lado donde van las bisagras: la puerta abre hacia el otro lado (${f.bisagra === 'derecha' ? 'esta abre hacia la izquierda' : 'esta abre hacia la derecha'}). En Planta se ve el arco de apertura y se puede tocar.`}</p>` : ''}
       ${f.tipo !== 'cajon' ? (() => {
         const n = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.repisas || 0;
@@ -3365,9 +3367,11 @@ function aplicarCampo(m, k, v, s = {}) {
     }
     if (k === 'f.montaje') { if (v === 'dentro') fr[i].montaje = 'dentro'; else delete fr[i].montaje; }
     if (k === 'f.caja') { // cambia la orientación del tirador
-      if (v === 'tablas') fr[i].caja = 'tablas'; else { delete fr[i].caja; delete fr[i].travesano; }
+      if (v) fr[i].caja = v; else { delete fr[i].caja; delete fr[i].travesano; }
+      if (v !== 'especiero') delete fr[i].niveles;
       if ((m.tiradores || []).some((t) => t.col === s.col && t.fila === s.fila)) rehacerTiradores(m, s.col, s.fila);
     }
+    if (k === 'f.niveles') { if (+v === 3) delete fr[i].niveles; else fr[i].niveles = +v; }
     if (k === 'f.travesano') { if (v < 3) return aviso('Un travesaño mide al menos 3 cm.'); if (+v === TRAVESANO) delete fr[i].travesano; else fr[i].travesano = v; }
     if (k === 'f.alto') { // el vecino de abajo (o de arriba si es el último) absorbe la diferencia
       const j = i < fr.length - 1 ? i + 1 : i - 1;
