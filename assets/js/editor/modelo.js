@@ -132,8 +132,45 @@ export function nuevoModulo({ x = 0, pz = 0, rotacion = 0, elevacion = 0, ancho 
 
 // Celdas (frentes) de un módulo en coordenadas locales: x desde el costado izquierdo, y desde el piso.
 // Cada celda: { col, fila, x, y, w, h } con x,y = centro. Misma lógica que three/mueble.js.
+// ----- placas de 15 mm agregadas por fuera (dueño, 2026-11-28): m.placas = [{ id, lado }] con lado = izq | der | atras |
+// sup | inf. La medida del mueble es la definitiva: cada placa le quita 1,5 cm al cuerpo hacia adentro. Su material
+// es m.materiales['placa|<id>'] (sin él, la melamina general). Tiene el tamaño de la cara donde se agregó.
+export const PLACA = 1.5;
+export const NOMBRE_PLACA = { izq: 'costado izquierdo', der: 'costado derecho', atras: 'atrás', sup: 'arriba', inf: 'abajo' };
+const red = (v) => Math.round(v * 1000) / 1000;
+// El cuerpo del mueble sin sus placas: { m: copia achicada, dx, dy, dz = dónde parte dentro del mueble }
+export function cuerpoDe(m) {
+  const ps = m?.placas;
+  if (!ps?.length || m.artefacto || m.tipo === 'esquinero') return { m, dx: 0, dy: 0, dz: 0 };
+  const n = (l) => ps.filter((p) => p.lado === l).length * PLACA;
+  const b = { ...m, ancho: red(+m.ancho - n('izq') - n('der')), profundidad: red(+m.profundidad - n('atras')), alto: red(+m.alto - n('sup') - n('inf')) };
+  delete b.placas;
+  // el costado tapado por una placa ya no se ve: va en blanco, salvo que tenga su propio material
+  for (const l of ['izq', 'der']) if (n(l) && !b.materiales?.[`cuerpo|${l}`]) b.materiales = { ...(b.materiales || {}), [`cuerpo|${l}`]: 'blanco-softwood' };
+  return { m: b, dx: n('izq'), dy: n('inf'), dz: n('atras') };
+}
+// Cajas de las placas en coordenadas del mueble (completo): x ancho, y alto desde su base, z fondo desde atrás.
+// Costados: desde la base del cuerpo hasta arriba y todo el fondo (las puertas quedan por delante).
+export function cajasPlacas(m) {
+  if (!m?.placas?.length || m.artefacto || m.tipo === 'esquinero') return [];
+  const W = +m.ancho, H = +m.alto, D = +m.profundidad, Z = m.tipo === 'aereo' ? 0 : (+m.zocalo || 0), c = cuerpoDe(m), n = {};
+  const x0 = c.dx, x1 = c.dx + c.m.ancho;
+  return m.placas.map((p) => {
+    const k = (n[p.lado] = (n[p.lado] || 0) + 1) - 1, a = k * PLACA, b = a + PLACA; // varias en el mismo lado: de afuera hacia adentro
+    const caja = {
+      izq: { x0: a, x1: b, y0: Z, y1: H, z0: 0, z1: D },
+      der: { x0: W - b, x1: W - a, y0: Z, y1: H, z0: 0, z1: D },
+      atras: { x0, x1, y0: Z, y1: H, z0: a, z1: b },
+      sup: { x0, x1, y0: H - b, y1: H - a, z0: c.dz, z1: D },
+      inf: { x0, x1, y0: Z + a, y1: Z + b, z0: c.dz, z1: D },
+    }[p.lado];
+    return caja && { p, ...caja };
+  }).filter(Boolean);
+}
+
 export function celdas(m) {
   if (m?.tipo === 'esquinero') return []; // el esquinero tiene sus propios frentes (esquinero.js)
+  m = cuerpoDe(m).m; // con placas, las columnas se reparten en el cuerpo
   const W = +m.ancho, H = +m.alto, Z = m.tipo === 'aereo' ? 0 : (+m.zocalo || 0);
   const cols = m.columnas?.length ? m.columnas : [{ ancho: W, frentes: [{ tipo: 'puerta', alto: H - Z }] }];
   const sumW = cols.reduce((a, c) => a + (+c.ancho || 0), 0) || W;
@@ -771,7 +808,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
   if (ver('muros')) dibujarEspacio(st, modelo.espacio, M, { canto: ver('cantoMuro'), acab: ver('acabados'), pisoClic });
   const uniones = unionesL(modelo); // muebles en L: zócalo y trasera compartidos
 
-  modelo.modulos.forEach((m) => {
+  modelo.modulos.forEach((orig) => {
+    const cu = cuerpoDe(orig), m = cu.m; // con placas agregadas, el cuerpo se achica por dentro de la medida
     const W = +m.ancho, H = +m.alto, D = +m.profundidad;
     const Z = m.tipo === 'aereo' ? 0 : (+m.zocalo || 0);
     const id = m.id;
@@ -783,8 +821,13 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       const pc = key && propio(`${key}|canto`); if (!isla && !pc) return base;
       const f = pc || M.frente; return (c) => (c === 'front' ? f : typeof base === 'function' ? base(c) : base);
     };
-    let G = st.group({ x: +m.x, y: +m.elevacion, z: +m.z, ry: +m.rotacion || 0 });
-    if (Object.keys(m.materiales || {}).some((k) => k.includes('|canto:'))) G = conCantos(G, m, mats); // tapacantos por borde
+    let G0 = st.group({ x: +orig.x, y: +orig.elevacion, z: +orig.z, ry: +orig.rotacion || 0 });
+    if (Object.keys(m.materiales || {}).some((k) => k.includes('|canto:'))) G0 = conCantos(G0, m, mats); // tapacantos por borde
+    const G = m === orig ? G0 : G0.group({ x: cu.dx, y: cu.dy, z: cu.dz });
+    if (ver('cuerpo')) for (const c of cajasPlacas(orig)) {
+      const mid = orig.materiales?.[`placa|${c.p.id}`], bg = mid && mats.material?.(mid);
+      G0.box({ w: c.x1 - c.x0, h: c.y1 - c.y0, d: c.z1 - c.z0, x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2, z: (c.z0 + c.z1) / 2, tex: bg ? { bg } : M.frente, ref: `${id}|placa|${c.p.id}` });
+    }
     const B = (o, mat, ref) => G.box({ ...o, tex: mat, ref });
     if (m.artefacto) { dibujarCocinaPiso(G, m, M.cocina); return; } // cocina de piso: no lleva cuerpo de melamina
     const propioE = (...claves) => { for (const k of claves) { const mid = m.materiales?.[k]; const bg = mid && mats.material?.(mid); if (bg) return { bg }; } return null; };
@@ -806,7 +849,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     // trasera ni soportes propios (los del esquinero siguen por encima) y sin su costado de afuera (lo pone el esquinero)
     const anexo = m.anexo || null;
     const quitada = (p) => (Array.isArray(m.quitar) && m.quitar.includes(p)) || (!!anexo && (p === anexo.fuera || p === 'fondo' || p === 'soporte'));
-    const uA = uniones.find((u) => u.A === m), uB = uniones.find((u) => u.B === m);
+    const uA = uniones.find((u) => u.A === orig), uB = uniones.find((u) => u.B === orig);
     // Mueble enfocado en el portal (dueño, 2026-11-25): sus puertas abren según su bisagra (recta 90°, semicurva 110°) y
     // sus cajones salen lo que mide su corredera. Cada parte que se mueve va en un grupo con su posición cerrada y abierta.
     const abre = abrir?.id === id && !m.artefacto, abiertos = abrir?.abiertos || [], grupos = {};
@@ -973,12 +1016,13 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         for (const p of piezas) g.box({ ...p, tex: color, ref: `${id}|t|${t.id}` });
       });
     }
-    if (ver('cubierta') && m.cubierta) {
+    if (ver('cubierta') && m.cubierta) { // la cubierta va sobre la medida completa (con las placas)
+      const G = G0, H = +orig.alto;
       // (dueño, 2026-11-25) el canto va del mismo material que la cubierta, como en el esquinero: sin la franja gris del
       // perfil de borde (el borde que elige el cliente se sigue guardando y se ve en su lista, con su ícono)
-      const MCub = propio('cubierta') || M.cubierta, texC = MCub, cb = cubiertaDe(m);
+      const MCub = propio('cubierta') || M.cubierta, texC = MCub, cb = cubiertaDe(orig);
       B({ w: cb.x1 - cb.x0 + .4, h: CT, d: cb.z1 - cb.z0, x: (cb.x0 + cb.x1) / 2, y: H + CT / 2, z: (cb.z0 + cb.z1) / 2 }, texC, `${id}|cubierta`);
-      for (const a of artefactosDe(m)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M);
+      for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M);
     }
   });
   // Esquinero sin solución elegida: pin rojo «?» sobre el rincón (como los pines de comentarios)

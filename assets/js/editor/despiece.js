@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado, claveDePieza } from './modelo.js';
+import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado, claveDePieza, cuerpoDe, cajasPlacas, NOMBRE_PLACA } from './modelo.js';
 import { despieceEsquinero } from './esquinero.js';
 
 export const BLANCA = 'blanco-softwood'; // Masisa Blanco
@@ -38,7 +38,7 @@ function costadoVisible(m, lado, modelo) {
   const s = (o) => +o.x * u[0] + +o.z * u[1], t = (o) => +o.x * v[0] + +o.z * v[1];
   const borde = s(m) + (lado === 'der' ? +m.ancho : 0), y0 = +m.elevacion || 0, y1 = y0 + +m.alto;
   for (const o of modelo.modulos || []) {
-    if (o === m || o.tipo === 'aereo' && m.tipo !== 'aereo' && +o.elevacion > y1) continue;
+    if (o.id === m.id || o.tipo === 'aereo' && m.tipo !== 'aereo' && +o.elevacion > y1) continue;
     const dr = Math.abs(((((+o.rotacion || 0) - r) % 360) + 360) % 360);
     if (Math.min(dr, 360 - dr) > 1 || Math.abs(t(o) - t(m)) > 5) continue; // otro muro u otra fila
     const a = s(o), b = a + +o.ancho, oy0 = +o.elevacion || 0, oy1 = oy0 + +o.alto;
@@ -60,6 +60,7 @@ const mmAbajo = (v) => Math.floor(v * 10 + 1e-2) / 10; // los frentes se redonde
 // (7 cm con cubierta, 1 cm sin). En una sección de varias hojas, cada hoja = (ancho − 3 mm entre hojas) / n.
 // La usan el despiece y las medidas de la vista Frente (así lo que se ve es lo que se corta).
 export function medidaFrente(m, c) {
+  m = cuerpoDe(m).m; // con placas, los frentes se miden en el cuerpo
   if (esIsla(m) && c.tipo !== 'abierto') { // isla (dueño, 2026-11-25): empotrados entre costados y divisiones, 3 mm de luz
     const F = frentesIsla(m, c);
     return { x0: F.x0, x1: F.x1, y0: F.y0, y1: F.y1, w: mmAbajo(F.x1 - F.x0), h: mmAbajo(F.y1 - F.y0), hojas: F.n, hoja: mmAbajo(F.w), paso: F.w + F.sep, sep: F.sep, juntas: F.juntas };
@@ -139,8 +140,9 @@ export function despiece(modelo) {
   let canto = 0, cantoBlanco = 0; // cm de tapacanto (total y de las piezas en melamina blanca)
   const cuerpoDef = CUERPO[col.cuerpo] || BLANCA;
   const uniones = unionesL(modelo); // muebles en L: una trasera por muro y un zócalo en L
-  for (const m of modelo.modulos || []) {
-    if (!m || m.artefacto) continue; // artefactos de piso: referencia, no se fabrican
+  for (const orig of modelo.modulos || []) {
+    if (!orig || orig.artefacto) continue; // artefactos de piso: referencia, no se fabrican
+    const m = cuerpoDe(orig).m; // con placas agregadas, el cuerpo se achica por dentro de la medida
     const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, c: { ...herrajes.correderas } };
     const T = tablero(m), W = +m.ancho, H = +m.alto, D = +m.profundidad;
     const E = estructura(m), Z = E.Z, isla = !!E.isla, G = grosorCostado(m); // G: costado (doble en la isla, crece hacia adentro)
@@ -166,15 +168,15 @@ export function despiece(modelo) {
       canto += a * ca + b * cb + tt;
       const blancoPieza = material === BLANCA && !extra.canto_color;
       if (blancoPieza) cantoBlanco += a * ca + b * cb + tt; // tapacanto blanco (más barato); el resto es de color (ej. cantos a la vista de la isla)
-      if (tipo === 'tablero') cantosPropios(piezas[piezas.length - 1], k, a, b, blancoPieza, extra.hoja);
+      if (tipo === 'tablero') cantosPropios(piezas[piezas.length - 1], k, a, b, blancoPieza, extra);
     };
     // Tapacanto soltado sobre un borde (dueño, 2026-11-28; clave «pieza|canto:lado»): ese borde lleva ese color. Si no
     // llevaba canto, se agrega (suma metros y el corte descuenta 1 mm). Se anota en el nombre de la pieza.
-    const cantosPropios = (p, k, a, b, blancoPieza, hoja) => {
-      const clave = hoja != null && m.materiales && Object.keys(m.materiales).some((x) => x.startsWith(`${k}|h${hoja}|canto:`)) ? `${k}|h${hoja}` : claveDePieza(k), pre = `${clave}|canto:`;
+    const cantosPropios = (p, k, a, b, blancoPieza, extra) => {
+      const hoja = extra.hoja, clave = hoja != null && m.materiales && Object.keys(m.materiales).some((x) => x.startsWith(`${k}|h${hoja}|canto:`)) ? `${k}|h${hoja}` : claveDePieza(k), pre = `${clave}|canto:`;
       const propios = Object.entries(m.materiales || {}).filter(([x]) => x.startsWith(pre));
       if (!propios.length) return;
-      const acostada = /^cuerpo\|(piso|techo)$|\|rep\||^f\|\d+\|\d+\|div$|^esq\|(repisa|bandeja)$/.test(clave); // pieza horizontal
+      const acostada = extra.acostada || /^cuerpo\|(piso|techo)$|\|rep\||^f\|\d+\|\d+\|div$|^esq\|(repisa|bandeja)$/.test(clave); // pieza horizontal
       const normal = /^soporte/.test(clave) ? 'inf' : m.tipo === 'esquinero' && clave === 'cuerpo|der' ? (m.esquina === 'izq' ? 'der' : 'izq') : 'frente'; // el borde que ya lleva canto cuando es uno solo
       const usados = { ancho: 0, alto: 0 }, notas = [];
       p.cantos = { ...p.cantos };
@@ -193,6 +195,11 @@ export function despiece(modelo) {
       if (notas.length) p.nombre = `${p.nombre} · canto ${notas.join(', ')}`;
     };
     const pino = (nombre, largo, k = 'pino') => { if (largo <= 0) return; pinos.push(largo); piezas.push({ m: m.id, k, mueble: m.nombre, nombre, material: 'pino-1x4', tipo: 'pino', ancho: r1(largo), alto: SOPORTE, area: 0, espesor: PINO.espesor * 10 }); };
+    for (const c of cajasPlacas(orig)) { // placas de 15 mm agregadas por fuera (dueño, 2026-11-28)
+      const l = c.p.lado, k = `placa|${c.p.id}`, costado = l === 'izq' || l === 'der', plana = l === 'sup' || l === 'inf';
+      add(k, `Placa de 15 mm agregada, ${NOMBRE_PLACA[l]}`, mat(k, mat('frentes', 'frente')), r1(costado ? c.z1 - c.z0 : c.x1 - c.x0), r1(plana ? c.z1 - c.z0 : c.y1 - c.y0),
+        costado ? { ancho: 0, alto: 1 } : plana ? { ancho: 1, alto: 0 } : { ancho: 0, alto: 0 }, 'tablero', plana ? { acostada: true } : {});
+    }
     if (m.tipo === 'esquinero') { // módulo esquinero: sus propias piezas (esquinero.js)
       esquineros.push(despieceEsquinero(m, { add, pino, herrajes, mat, cuerpoDef, frente: 'frente', BLANCA, cajones }));
       if (m.cubierta) { // cubierta en L como 2 rectángulos: el lado 1 completo y el resto del lado 2
@@ -215,7 +222,7 @@ export function despiece(modelo) {
     const hs = Hc - (conBase ? T : 0) - (conTecho ? T : 0);
     const modoCostado = m.costados || col.costados || 'frente';
     for (const [p, n] of [['izq', 'Costado izquierdo'], ['der', 'Costado derecho']]) {
-      const def = modoCostado === 'frente' && (m.costados === 'frente' || costadoVisible(m, p, modelo)) ? 'frente' : cuerpoDef;
+      const def = modoCostado === 'frente' && (m.costados === 'frente' || costadoVisible(orig, p, modelo)) ? 'frente' : cuerpoDef;
       // costado alargado hacia atrás hasta el piso (isla con sillas): se ven también su canto trasero e inferior
       if (quitar.includes(p)) continue;
       if (isla && !partesCostado(m, p) && G > T + .05) { // isla: costado doble del grosor elegido (dueño, 2026-11-25)
@@ -262,7 +269,7 @@ export function despiece(modelo) {
     else if (!quitar.includes('fondo') && tm) add('cuerpo|fondo', 'Trasera de melamina 15 mm (entre los costados, sobre la base)', mat('cuerpo|fondo', mat('cuerpo', cuerpoDef)), r1(W - 2 * G), hs, { ancho: 0, alto: 0 });
     else if (!quitar.includes('fondo')) { // trasera de cholguán por detrás del cuerpo: tapa todos los cantos
       const f = m.materiales?.['cuerpo|fondo'] || m.materiales?.cuerpo;
-      const uB = uniones.find((u) => u.B === m); // en L: sigue y tapa el costado del mueble de la esquina (un solo corte)
+      const uB = uniones.find((u) => u.B === orig); // en L: sigue y tapa el costado del mueble de la esquina (un solo corte)
       add('cuerpo|fondo', uB ? `Trasera en L (cholguán, tapa el costado de «${uB.A.nombre}»)` : 'Trasera (cholguán)', `cholguan:${colorCholguan(limpio(f))}`, W + (uB ? +uB.A.profundidad : 0), Hc, undefined, 'cholguan');
     }
     // Soportes horizontales de 10 cm entre las caras interiores de los costados
@@ -272,7 +279,7 @@ export function despiece(modelo) {
     const conSoporte = !quitar.includes('soporte'); // se puede quitar el soporte delantero (ej. nicho del microondas)
     if (E.clase === 'basal') {
       // en L: el delantero y el trasero se unen a 45° en la esquina (largo hasta la punta larga del inglete)
-      const uL = uniones.find((u) => u.A === m || u.B === m), sL = uL ? soportesL(uL, PINO.espesor)[uL.A === m ? 'A' : 'B'] : null;
+      const uL = uniones.find((u) => u.A === orig || u.B === orig), sL = uL ? soportesL(uL, PINO.espesor)[uL.A === orig ? 'A' : 'B'] : null;
       const enL = sL ? ', en L: corte a 45° en la esquina' : '';
       if (conSoporte) add('soporte|frente', `Soporte superior delantero${enL}`, matSoporte, sL ? sL.frente.largo : li, SOPORTE, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
       if (!anexo && m.materiales?.soporte_atras) add('soporte|atras', `Soporte superior trasero (melamina 15 mm${enL})`, mat('soporte_atras', cuerpoDef), r1(sL ? sL.atras.largo : li), SOPORTE, { ancho: 0, alto: 0 });
@@ -371,19 +378,19 @@ export function despiece(modelo) {
     }
     // ---- cubierta: largo × ancho (con vuelos), sacados de encimeras y lavaplatos, y si lleva zócalo (respaldo)
     if (m.cubierta) {
-      const cb = cubiertaDe(m), arts = Array.isArray(m.artefactos) ? m.artefactos : [];
+      const cb = cubiertaDe(orig), arts = Array.isArray(m.artefactos) ? m.artefactos : [];
       const bajo = arts.filter((a) => String(a.tipo).startsWith('lavaplatos') && a.montaje === 'bajo').length;
       const encimeras = arts.filter((a) => !String(a.tipo).startsWith('lavaplatos')).length;
       // vuelo_max: el mayor vuelo (cm) para las reglas físicas de cada material (sobre su máximo pide refuerzo o no sirve)
-      const r = +m.rotacion || 0, P = (lx, lz) => { const [dx, dz] = girar(lx, lz, r); return [+m.x + dx, +m.z + dz]; };
-      segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(cb.x0, cb.z0), b: P(cb.x1, cb.z0), alto: (+m.elevacion || 0) + +m.alto, ancho: r1(cb.z1 - cb.z0), sobrepuestos: arts.length - bajo, bajo, encimeras,
+      const r = +m.rotacion || 0, P = (lx, lz) => { const [dx, dz] = girar(lx, lz, r); return [+orig.x + dx, +orig.z + dz]; };
+      segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(cb.x0, cb.z0), b: P(cb.x1, cb.z0), alto: (+orig.elevacion || 0) + +orig.alto, ancho: r1(cb.z1 - cb.z0), sobrepuestos: arts.length - bajo, bajo, encimeras,
         respaldo: !!m.cubierta_respaldo, vuelo_max: r1(Math.max(cb.v.frente, cb.v.atras, cb.v.izq, cb.v.der)) });
     }
     // ---- zócalo: marco de pino bajo la base (frente y atrás de largo completo; costados entre ambos)
-    const uA = uniones.find((u) => u.A === m);
+    const uA = uniones.find((u) => u.A === orig);
     if (anexo) { /* zócalo: el del esquinero */ } else if (Z > 0 && conBase && uA) { // mueble en L: un solo zócalo en L (lo lleva el de la esquina; el otro no lleva)
       for (const t of zocaloL(uA, PINO.espesor)) pino(`Zócalo en L, ${t.nombre} (pino)`, r1(t.largo), 'zocalo');
-    } else if (Z > 0 && conBase && !uniones.some((u) => u.B === m)) {
+    } else if (Z > 0 && conBase && !uniones.some((u) => u.B === orig)) {
       const z = marcoZocalo(m, T);
       pino('Zócalo frente (pino)', r1(z.x1 - z.x0), 'zocalo'); pino('Zócalo atrás (pino)', r1(z.x1 - z.x0), 'zocalo');
       if (z.enchape) { // enchape de melamina 15 mm sobre el pino (dueño, 2026-11-28): solo lo estético, el zócalo sigue de pino
