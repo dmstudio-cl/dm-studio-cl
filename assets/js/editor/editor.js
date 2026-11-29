@@ -10,6 +10,8 @@ import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
 import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, unionesL, zocaloL, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
+import { iniciarExtrusion } from './extruir3d.js';
+import { manejadores } from './manejadores.js';
 import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
@@ -50,6 +52,7 @@ let vista = '3d';          // '3d' | 'frente' | 'planta'
 let herr = 'sel';          // 'sel' | 'dibujar' | 'div-v' | 'div-h' | 'muros' | 'medir'
 let medF = null, cursorF = null; // huincha en Frente: primer punto y cursor
 let cotas3d = null; // cotas sobre la trasera o placa elegida (cotas3d.js)
+let flechas = null; // flechas de extrusión sobre lo elegido (extruir3d.js)
 let ultimoMuroSel = ''; // muro o suelo elegido (la pestaña Materiales cambia sola a «Muros y suelo»)
 let aisladoG = false; // «Ver solo este grupo» (dueño, 2026-11-28): con el mueble aislado se ve todo su grupo
 let aislado = null; // «Ver solo este mueble» (dueño, 2026-11-25): id del mueble que se ve solo (en 3D desde sus 4 lados, o en Frente para editarlo)
@@ -1478,9 +1481,9 @@ function render({ panel = true } = {}) {
   if (panel) { arbol(); props(); pintarAcabTab(); pintarRevision(); }
   if (v34) giroAuto(); // la puerta giratoria sigue girando después de redibujar
   opcionesMuroFrente();
-  ponerManija();
   verBotonSets();
   cotas3d?.pintar();
+  flechas?.pintar();
   $('#nombre').value = modelo.nombre || '';
 }
 
@@ -2349,7 +2352,7 @@ function ubicarTirador(m, ci, fi, modeloT, punto = null) {
 // ===================== 3D: clic para seleccionar =====================
 let toque = null;
 // ----- extruir una cara de la cubierta en 3D: al tocar la cara, la vista gira para que esa dirección quede
-// de lado a lado en la pantalla; luego se arrastra la manija (o la misma cara) y la placa completa crece o se achica.
+// de lado a lado en la pantalla; luego se arrastra su flecha (o la misma cara) y la placa completa crece o se achica.
 const NORMAL_CUB = { frente: [0, 1], atras: [0, -1], izq: [-1, 0], der: [1, 0] };
 function caraCubierta(m, lado) {
   const cb = cubiertaDe(m), r = +m.rotacion || 0, y = +m.elevacion + +m.alto + CT / 2;
@@ -2371,19 +2374,8 @@ function orientarHacia(n) { // gira la cámara para que la normal n apunte hacia
   }
   st.set(rx0, ry0); st.view(-16, mejor);
 }
-const manija = document.createElement('div');
-manija.className = 'ed-extruir'; manija.hidden = true; manija.innerHTML = '<span>⇆</span><b></b>';
-manija.title = 'Arrastra para extruir la cubierta (hacia afuera crece, hacia adentro se achica)';
-lienzo.append(manija);
-function ponerManija() {
-  const m = sel?.tipo === 'cubierta' && sel.cara && vista === '3d' && modulo(sel.m);
-  if (!m || !m.cubierta) { manija.hidden = true; return; }
-  const { c } = caraCubierta(m, sel.cara), [px, py] = aPantalla(c), r = lienzo.getBoundingClientRect();
-  manija.hidden = false; manija.style.left = `${px - r.left}px`; manija.style.top = `${py - r.top}px`;
-  manija.querySelector('b').textContent = `${cm(cubiertaDe(m).v[sel.cara])} cm`;
-}
-st.onApply(ponerManija);
 cotas3d = iniciarCotas3d({ secciones: cotasSeccion, st, lienzo, leer: placaElegida, escribir: escribirRecorte });
+flechas = iniciarExtrusion({ st, lienzo, aPantalla, leer: manejadoresSel, foto: () => JSON.stringify(modelo), mover: extruirMover, soltar: extruirSoltar });
 let extr = null;
 function empezarExtruir(e) {
   const m = modulo(sel.m), lado = sel.cara, { c, n } = caraCubierta(m, lado);
@@ -2407,7 +2399,6 @@ function soltarExtruir() {
   toque = null; render();
   const m = modulo(g.m); if (m) aviso(`Vuelo ${LADOS_CUB[g.lado]}: ${cm(cubiertaDe(m).v[g.lado])} cm. Ctrl+Z deshace.`);
 }
-manija.addEventListener('pointerdown', (e) => { if (e.button === 0) empezarExtruir(e); });
 // arrastrar la misma cara elegida también extruye (sin girar la vista)
 escena.addEventListener('pointerdown', (e) => {
   if (e.button > 0 || sel?.tipo !== 'cubierta' || !sel.cara || vista !== '3d') return;
@@ -2431,8 +2422,30 @@ escena.addEventListener('pointerup', (e) => {
   sel = nuevo;
   if (sel?.tipo === 'cubierta') sel.cara = { front: 'frente', back: 'atras', left: 'izq', right: 'der' }[f.dataset.cara] || null; // la cara tocada se puede extruir
   render();
-  if (sel?.tipo === 'cubierta' && sel.cara) { orientarHacia(caraCubierta(modulo(sel.m), sel.cara).n); aviso(`Cara ${LADOS_CUB[sel.cara]} de la cubierta: arrastra la manija ⇆ (o la cara) para extruirla.`); }
+  if (sel?.tipo === 'cubierta' && sel.cara) { orientarHacia(caraCubierta(modulo(sel.m), sel.cara).n); aviso(`Cara ${LADOS_CUB[sel.cara]} de la cubierta: arrastra su flecha (o la cara) para extruirla.`); }
 });
+// ----- flechas de extrusión sobre lo elegido (dueño, 2026-11-29, como en Shapr3D) -----
+function manejadoresSel() {
+  if (vista !== '3d' || v34 || herr !== 'sel' || !sel?.m || sel.tipo === 'multi') return [];
+  const m = modulo(sel.m); if (!m) return [];
+  try {
+    return manejadores(m, sel, { modelo: () => modelo, campo: (x, k, v) => aplicarCampo(x, k, v), aMano: medidaManual, aviso });
+  } catch (e) { console.error(e); return []; }
+}
+// Cada paso del arrastre parte de la foto de antes; si la medida no se puede (queda igual), se mantiene la última buena
+function extruirMover(h, v, antes) {
+  const bueno = JSON.stringify(modelo);
+  modelo = JSON.parse(antes);
+  const m = modulo(h.m); if (!m) return;
+  const aceptado = (() => { h.poner(m, v); return JSON.stringify(modelo) !== antes; })();
+  if (aceptado) { const av = [...limpiarAnexos(modelo), ...sincronizarUniones(modelo)]; modelo.modulos.forEach(normalizar); aviso(`${h.titulo.replace(' (cm)', '')}: ${cm(v)} cm${av.length ? ` · ${av.join('; ')}` : ''}`); }
+  else if (Math.abs(v - h.valor) > .05) modelo = JSON.parse(bueno);
+  render({ panel: false });
+}
+function extruirSoltar(h, antes) {
+  if (JSON.stringify(modelo) !== antes) { hist.push(antes); fut.length = 0; guardar(); }
+  toque = null; validarSel(); render();
+}
 // Después de un corte queda elegida la sección tocada (si pasó a tener partes, la primera)
 const trasCortar = (m, col, fila) => ({ tipo: 'frente', m: m.id, col, fila: esSub(frenteDe(m, col, fila)) ? idParte(fila, 0, 0) : fila });
 // Dividir una sección en el 3D de «Ver solo este mueble» (dueño, 2026-11-28): el punto tocado se pasa a medidas del
@@ -2671,6 +2684,7 @@ function desdeRef(ref) {
   if (m === 'obj') return { tipo: 'objeto', o: k };
   if (k === 'a') return { tipo: 'artefacto', m, a };
   if (k === 'f') return { tipo: 'frente', m, col: +a, fila: +b };
+  if (k === 'esq' && /^\d+$/.test(a || '')) return { tipo: 'esq', m, hoja: +a }; // hoja del esquinero (para sus flechas)
   if (k === 't') return { tipo: 'tirador', m, t: a };
   if (k === 'zocalo') return a && a !== 'pino' ? { tipo: k, m, cara: a } : { tipo: k, m };
   return { tipo: k, m };
@@ -3079,7 +3093,7 @@ function props() {
       <label class="ed-check"><input type="checkbox" data-k="cubierta_respaldo"${m.cubierta_respaldo ? ' checked' : ''}> Lleva zócalo de cubierta (respaldo contra el muro)</label>
       ${bloqueMaterialesCub(m)}
       <div class="ed-botones"><button data-a="barra-desayuno" class="ed-primario">Barra de desayuno (${sel.cara && sel.cara !== 'frente' ? lados[sel.cara].toLowerCase() : 'atrás'}: 60 cm)</button></div>
-      <p class="ed-ayuda">Toca el canto de la cubierta en 3D: la vista gira hacia ese lado y aparece la manija ⇆ para extruirla. En Planta también puedes arrastrar sus bordes.</p>
+      <p class="ed-ayuda">En 3D cada vuelo tiene su flecha: arrástrala o tócala para escribir los cm. Al tocar un canto, la vista gira hacia ese lado. En Planta también puedes arrastrar sus bordes.</p>
       <p class="sub" style="margin-top:10px">Agregar sobre la cubierta</p>
       <div class="ed-biblio ed-plantillas">${DE_CUBIERTA.map((k) => `<button type="button" data-a="art:${k}">${ARTEFACTOS[k].nombre}</button>`).join('')}</div>
       ${artefactosDe(m).map((a) => `<button class="ed-fila-art" data-a="ver-art:${a.id}">${ARTEFACTOS[a.tipo].nombre} <small>${cm(a.ancho)} × ${cm(a.fondo)}</small></button>`).join('')}
@@ -3428,7 +3442,12 @@ function aplicarCampo(m, k, v, s = {}) {
     let A = +m.ancho, P = +m.profundidad;
     if (he.iguales) { A = r1(he.anchoPara(v) + ea); P = r1(he.profundidadPara(v) + ep); } // puerta giratoria: las 2 hojas iguales
     else if (k === 'esq_hoja_a') A = r1(he.anchoPara(v) + ea); else P = r1(he.profundidadPara(v) + ep);
-    const av = ajustarEsquineroConVecinos(modelo, m, { ancho: A, profundidad: P }); if (av.length) setTimeout(() => aviso(av.join('; ') + '.'), 0);
+    const av = ajustarEsquineroConVecinos(modelo, m, { ancho: A, profundidad: P });
+    const h2 = !he.iguales && hojasEditables(cuerpoDe(m).m), real = h2 && (k === 'esq_hoja_a' ? h2.a : h2.b);
+    if (real && Math.abs(real - v) > .05) { // en el space corner el frente del cajón puede cambiar con el largo: se corrige la diferencia
+      const d = r1(v - real); av.push(...ajustarEsquineroConVecinos(modelo, m, { ancho: r1(+m.ancho + (k === 'esq_hoja_a' ? d : 0)), profundidad: r1(+m.profundidad + (k === 'esq_hoja_b' ? d : 0)) }));
+    }
+    if (av.length) setTimeout(() => aviso(av.join('; ') + '.'), 0);
   } else if (k === 'esq_diametro' && m.tipo === 'esquinero') { // diámetro de las bandejas (puerta giratoria): las hojas lo siguen
     const cu = cuerpoDe(m).m, he = hojasEditables(cu); if (!he?.iguales) return;
     const ea = +m.ancho - +cu.ancho, ep = +m.profundidad - +cu.profundidad;
