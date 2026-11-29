@@ -1,7 +1,7 @@
 // Vecinos del esquinero (dueño, 2026-11-24/26): pegar los basales agrupados a los laterales del esquinero y reacomodar
 // la cocina al cambiar el tipo de esquina. Lo usan el editor (al elegir el tipo), la publicación (una variante por tipo
 // para el portal) y la elección del cliente (el editor la aplica sola). Funciones puras sobre el modelo que reciben.
-import { girar, nuevoModulo, uid } from './modelo.js';
+import { girar, nuevoModulo, uid, cuerpoDe } from './modelo.js';
 import { geoEsquinero, medidasSugeridas, ORDEN_SOLUCIONES, ORDEN_AEREO, solucionesQueCalzan } from './esquinero.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -24,8 +24,9 @@ export function pegarAlEsquinero(mods) {
   for (const b of mods) {
     if (b.anexo?.esq === e.id) { // anexo (basal absorbido): va dentro del esquinero, en el extremo de su lado
       const wx = +b.ancho; b.zocalo = e.zocalo; b.alto = e.alto;
-      if (b.anexo.lado === 'a') { b.rotacion = r; [b.x, b.z] = mundo(izq ? W - wx : 0, 0); }
-      else { b.rotacion = (r + (izq ? 90 : 270)) % 360; [b.x, b.z] = izq ? mundo(0, L) : mundo(W, L - wx); }
+      const cu = cuerpoDe(e), Wc = +cu.m.ancho, Lc = +cu.m.profundidad, en = (lx, lz) => mundo(lx + cu.dx, lz + cu.dz); // las secciones van en el cuerpo: corridas por las placas
+      if (b.anexo.lado === 'a') { b.rotacion = r; [b.x, b.z] = en(izq ? Wc - wx : 0, 0); }
+      else { b.rotacion = (r + (izq ? 90 : 270)) % 360; [b.x, b.z] = izq ? en(0, Lc) : en(Wc, Lc - wx); }
       n++; continue;
     }
     if (b === e || b.artefacto || b.tipo === 'esquinero' || (b.tipo === 'aereo') !== !!e.aereo) continue; // esquinero aéreo con aéreos; basal con basales
@@ -194,7 +195,7 @@ export function agregarSeccion(modelo, e, l, ancho = 40) {
   if (max < 25) return { error: `No cabe: con este largo, la puerta lateral quedaría bajo 35 cm. Alarga el lado ${l === 'a' ? 1 : 2}.` };
   const w = Math.min(ancho, max);
   if (!e.grupo) { e.grupo = uid('g'); e.grupo_nombre = e.grupo_nombre || 'Mueble en L'; }
-  const fondo = l === 'a' ? g.fa : g.fb, b = nuevoModulo({ ancho: w, alto: +e.alto, profundidad: fondo, zocalo: +e.zocalo || 0 });
+  const gc = geoEsquinero(cuerpoDe(e).m), fondo = l === 'a' ? gc.fa : gc.fb, b = nuevoModulo({ ancho: w, alto: +e.alto, profundidad: fondo, zocalo: +e.zocalo || 0 });
   Object.assign(b, { nombre: `Sección del esquinero (lado ${l === 'a' ? 1 : 2})`, grupo: e.grupo, grupo_nombre: e.grupo_nombre, cubierta: false,
     anexo: { esq: e.id, lado: l, fuera: l === 'a' ? (e.esquina === 'izq' ? 'der' : 'izq') : (e.esquina === 'izq' ? 'izq' : 'der'), antes: { cubierta: !!e.cubierta, profundidad: fondo } } });
   modelo.modulos.push(b); e[`anexo_${l}`] = r1(w); repegar(modelo, e);
@@ -207,7 +208,7 @@ export function agregarSeccion(modelo, e, l, ancho = 40) {
 // esquinero pasa a ser el costado de afuera de la sección (crece w − tablero); en 2a y 2b la hoja va sobre el costado (w)
 const crece = (e, w) => (w ? (e.solucion === '1' ? w - geoEsquinero(e).T : w) : 0);
 function seccionDespuesDeHoja(modelo, e, l, ancho) {
-  const g = geoEsquinero(e), w = Math.max(25, r1(ancho)), fondo = l === 'a' ? g.fa : g.fb;
+  const g = geoEsquinero(cuerpoDe(e).m), w = Math.max(25, r1(ancho)), fondo = l === 'a' ? g.fa : g.fb;
   if (!e.grupo) { e.grupo = uid('g'); e.grupo_nombre = e.grupo_nombre || 'Mueble en L'; }
   const b = nuevoModulo({ ancho: w, alto: +e.alto, profundidad: fondo, zocalo: +e.zocalo || 0 });
   Object.assign(b, { nombre: `Sección del esquinero (lado ${l === 'a' ? 1 : 2})`, grupo: e.grupo, grupo_nombre: e.grupo_nombre, cubierta: false,
