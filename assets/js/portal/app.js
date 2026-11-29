@@ -2,6 +2,7 @@
 import { clp } from '../cart.js';
 import { createScene } from './escena-css.js'; // CSS 3D: sin WebGL ni Three.js
 import { iconoBorde } from '../editor/modelo.js';
+import { esCholguanZocalo } from '../editor/zocalo.js';
 import { SOLUCIONES } from '../editor/esquinero.js';
 import { evaluarCocina } from '../editor/reglas-cocina.js';
 
@@ -144,15 +145,24 @@ export async function startApp(api) {
     return `${n} · ${modNombre(mid)}`;
   }
   // Piezas que el cliente puede pintar: frentes, cuerpo, repisas, divisiones y zócalo (no tiradores, cubierta ni artefactos)
-  const refPintable = (ref) => /^[^|]+\|(f\|\d+\|\d+(\|rep\|\d+|\|div)?|cuerpo\|(izq|der|piso|techo|fondo)|zocalo)$/.test(ref || '');
+  const refPintable = (ref) => /^[^|]+\|(f\|\d+\|\d+(\|rep\|\d+|\|div)?|cuerpo\|(izq|der|piso|techo|fondo)|zocalo(\|(frente|frenteb|izq|der|atras|atrasb|a|b))?)$/.test(ref || '');
   function elegirPieza(ref) {
     piezaSel = ref; scene.seleccionar(ref);
     irA('personalizar', 'melamina');
     pintarPiezas();
   }
+  // Placas del zócalo que puso el estudio en ese mueble (clave de la cara → material)
+  function placasEstudio(mid) {
+    const m = (proyecto.modulos || []).find((x, i) => (x.id || `m${i}`) === mid);
+    return Object.entries(leerJSON(m?.materiales)).filter(([k]) => /^zocalo\|[a-z]+$/.test(k));
+  }
   function aplicarPieza(ref, id) {
     if (aprobado() && !isOwner) { status('La propuesta ya fue aprobada. Para cambios, escríbenos en la conversación.'); return; }
-    if (id) sel.materiales[ref] = id; else delete sel.materiales[ref];
+    const [mid, ...resto] = ref.split('|'), pieza = resto.join('|'), placas = pieza.startsWith('zocalo') ? placasEstudio(mid) : [];
+    if (placas.some(([k, v]) => k === pieza && esCholguanZocalo(v))) { status('Esa cara del zócalo es de cholguán: escríbenos si quieres cambiarla.'); return; }
+    // tocar el pino de un zócalo con placas cambia sus placas de melamina (cada una se cotiza por separado)
+    const refs = pieza === 'zocalo' && placas.length ? placas.filter(([, v]) => !esCholguanZocalo(v)).map(([k]) => `${mid}|${k}`) : [ref];
+    for (const r of refs) { if (id) sel.materiales[r] = id; else delete sel.materiales[r]; }
     paintSelection(); scene.update(resolved()); schedule();
     status(id ? `${byId(melaminas, id)?.nombre || 'Color'} en ${nombrePieza(ref)}.` : `${nombrePieza(ref)}: vuelve al color general.`);
   }
@@ -339,7 +349,7 @@ export async function startApp(api) {
   // las del estudio y las que eligió el cliente; los listones conservan su ranurado.
   function recolorear(id) {
     const nuevos = { ...sel.materiales };
-    const cambiar = (k, v) => { if (v && !esBlanco(v)) nuevos[k] = String(v).startsWith('liston:') ? `liston:${id}` : id; };
+    const cambiar = (k, v) => { if (v && !esBlanco(v) && !esCholguanZocalo(v)) nuevos[k] = String(v).startsWith('liston:') ? `liston:${id}` : id; }; // una placa de cholguán del zócalo se queda
     (proyecto.modulos || []).forEach((m, i) => { const mid = m.id || `m${i}`; for (const [k, v] of Object.entries(leerJSON(m.materiales))) if (!(`${mid}|${k}` in sel.materiales)) cambiar(`${mid}|${k}`, v); });
     for (const [k, v] of Object.entries(sel.materiales)) cambiar(k, v);
     sel.materiales = nuevos;

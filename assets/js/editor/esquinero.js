@@ -8,7 +8,8 @@
 // frente). Se calcula con el rincón a la derecha («der»): lado A junto al muro de atrás (x de 0 a ancho, fondo fa) y
 // lado B junto al muro de la derecha (z de 0 a profundidad, fondo fb). Con el rincón a la izquierda se refleja en x.
 // m.ancho = largo del lado A · m.profundidad = largo del lado B · m.fondo_a / m.fondo_b = fondo del cuerpo de cada lado.
-// Este archivo no importa nada (modelo.js y despiece.js lo usan).
+// Solo importa zocalo.js, que no importa nada (modelo.js y despiece.js usan este archivo).
+import { marcoZocaloL, pinturaZocalo, piezaPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 
 const LUZ = .3, CHOL = .3, SOPORTE = 10, PINO_E = 2, VUELO = 6, CT = 3.8;
 const AIRE_GIRO = .5; // puerta giratoria: aire en la punta de cada hoja contra el costado (dueño, 2026-11-25)
@@ -271,47 +272,32 @@ export function cajonSpaceCorner(g) {
 
 // Zócalo en L de 6 tablas de pino con los retiros de un zócalo normal (5 adelante, 4 + 0,3 atrás, 2 en los extremos).
 // Retiros de los extremos del zócalo en L (dueño, 2026-11-28): 2 cm por defecto, editables en el panel (ej. a ras en la
-// punta de una península); con melamina, cada extremo se puede enchapar (su cara queda en el retiro y el pino se corre).
+// punta de una península).
 export function extremosZocaloEsq(g, m = g.m || {}) {
-  const ench = !!m.materiales?.zocalo && !String(m.materiales.zocalo).startsWith('color:');
   const ret = (v) => (v != null && v !== '' ? Math.max(0, +v || 0) : 2);
-  return { ench, ra: ret(m.zocalo_ext_a), rb: ret(m.zocalo_ext_b), ea: ench && !!m.zocalo_enchape_a, eb: ench && !!m.zocalo_enchape_b };
+  return { ra: ret(m.zocalo_ext_a), rb: ret(m.zocalo_ext_b) };
 }
+// Dónde queda cada cara a la vista del zócalo (con el rincón a la derecha)
+export function vistaZocaloEsq(g, m = g.m || {}) {
+  const x = extremosZocaloEsq(g, m), fr = m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5;
+  return { xa: x.ra, za: 4 + CHOL, xw: g.W - 4 - CHOL, zend: g.L - x.rb, zf: g.fa - fr, xf: g.xb + fr };
+}
+// { pino: 6 tablas con sus retiros, placas: melamina o cholguán en las caras elegidas (zocalo.js) }
 export function zocaloEsquinero(g, e = PINO_E, m = {}) {
-  const x = extremosZocaloEsq(g, m), ench = x.ench; // enchape de melamina: la cara queda en el retiro y el pino 1,5 cm más adentro
-  const fr = (m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5) + (ench ? g.T : 0);
-  const xa = x.ra + (x.ea ? g.T : 0), za = 4 + CHOL, xw = g.W - 4 - CHOL, zend = g.L - x.rb - (x.eb ? g.T : 0), zf = g.fa - fr, xf = g.xb + fr;
-  return [
-    { nombre: 'atrás', x0: xa, x1: xw, z0: za, z1: za + e, largo: xw - xa },
-    { nombre: 'frente del lado 1', x0: xa, x1: xf + e, z0: zf - e, z1: zf, largo: xf + e - xa },
-    { nombre: 'extremo del lado 2', x0: xf, x1: xw, z0: zend - e, z1: zend, largo: xw - xf },
-    { nombre: 'extremo del lado 1', x0: xa, x1: xa + e, z0: za + e, z1: zf - e, largo: zf - za - 2 * e },
-    { nombre: 'muro del lado 2', x0: xw - e, x1: xw, z0: za + e, z1: zend - e, largo: zend - za - 2 * e },
-    { nombre: 'frente del lado 2', x0: xf, x1: xf + e, z0: zf, z1: zend - e, largo: zend - zf - e },
-  ].filter((t) => t.largo > 0);
+  return marcoZocaloL(m, vistaZocaloEsq(g, m), g.T, e, ['atrás', 'frente del lado 1', 'extremo del lado 2', 'extremo del lado 1', 'muro del lado 2', 'frente del lado 2']);
 }
 
-// Enchape de melamina 15 mm de los 2 frentes del zócalo en L (dueño, 2026-11-28), con el rincón a la derecha: su cara
-// queda en el retiro de siempre; el del lado 1 llega hasta el rincón y el del lado 2 topa contra él. Los extremos, si se marcan.
-export function enchapeZocaloEsq(g, m = g.m || {}) {
-  const x = extremosZocaloEsq(g, m), fr = m.zocalo_retiro != null && m.zocalo_retiro !== '' ? +m.zocalo_retiro : 5, T = g.T, xa = x.ra, zend = g.L - x.rb;
-  const zf = g.fa - fr, xf = g.xb + fr, za = 4 + CHOL, xw = g.W - 4 - CHOL;
-  return [
-    { nombre: 'frente del lado 1', x0: xa, x1: xf, z0: zf - T, z1: zf, largo: xf - xa },
-    { nombre: 'frente del lado 2', x0: xf - T, x1: xf, z0: zf, z1: zend, largo: zend - zf },
-    ...(x.ea ? [{ nombre: 'extremo del lado 1', x0: xa, x1: xa + T, z0: za, z1: zf - T, largo: zf - T - za }] : []), // topa contra el del frente
-    ...(x.eb ? [{ nombre: 'extremo del lado 2', x0: xf, x1: xw, z0: zend - T, z1: zend, largo: xw - xf }] : []),
-  ].filter((t) => t.largo > 0);
-}
 // Dibujo CSS 3D del esquinero cerrado (en la vista general solo se ven los frentes cerrados; el interior se verá en
 // el acercamiento fijo 3/4). o = { M, ver, fab, propio, PINO }.
 export function dibujarEsquinero(G, m, o) {
   const g = geoEsquinero(m), { T, W, L, H, Z, fa, xb } = g, id = m.id, { M, ver, fab, propio, PINO } = o;
   const B = (x0, x1, y0, y1, z0, z1, tex, ref) => G.box({ w: x1 - x0, h: y1 - y0, d: z1 - z0, x: g.X((x0 + x1) / 2), y: (y0 + y1) / 2, z: (z0 + z1) / 2, tex, ref });
   const MC = propio('cuerpo') || M.cuerpo;
-  const enchZ = !!m.materiales?.zocalo && !String(m.materiales.zocalo).startsWith('color:');
-  if (ver('zocalo') && Z > 0) for (const t of zocaloEsquinero(g, T, m)) B(t.x0, t.x1, 0, Z, t.z0, t.z1, enchZ ? (fab ? PINO : M.zocalo) : propio('zocalo') || (fab ? PINO : M.zocalo), `${id}|zocalo`);
-  if (ver('zocalo') && Z > 0 && enchZ) for (const t of enchapeZocaloEsq(g, m)) B(t.x0, t.x1, 0, Z, t.z0, t.z1, propio('zocalo'), `${id}|zocalo`); // enchape de melamina en los 2 frentes
+  if (ver('zocalo') && Z > 0) {
+    const zz = zocaloEsquinero(g, T, m), MZ = (pinturaZocalo(m) && propio('zocalo')) || (fab ? PINO : M.zocalo); // el pino: a la vista o pintado
+    for (const t of zz.pino) B(t.x0, t.x1, 0, Z, t.z0, t.z1, MZ, `${id}|zocalo`);
+    for (const p of zz.placas) B(p.x0, p.x1, 0, Z, p.z0, p.z1, o.deMaterial(p.v) || M.zocalo, `${id}|zocalo|${p.cara}`);
+  }
   if (ver('cuerpo')) {
     // cada pieza con el material que se le soltó (dueño, 2026-11-28: el despiece ya lo cobraba, el dibujo lo ignoraba)
     const MP = propio('cuerpo|piso') || MC, MI = propio('cuerpo|izq') || MC, MD = propio('cuerpo|der') || MC, MT = propio('cuerpo|techo') || MC;
@@ -551,7 +537,7 @@ function dibujarInterior(G, m, g, o, top) {
 // Despiece del esquinero. ctx = { add, pino, herrajes, mat, cuerpoDef, frente, BLANCA }: las mismas funciones del despiece.
 // Devuelve la ficha del esquinero para el Worker: { m, solucion, factor, platos, retenes, barra_cm, confirmar }.
 export function despieceEsquinero(m, ctx) {
-  const g = geoEsquinero(m), { T, W, L, H, Z, fa, fb, xb, sol, melA, melB, trA, trB } = g, { add, pino, herrajes, mat, cuerpoDef, frente, BLANCA } = ctx;
+  const g = geoEsquinero(m), { T, W, L, H, Z, fa, fb, xb, sol, melA, melB, trA, trB } = g, { add, pino, herrajes, mat, cuerpoDef, frente, BLANCA, colorCholguan } = ctx;
   const bW = W - (melB ? 0 : CHOL), bL = L - (melA ? 0 : CHOL); // la base llega hasta atrás en el lado con trasera de melamina
   const r1 = (v) => Math.round(v * 10) / 10, Hc = H - Z, hs = Hc - T, cuerpo = mat('cuerpo', cuerpoDef);
   const ficha = { m: m.id, solucion: sol, platos: 0, retenes: 0, barra_cm: 0, tiradores: 0, confirmar: !sol };
@@ -583,8 +569,11 @@ export function despieceEsquinero(m, ctx) {
     sopAt('soporte_anclaje', 'Soporte inferior trasero del lado 1, anclaje al muro', W - T - (trB - CHOL));
     sopAt('soporte_anclaje', 'Soporte inferior trasero del lado 2, anclaje al muro', L - T - (trA - CHOL));
   }
-  if (Z > 0) for (const t of zocaloEsquinero(g, PINO_E, m)) pino(`Zócalo en L, ${t.nombre} (pino)`, r1(t.largo), 'zocalo');
-  if (Z > 0 && m.materiales?.zocalo && !String(m.materiales.zocalo).startsWith('color:')) for (const t of enchapeZocaloEsq(g, m)) add('zocalo|enchape', `Enchape del zócalo, ${t.nombre} (melamina 15 mm sobre el pino)`, mat('zocalo', cuerpo), r1(t.largo), r1(Z), { ancho: 0, alto: 1 });
+  if (Z > 0) {
+    const zz = zocaloEsquinero(g, PINO_E, m), hay = Object.fromEntries(zz.placas.map((p) => [p.cara, true]));
+    for (const t of zz.pino) pino(`Zócalo en L, ${t.nombre} (pino)`, r1(t.largo), 'zocalo');
+    for (const p of zz.placas) piezaPlacaZocalo(add, p, NOMBRES_ZOCALO.esquinero[p.cara], Z, cantosPlacaZocaloL(p.cara, hay), colorCholguan);
+  }
   // frentes cerrados (medida final redondeada al mm hacia abajo; 4 cantos)
   const mm = (v) => Math.floor(v * 10 + 1e-2) / 10, c4 = { ancho: 2, alto: 2 };
   const frs = frentesEsquinero(m, g);
