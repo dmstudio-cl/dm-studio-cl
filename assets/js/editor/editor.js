@@ -2,7 +2,7 @@
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { createStage } from '../css3d/engine.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
-import { nivelesRepisa, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
+import { nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
@@ -12,6 +12,7 @@ import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
 import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
+import { SETS, filasDeSet, altoMinimo, silueta } from './sets.js';
 import { crearReferencias } from './referencia.js';
 import { PLANTILLAS, ETIQUETAS, generar, parametrosIniciales, leerPlantilla, CERO_OK, SELECTS } from './plantillas.js';
 import { unirModulos } from './unir.js';
@@ -1451,6 +1452,7 @@ function render({ panel = true } = {}) {
   if (v34) giroAuto(); // la puerta giratoria sigue girando después de redibujar
   opcionesMuroFrente();
   ponerManija();
+  verBotonSets();
   cotas3d?.pintar();
   $('#nombre').value = modelo.nombre || '';
 }
@@ -1823,7 +1825,7 @@ function aperturaFrente(m, c, M, ox, oy) {
   };
   if (c.tipo === 'puerta') return hoja(c.x0, c.x1, f.bisagra || 'izquierda');
   const n = c.hojas, lw = (c.w - (n - 1) * GAP) / n;
-  for (let i = 0; i < n; i++) hoja(c.x0 + i * (lw + GAP), c.x0 + i * (lw + GAP) + lw, i <= (n - 1) / 2 ? 'izquierda' : 'derecha');
+  for (let i = 0; i < n; i++) hoja(c.x0 + i * (lw + GAP), c.x0 + i * (lw + GAP) + lw, esAbatible(f) ? f.bisagra : i <= (n - 1) / 2 ? 'izquierda' : 'derecha');
 }
 
 // Frente de más abajo de una columna (el que define la cota de abajo)
@@ -2295,7 +2297,7 @@ function ponerManija() {
   manija.querySelector('b').textContent = `${cm(cubiertaDe(m).v[sel.cara])} cm`;
 }
 st.onApply(ponerManija);
-cotas3d = iniciarCotas3d({ st, lienzo, leer: placaElegida, escribir: escribirRecorte });
+cotas3d = iniciarCotas3d({ secciones: cotasSeccion, st, lienzo, leer: placaElegida, escribir: escribirRecorte });
 let extr = null;
 function empezarExtruir(e) {
   const m = modulo(sel.m), lado = sel.cara, { c, n } = caraCubierta(m, lado);
@@ -2377,6 +2379,126 @@ function dividirHojaEsq(e, m) {
   sel = { tipo: 'modulo', m: r.id }; render();
   const he = hojasEditables(cuerpoDe(m).m); aviso(`Sección de ${cm(w)} cm en el lado ${l === 'a' ? 1 : 2}${he ? `; la hoja quedó en ${cm(l === 'a' ? he.a : he.b)} cm` : ''}. Tócala para ponerle puertas, cajones, divisiones o repisas.`);
 }
+// ===================== sets prehechos (dueño, 2026-11-29) =====================
+// En «Ver solo este mueble», el + (abajo a la izquierda) abre el panel de sets: se arrastra una silueta sobre una
+// sección y la reemplaza por sus filas, con medidas estándar. Después se ajusta con las cotas y se sigue dividiendo.
+const panelSets = $('#sets'), botonSets = $('#sets-mas');
+panelSets.innerHTML = `<div class="ed-sets-cab"><b>Sets</b><button type="button" data-sets-cerrar title="Ocultar los sets">‹ Ocultar</button></div>
+  <p class="ed-ayuda">Arrastra un set sobre una puerta, un cajón o un hueco. Después ajusta sus medidas con las cotas.</p>`
+  + [...new Set(SETS.map((s) => s.grupo))].map((g) => `<p class="ed-sets-grupo">${g}</p><div class="ed-sets-lista">${SETS.filter((s) => s.grupo === g)
+    .map((s) => `<button type="button" class="ed-set" data-set="${s.id}" title="${s.nombre}">${silueta(s)}<span>${s.nombre}</span></button>`).join('')}</div>`).join('');
+function ponerSets(abierto) {
+  panelSets.hidden = !abierto; $('.ed-main').classList.toggle('con-sets', abierto); botonSets.setAttribute('aria-expanded', String(abierto));
+}
+function mostrarSets(abierto) { ponerSets(abierto); setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 260); } // el dibujo toma el espacio nuevo
+function verBotonSets() {
+  const hay = !!aislado && (vista === '3d' || vista === 'frente') && !v34;
+  botonSets.hidden = !hay; if (!hay && !panelSets.hidden) ponerSets(false);
+}
+for (const ev of ['pointerdown', 'pointerup', 'wheel']) botonSets.addEventListener(ev, (e) => e.stopPropagation());
+botonSets.addEventListener('click', (e) => { e.stopPropagation(); mostrarSets(panelSets.hidden); });
+// Sección bajo el cursor: en Frente, la celda; en 3D, la que contiene el punto tocado (también en un hueco abierto)
+function destinoSet(ev) {
+  const bajo = document.elementFromPoint(ev.clientX, ev.clientY); if (!bajo || !lienzo.contains(bajo)) return null;
+  const celda = bajo.closest('[data-tipo="celda"]');
+  if (celda) return { m: celda.dataset.m, col: +celda.dataset.col, fila: +celda.dataset.fila };
+  if (vista !== '3d') return null;
+  const p = st.pick(ev.clientX, ev.clientY), partes = p?.ref?.split('|'), m = partes && modulo(partes[0]);
+  if (!m || !grupoAislado().some((x) => x.id === m.id)) return null;
+  if (m.tipo === 'esquinero' || m.artefacto) return { m: m.id };
+  if (partes[1] === 'f' && m.columnas[+partes[2]]?.frentes[+partes[3]]) return { m: m.id, col: +partes[2], fila: +partes[3] };
+  const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), cu = cuerpoDe(m), x = lx - cu.dx, y = p.y - (+m.elevacion || 0) - cu.dy;
+  const c = celdas(m).find((k) => x >= k.x0 - .5 && x <= k.x1 + .5 && y >= k.y0 - .5 && y <= k.y1 + .5);
+  return c ? { m: m.id, col: c.col, fila: c.fila } : null;
+}
+function marcarSet(d) {
+  for (const n of lienzo.querySelectorAll('.ed-set-destino')) n.classList.remove('ed-set-destino');
+  if (!d || d.col == null) return;
+  const q = vista === '3d' ? `.c3-f[data-ref="${d.m}|f|${d.col}|${d.fila}"]` : `[data-tipo="celda"][data-m="${d.m}"][data-col="${d.col}"][data-fila="${d.fila}"]`;
+  for (const n of lienzo.querySelectorAll(q)) n.classList.add('ed-set-destino');
+}
+// Al cambiar una sección por varias filas, lo guardado por sección (colores, medidas propias, luces) se corre con ellas
+function correrFilas(m, col, fila, n) {
+  const mover = (k) => { const p = String(k).split('|'); if (p[0] !== 'f' || +p[1] !== col || +p[2] < fila) return k; if (+p[2] === fila) return null; p[2] = +p[2] + n - 1; return p.join('|'); };
+  const correr = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [mover(k), v]).filter(([k]) => k != null));
+  const color = m.materiales?.[`f|${col}|${fila}`];
+  if (m.materiales) { m.materiales = correr(m.materiales); if (color) for (let i = 0; i < n; i++) m.materiales[`f|${col}|${fila + i}`] = color; }
+  if (m.recortes) m.recortes = correr(m.recortes);
+  if (m.fondos_melamina) m.fondos_melamina = m.fondos_melamina.map(mover).filter(Boolean);
+  if (m.luces) m.luces = m.luces.flatMap((L) => { const k = mover(L.en); return k ? [{ ...L, en: k }] : []; });
+}
+// Tiradores de una sección con las reglas automáticas, con el modelo y color que ya usa el mueble
+function rehacerTiradores(m, col, fila, base = (m.tiradores || []).find((t) => t.col === col && t.fila === fila) || m.tiradores?.[0]) {
+  m.tiradores = (m.tiradores || []).filter((t) => !(t.col === col && t.fila === fila));
+  if (!base) return;
+  const forma = /^boton/.test(base.modelo) ? 'boton' : /perfil/.test(base.modelo) ? 'perfil' : 'barra';
+  for (const t of tiradoresCliente({ ...m, tiradores: [] }, { forma, color: base.color, largo: tiradorDef(base.modelo)?.largo })) {
+    if (t.col === col && t.fila === fila) m.tiradores.push({ id: uid('t'), col, fila, dx: r1(t.dx), dy: r1(t.dy), rot: t.rot || 0, modelo: base.modelo, color: base.color });
+  }
+}
+function aplicarSet(set, d) {
+  const m = modulo(d.m); if (!m) return;
+  if (m.tipo === 'esquinero' || m.artefacto) { aviso('Los sets van en las secciones de un mueble recto. En el esquinero, crea una sección con «+ Sección en el lado» y suelta el set ahí.'); return; }
+  const viejo = m.columnas?.[d.col]?.frentes?.[d.fila]; if (!viejo) return;
+  const filas = filasDeSet(set, +viejo.alto);
+  if (!filas) { aviso(`La sección mide ${cm(+viejo.alto)} cm de alto: «${set.nombre}» necesita al menos ${cm(altoMinimo(set))} cm.`); return; }
+  const base = m.tiradores?.find((t) => t.col === d.col && t.fila === d.fila) || m.tiradores?.[0];
+  if (viejo.repisas != null && viejo.tipo !== 'cajon') for (const f of filas) if (f.tipo === 'puerta' || f.tipo === 'puerta_doble') f.repisas = viejo.repisas;
+  cambiar(() => {
+    correrFilas(m, d.col, d.fila, filas.length);
+    m.tiradores = (m.tiradores || []).filter((t) => !(t.col === d.col && t.fila === d.fila));
+    for (const t of m.tiradores) if (t.col === d.col && t.fila > d.fila) t.fila += filas.length - 1;
+    m.columnas[d.col].frentes.splice(d.fila, 1, ...filas);
+    normalizar(m); // primero las reglas (hojas de máximo 45 cm) y sobre eso los tiradores
+    if (base) filas.forEach((_, i) => rehacerTiradores(m, d.col, d.fila + i, base));
+  });
+  sel = { tipo: 'frente', m: m.id, col: d.col, fila: d.fila }; render();
+  aviso(`«${set.nombre}» en «${m.nombre}». Ajusta las medidas con las cotas; Dividir | y Dividir — siguen sirviendo. Ctrl+Z deshace.`);
+}
+panelSets.addEventListener('click', (e) => {
+  if (e.target.closest('[data-sets-cerrar]')) return mostrarSets(false);
+  const b = e.target.closest('[data-set]'); if (b && e.detail === 0) setEnElegida(SETS.find((s) => s.id === b.dataset.set)); // con el teclado
+});
+function setEnElegida(set) {
+  if (sel?.tipo === 'frente' && grupoAislado().some((x) => x.id === sel.m)) aplicarSet(set, { m: sel.m, col: sel.col, fila: sel.fila });
+  else aviso('Toca primero una puerta, un cajón o un hueco del mueble; o arrastra el set sobre él.');
+}
+panelSets.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-set]'); if (!b || e.button > 0) return;
+  e.preventDefault();
+  const set = SETS.find((s) => s.id === b.dataset.set), x0 = e.clientX, y0 = e.clientY; let fantasma = null;
+  const mover = (ev) => {
+    if (!fantasma && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 5) { fantasma = document.createElement('div'); fantasma.className = 'ed-fantasma-set'; fantasma.innerHTML = silueta(set); document.body.append(fantasma); }
+    if (!fantasma) return;
+    fantasma.style.left = `${ev.clientX}px`; fantasma.style.top = `${ev.clientY}px`;
+    const d = destinoSet(ev); marcarSet(d);
+    estadoEl.textContent = !d ? 'Suelta el set sobre una puerta, un cajón o un hueco del mueble' : d.col == null ? 'En el esquinero, crea una sección en un lado y suelta el set ahí' : `Soltar «${set.nombre}» en columna ${d.col + 1} · fila ${d.fila + 1} de «${modulo(d.m).nombre}»`;
+  };
+  const fin = (ev) => {
+    window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', fin); window.removeEventListener('pointercancel', fin);
+    marcarSet(null);
+    if (!fantasma) { if (ev.type === 'pointerup') setEnElegida(set); return; } // un toque: en la sección elegida
+    fantasma.remove();
+    const d = ev.type === 'pointerup' && destinoSet(ev);
+    if (d) aplicarSet(set, d); else aviso('No se soltó sobre una sección: no cambió nada.');
+  };
+  window.addEventListener('pointermove', mover); window.addEventListener('pointerup', fin); window.addEventListener('pointercancel', fin);
+});
+// Cotas sobre el mueble aislado en 3D: el alto de cada fila de la columna elegida y el ancho de esa columna
+function cotasSeccion() {
+  if (vista !== '3d' || !aislado || v34 || sel?.tipo !== 'frente') return null;
+  const m = modulo(sel.m); if (!m || m.tipo === 'esquinero' || m.artefacto || !m.columnas?.[sel.col] || !grupoAislado().some((x) => x.id === m.id)) return null;
+  const cu = cuerpoDe(m), D = fondoTotal(cu.m) + .3, col = sel.col;
+  const mundo = (x, y) => { const [dx, dz] = girar(cu.dx + x, (cu.dz || 0) + D, +m.rotacion || 0); return { x: +m.x + dx, y: (+m.elevacion || 0) + cu.dy + y, z: +m.z + dz }; };
+  const filas = celdas(m).filter((c) => c.col === col), caras = (c) => [mundo(c.x0, c.y1), mundo(c.x1, c.y1), mundo(c.x0, c.y0)];
+  const abajo = filas.reduce((a, c) => (c.y0 < a.y0 ? c : a), filas[0]);
+  const cambia = (k, fila) => (v) => cambiar(() => aplicarCampo(m, k, v, { col, fila }));
+  return [
+    ...filas.map((c) => ({ cara: caras(c), en: mundo(c.x, c.y), texto: `↕ ${cm(c.h)}`, titulo: `Alto de la fila ${c.fila + 1} (cm)`, valor: c.h, elegida: c.fila === sel.fila, escribir: cambia('f.alto', c.fila) })),
+    { cara: caras(abajo), en: mundo(abajo.x, abajo.y0 - 4), texto: `↔ ${cm(abajo.w)}`, titulo: 'Ancho de la columna (cm)', valor: abajo.w, escribir: cambia('c.ancho', abajo.fila) },
+  ];
+}
+
 // ----- selección múltiple
 const idsSel = () => (sel?.tipo === 'multi' ? sel.ids : sel?.m && sel.tipo !== 'muro' ? [sel.m] : []);
 function seleccionarVarios(ids, sumar = false) {
@@ -2449,7 +2571,9 @@ function pintarBiblio() {
 }
 pintarBiblio();
 let codigosCholguan = null; // colores de cholguán de la configuración (se leen con la sesión de GitHub)
+let precioPiston = null; // null = precios sin cargar (sin sesión de GitHub)
 function aplicarPrecios(cfg) {
+  if (cfg) precioPiston = +cfg.herrajes?.piston_gas || 0;
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
   codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
   catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id);
@@ -2730,15 +2854,16 @@ function props() {
   } else if (sel.tipo === 'frente') {
     const col = m.columnas[sel.col], f = col?.frentes[sel.fila];
     if (!f) { sel = { tipo: 'modulo', m: m.id }; return props(); }
-    const tieneBis = f.tipo === 'puerta';
+    const tieneBis = f.tipo === 'puerta' || f.tipo === 'puerta_doble', ab = esAbatible(f);
     h = `<p class="tit">${esc(TIPOS_FRENTE[f.tipo] || f.tipo)}</p><p class="sub">Columna ${sel.col + 1} · fila ${sel.fila + 1}</p>
       <div class="ed-campos">
         ${opciones('f.tipo', 'Tipo', f.tipo, TIPOS_FRENTE, 'ancho2')}
-        ${tieneBis ? opciones('f.bisagra', 'Bisagra', f.bisagra || 'izquierda', { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo' }, 'ancho2') : ''}
+        ${tieneBis ? opciones('f.bisagra', 'Bisagra', f.tipo === 'puerta_doble' && !ab ? 'izquierda' : f.bisagra || 'izquierda', f.tipo === 'puerta_doble' ? { izquierda: 'A los lados (abren desde el centro)', arriba: 'Arriba (abatibles)', abajo: 'Abajo (abatibles)' } : { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo (abatible)' }, 'ancho2') : ''}
+        ${ab && f.bisagra === 'arriba' ? opciones('f.pistones', 'Pistones a gas por hoja', String(f.pistones == null ? 2 : f.pistones), { 2: '2 (uno a cada lado)', 1: '1', 0: 'Sin pistón' }, 'ancho2') : ''}
         ${f.tipo === 'cajon' ? opciones('f.montaje', 'Frente del cajón', f.montaje || 'sobre', { sobre: 'Sobre los cantos (como una puerta)', dentro: 'Dentro de las separaciones' }, 'ancho2') : ''}
         ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', 'Ancho de columna', col.ancho)}
       </div>
-      ${tieneBis ? `<p class="ed-ayuda">Bisagra = el lado donde van las bisagras: la puerta abre hacia el otro lado (${(f.bisagra || 'izquierda') === 'izquierda' ? 'esta abre hacia la derecha' : (f.bisagra === 'derecha' ? 'esta abre hacia la izquierda' : 'esta abre hacia ' + (f.bisagra === 'arriba' ? 'arriba' : 'abajo'))}). En Planta se ve el arco de apertura y se puede tocar.</p>` : ''}
+      ${tieneBis ? `<p class="ed-ayuda">${ab ? (f.bisagra === 'arriba' ? 'Bisagras arriba: se levanta, con pistones a gas.' : 'Bisagras abajo: se abre hacia abajo.') + ' Cada hoja mide máximo 45 cm de ancho: si la sección es más ancha lleva varias, una al lado de otra.' : f.tipo === 'puerta_doble' ? 'Las hojas abren hacia los lados desde el centro. En Planta se ve el arco de apertura.' : `Bisagra = el lado donde van las bisagras: la puerta abre hacia el otro lado (${f.bisagra === 'derecha' ? 'esta abre hacia la izquierda' : 'esta abre hacia la derecha'}). En Planta se ve el arco de apertura y se puede tocar.`}</p>` : ''}
       ${f.tipo !== 'cajon' ? (() => {
         const n = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.repisas || 0;
         return `<div class="ed-repisas"><span>Repisas</span><button data-a="rep-" title="Quitar una repisa">−</button><b>${n}</b><button data-a="rep+" title="Agregar una repisa">+</button>
@@ -3074,8 +3199,11 @@ function aplicarCampo(m, k, v, s = {}) {
   if (k.startsWith('f.') || k.startsWith('c.')) {
     const col = m.columnas[s.col], fr = col.frentes;
     if (k === 'f.tipo') { fr[s.fila].tipo = v; if (v === 'abierto') m.tiradores = m.tiradores.filter((t) => !(t.col === s.col && t.fila === s.fila)); }
+    if (k === 'f.pistones') { if (+v === 2) delete fr[s.fila].pistones; else fr[s.fila].pistones = +v; }
     if (k === 'f.bisagra') { // el tirador se pasa al canto que abre (el contrario a las bisagras)
+      const antes = esAbatible(fr[s.fila]);
       fr[s.fila].bisagra = v;
+      if ((antes || esAbatible(fr[s.fila])) && (m.tiradores || []).some((t) => t.col === s.col && t.fila === s.fila)) rehacerTiradores(m, s.col, s.fila); // abatible: tirador horizontal
       for (const t of m.tiradores || []) if (t.col === s.col && t.fila === s.fila && ((v === 'izquierda' && +t.dx < 0) || (v === 'derecha' && +t.dx > 0))) t.dx = -t.dx;
     }
     if (k === 'f.montaje') { if (v === 'dentro') fr[s.fila].montaje = 'dentro'; else delete fr[s.fila].montaje; }
@@ -3693,6 +3821,7 @@ function abrirDespiece() {
     <table class="ed-tabla"><thead><tr><th>Tipo</th><th>Material</th><th class="num">Piezas</th><th class="num">Superficie</th></tr></thead><tbody>${filas || '<tr><td colspan="4">Sin muebles.</td></tr>'}</tbody></table>
     <table class="ed-tabla"><tbody>
       <tr><td>Bisagras de cierre suave</td><td class="num">${d.herrajes.bisagras} (${d.herrajes.bisagras_rectas || 0} rectas · ${d.herrajes.bisagras_semicurvas || 0} semicurvas)</td></tr>
+      ${d.herrajes.pistones ? `<tr><td>Pistones a gas (puertas que abren hacia arriba)</td><td class="num">${d.herrajes.pistones}${precioPiston === 0 ? ' · falta su precio en Configuración de precios' : ''}</td></tr>` : ''}
       <tr><td>Pino tapa canteada 1x4 (zócalo y soportes)</td><td class="num">${d.herrajes.pino?.tiras || 0} tira${d.herrajes.pino?.tiras === 1 ? '' : 's'} de 3,2 m · ${(d.herrajes.pino?.metros || 0).toFixed(2)} m</td></tr>
       <tr><td>Correderas telescópicas de cierre suave</td><td class="num">${esc(corr)}</td></tr>
       ${(() => { // esquineros: platos giratorios, retenes (caja de 10) y ejes de acero (barra de 6 m)

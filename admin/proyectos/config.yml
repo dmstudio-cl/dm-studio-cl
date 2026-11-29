@@ -351,6 +351,7 @@ collections:
               - { label: Bisagra de cierre suave (CLP c/u), name: bisagra, widget: number, value_type: int, required: false, hint: "Se usa si no pones precio a la recta o a la semicurva" }
               - { label: Bisagra recta 90° (CLP c/u), name: bisagra_recta, widget: number, value_type: int, required: false, hint: "Puertas que abren hacia un costado libre" }
               - { label: Bisagra semicurva (CLP c/u), name: bisagra_semicurva, widget: number, value_type: int, required: false, hint: "Puertas que abren hacia otra puerta (división compartida)" }
+              - { label: Pistón a gas (CLP c/u), name: piston_gas, widget: number, value_type: int, required: false, hint: "Puertas abatibles que abren hacia arriba: 2 por hoja (se cambia en cada puerta). Sin precio no se cobra." }
               - { label: Pino tapa canteada 1x4 de 3,2 m (CLP por tira), name: pino_tira, widget: number, value_type: int, required: false, default: 1600, hint: "Zócalo y soportes traseros" }
               - { label: Bisagra de 165° cierre suave (CLP c/u), name: bisagra_165, widget: number, value_type: int, required: false, default: 3500, hint: "Esquineros 2a y 2b: 2 por hoja de 30 cm, 3 si la hoja es más ancha" }
               - { label: Plato giratorio 15 cm (CLP c/u), name: plato_giratorio, widget: number, value_type: int, required: false, default: 7590, hint: "Esquinero puerta giratoria: 2 por módulo (abajo y arriba). Imperial, producto 2206" }
@@ -366,7 +367,7 @@ collections:
                 summary: "{{fields.item}} {{fields.largo}}"
                 hint: "Pega el link de la ficha en Imperial y/o Homecenter. Contenido = unidades del paquete (bisagras), pares (correderas) o metros del rollo (tapacanto)."
                 fields:
-                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, corredera, tapacanto, tapacanto_blanco, pino] }
+                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, piston_gas, corredera, tapacanto, tapacanto_blanco, pino] }
                   - { label: Largo (solo correderas, cm), name: largo, widget: select, required: false, options: ["25", "30", "35", "40", "45", "50", "55", "60"] }
                   - { label: Contenido del paquete, name: contenido, widget: number, value_type: float, default: 1 }
                   - { label: Link Imperial, name: url_imperial, widget: string, required: false }

@@ -1,0 +1,59 @@
+// Sets prehechos de una sección (dueño, 2026-11-29): en «Ver solo este mueble», el + abre este catálogo; un set se
+// arrastra sobre una sección (puerta, cajón o abierta) y la reemplaza por sus filas, con medidas estándar que después
+// se ajustan con las cotas. Cada fila es un frente normal: se corta, se cotiza y se divide como cualquiera.
+export const MIN_FILA = 10; // alto mínimo de cada fila de un set (cm)
+const CHICO = 18; // alto estándar del cajón chico de arriba (cm)
+
+const cajon = (alto) => ({ tipo: 'cajon', ...(alto ? { alto } : {}) });
+const puerta = (bisagra) => ({ tipo: 'puerta', bisagra });
+export const SETS = [ // filas de arriba hacia abajo; la que no trae alto se reparte lo que queda
+  { id: 'cajon', grupo: 'Cajones', nombre: '1 cajón', filas: [cajon()] },
+  { id: 'cajones-2', grupo: 'Cajones', nombre: '2 cajones iguales', filas: [cajon(), cajon()] },
+  { id: 'cajones-3', grupo: 'Cajones', nombre: '3 cajones iguales', filas: [cajon(), cajon(), cajon()] },
+  { id: 'cajones-4', grupo: 'Cajones', nombre: '4 cajones iguales', filas: [cajon(), cajon(), cajon(), cajon()] },
+  { id: 'cajones-chico', grupo: 'Cajones', nombre: '1 chico + 2 grandes', filas: [cajon(CHICO), cajon(), cajon()] },
+  { id: 'cajon-puerta', grupo: 'Cajones', nombre: 'Cajón + puerta', filas: [cajon(CHICO), puerta('izquierda')] },
+  { id: 'puerta-izq', grupo: 'Puertas', nombre: 'Puerta, bisagras a la izquierda', filas: [puerta('izquierda')] },
+  { id: 'puerta-der', grupo: 'Puertas', nombre: 'Puerta, bisagras a la derecha', filas: [puerta('derecha')] },
+  { id: 'puertas-2', grupo: 'Puertas', nombre: '2 puertas', filas: [{ tipo: 'puerta_doble', hojas: 2, bisagra: 'izquierda' }] },
+  { id: 'abatible-arriba', grupo: 'Puertas', nombre: 'Abatible hacia arriba', filas: [puerta('arriba')] },
+  { id: 'abatible-abajo', grupo: 'Puertas', nombre: 'Abatible hacia abajo', filas: [puerta('abajo')] },
+  { id: 'abierto-1', grupo: 'Abiertos', nombre: 'Abierto con 1 repisa', filas: [{ tipo: 'abierto', repisas: 1 }] },
+  { id: 'abierto-2', grupo: 'Abiertos', nombre: 'Abierto con 2 repisas', filas: [{ tipo: 'abierto', repisas: 2 }] },
+];
+
+const r1 = (v) => Math.round(v * 10) / 10;
+// Las filas de un set para una sección de ese alto, o null si no caben (mínimo 10 cm cada una)
+export function filasDeSet(set, alto) {
+  const fijo = set.filas.reduce((s, f) => s + (f.alto || 0), 0), libres = set.filas.filter((f) => !f.alto).length;
+  const cada = libres ? r1((alto - fijo) / libres) : 0;
+  const filas = set.filas.map((f) => ({ ...f, alto: f.alto || cada }));
+  filas[filas.length - 1].alto = r1(alto - filas.slice(0, -1).reduce((s, f) => s + f.alto, 0)); // la de abajo cierra exacto
+  return filas.some((f) => f.alto < MIN_FILA - .05) ? null : filas;
+}
+export const altoMinimo = (set) => set.filas.reduce((s, f) => s + (f.alto || MIN_FILA), 0);
+
+// Silueta de frente (SVG): lo que se ve del set. Las líneas punteadas se juntan en el lado de las bisagras.
+export function silueta(set) {
+  const W = 56, H = 70, filas = filasDeSet(set, H) || set.filas.map((f) => ({ ...f, alto: H / set.filas.length }));
+  const l = (x1, y1, x2, y2, c = 'tirador') => `<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  const apertura = (p) => `<polyline class="apertura" points="${p.map((q) => q.join(',')).join(' ')}"/>`;
+  let y = 0, s = '';
+  for (const f of filas) {
+    const a = y + 1, b = y + f.alto - 1, m = (a + b) / 2;
+    const hoja = (x0, x1, bis) => {
+      const xm = (x0 + x1) / 2;
+      s += `<rect class="frente" x="${x0}" y="${a}" width="${x1 - x0}" height="${b - a}"/>`;
+      if (bis === 'arriba') s += apertura([[x0, b], [xm, a], [x1, b]]) + l(xm - 7, b - 4, xm + 7, b - 4);
+      else if (bis === 'abajo') s += apertura([[x0, a], [xm, b], [x1, a]]) + l(xm - 7, a + 4, xm + 7, a + 4);
+      else if (bis === 'derecha') s += apertura([[x0, a], [x1, m], [x0, b]]) + l(x0 + 4, m - 7, x0 + 4, m + 7);
+      else s += apertura([[x1, a], [x0, m], [x1, b]]) + l(x1 - 4, m - 7, x1 - 4, m + 7);
+    };
+    if (f.tipo === 'cajon') s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2 - 8, a + Math.min(5, (b - a) / 2), W / 2 + 8, a + Math.min(5, (b - a) / 2))}`;
+    else if (f.tipo === 'puerta_doble') { hoja(1, W / 2 - .5, 'izquierda'); hoja(W / 2 + .5, W - 1, 'derecha'); }
+    else if (f.tipo === 'puerta') hoja(1, W - 1, f.bisagra);
+    else { s += `<rect class="hueco" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>`; for (let i = 1; i <= f.repisas; i++) s += l(1, a + ((b - a) * i) / (f.repisas + 1), W - 1, a + ((b - a) * i) / (f.repisas + 1), 'repisa'); }
+    y += f.alto;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>`;
+}

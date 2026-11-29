@@ -266,7 +266,7 @@ export function crearPlanta(ctx) {
         el('path', { d: `M ${bis[0]} ${bis[1]} L ${cierre[0]} ${cierre[1]} A ${w * M.s} ${w * M.s} 0 0 ${s > 0 ? 1 : 0} ${punta[0]} ${punta[1]} Z`, class: 'toque' }, g);
       };
       if (c.tipo === 'puerta') hoja(c.x0 + GAP / 2, c.x1 - GAP / 2, f.bisagra || 'izquierda');
-      else { const n = c.hojas, lw = (c.w - (n - 1) * GAP) / n; for (let i = 0; i < n; i++) hoja(c.x0 + i * (lw + GAP), c.x0 + i * (lw + GAP) + lw, i <= (n - 1) / 2 ? 'izquierda' : 'derecha'); }
+      else { const n = c.hojas, lw = (c.w - (n - 1) * GAP) / n, ab = f.bisagra === 'arriba' || f.bisagra === 'abajo'; for (let i = 0; i < n; i++) hoja(c.x0 + i * (lw + GAP), c.x0 + i * (lw + GAP) + lw, ab ? f.bisagra : i <= (n - 1) / 2 ? 'izquierda' : 'derecha'); }
     }
   }
 
