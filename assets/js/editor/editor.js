@@ -7,7 +7,8 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte } from './modelo.js';
+import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
@@ -43,6 +44,7 @@ let sel = null;            // { tipo: 'modulo'|'zocalo'|'cuerpo'|'frente'|'tirad
 let vista = '3d';          // '3d' | 'frente' | 'planta'
 let herr = 'sel';          // 'sel' | 'dibujar' | 'div-v' | 'div-h' | 'muros' | 'medir'
 let medF = null, cursorF = null; // huincha en Frente: primer punto y cursor
+let cotas3d = null; // cotas sobre la trasera o placa elegida (cotas3d.js)
 let aisladoG = false; // «Ver solo este grupo» (dueño, 2026-11-28): con el mueble aislado se ve todo su grupo
 let aislado = null; // «Ver solo este mueble» (dueño, 2026-11-25): id del mueble que se ve solo (en 3D desde sus 4 lados, o en Frente para editarlo)
 let v34 = null; // vista fija 3/4 del interior de un esquinero: { id, abiertos: [claves] }
@@ -325,7 +327,6 @@ const claveDeRef = (ref) => {
 };
 // ----- soltar sobre un canto o sobre una cara del zócalo (dueño, 2026-11-28)
 const NOMBRE_CANTO = { sup: 'de arriba', inf: 'de abajo', izq: 'izquierdo', der: 'derecho', frente: 'del frente', atras: 'de atrás' };
-const BORDES = { front: ['izq', 'der', 'sup', 'inf'], back: ['der', 'izq', 'sup', 'inf'], right: ['frente', 'atras', 'sup', 'inf'], left: ['atras', 'frente', 'sup', 'inf'], top: ['izq', 'der', 'atras', 'frente'], bottom: ['izq', 'der', 'frente', 'atras'] }; // borde en u = 0, u = ancho, v = 0, v = alto de cada cara
 // Piezas que llevan tapacanto: las de melamina (no la cubierta, el cholguán, el pino ni los tiradores)
 function llevaCanto(m, k) {
   if (/^(cubierta|zocalo|frentes)$|^(t|a)\|/.test(k)) return false;
@@ -348,7 +349,7 @@ function cantoBajo(ev, ref, d) {
   }
   if (min <= 2.1 && max > 2.1) return { k, lado: LADO_CARA[p.cara], el: p.el, borde: null };
   const tol = Math.min(Math.max(.8, 12 / st.scale), min / 5), dist = [p.u, p.w - p.u, p.v, p.h - p.v], i = dist.indexOf(Math.min(...dist));
-  return dist[i] <= tol ? { k, lado: BORDES[p.cara][i], el: p.el, borde: i } : null;
+  return dist[i] <= tol ? { k, lado: BORDES_CARA[p.cara][i], el: p.el, borde: i } : null;
 }
 // Cara del zócalo donde se suelta: 'frente' | 'izq' | 'der' | 'atras' (en el esquinero, 'frente' | 'a' | 'b' = extremos)
 function caraZocalo(ev, ref) {
@@ -422,9 +423,35 @@ function quitarPlaca(idMod, id) {
     const lado = m.placas?.find((p) => p.id === id)?.lado;
     m.placas = (m.placas || []).filter((p) => p.id !== id); if (!m.placas.length) delete m.placas;
     for (const k of Object.keys(m.materiales || {})) if (k === `placa|${id}` || k.startsWith(`placa|${id}|`)) delete m.materiales[k];
+    if (m.recortes) { delete m.recortes[`placa|${id}`]; if (!Object.keys(m.recortes).length) delete m.recortes; }
     if (lado) seccionesPorPlaca(m, lado, PLACA);
   });
   sel = { tipo: 'modulo', m: m.id }; render(); aviso('Placa quitada: el cuerpo recupera su espacio. Ctrl+Z la trae de vuelta.');
+}
+// ----- cotas sobre una trasera o una placa (dueño, 2026-11-28)
+function placaElegida() {
+  if (vista !== '3d' || v34 || !sel) return null;
+  const k = sel.tipo === 'placa' ? `placa|${sel.id}` : sel.tipo === 'pieza' ? `cuerpo|${sel.p}` : null, m = k && modulo(sel.m);
+  return m && admiteRecorte(k) ? { m, k, ref: `${m.id}|${k}` } : null;
+}
+function escribirRecorte(m, k, campo, v, antes) {
+  let lado = campo, nuevo = v;
+  if (campo.includes(':')) { // se escribió el ancho o el alto: la diferencia se quita por su lado libre
+    lado = campo.split(':')[1]; nuevo = Math.round(((+m.recortes?.[k]?.[lado] || 0) + antes - v) * 10) / 10;
+    if (nuevo < 0) { aviso(`No puede crecer más que su medida completa (${cm(antes + (+m.recortes?.[k]?.[lado] || 0))} cm). Si el lado opuesto tiene espacio, ponlo en 0.`); cotas3d.pintar(); return; }
+    if (v < 2) { aviso('La placa no puede quedar bajo 2 cm.'); cotas3d.pintar(); return; }
+  } else { // se escribió el espacio de un lado: la placa debe seguir midiendo al menos 2 cm
+    const cara = [...st.rig.querySelectorAll(`.c3-f[data-ref="${m.id}|${k}"]`)].find((f) => BORDES_CARA[f.dataset.cara]?.includes(lado) && Math.min(parseFloat(f.style.width), parseFloat(f.style.height)) >= 1.9);
+    if (cara) { const largo = BORDES_CARA[cara.dataset.cara].indexOf(lado) < 2 ? parseFloat(cara.style.width) : parseFloat(cara.style.height); if (largo + antes - v < 2) { aviso(`Con ${cm(v)} cm la placa quedaría sin medida (hoy mide ${cm(largo)}).`); cotas3d.pintar(); return; } }
+  }
+  cambiar(() => {
+    const r = { ...(m.recortes?.[k] || {}), [lado]: nuevo };
+    for (const x of Object.keys(r)) if (!(+r[x] > 0)) delete r[x];
+    m.recortes = { ...(m.recortes || {}), [k]: r };
+    if (!Object.keys(r).length) delete m.recortes[k];
+    if (!Object.keys(m.recortes).length) delete m.recortes;
+  });
+  aviso(nuevo ? `${cm(nuevo)} cm libres ${NOMBRE_LADO_COTA[lado]}: la placa se corta a la medida nueva. Ctrl+Z deshace.` : `La placa vuelve a llegar hasta el borde ${NOMBRE_LADO_COTA[lado]}.`);
 }
 function claveDeSel() {
   if (sel?.tipo === 'placa') return { m: sel.m, k: `placa|${sel.id}` };
@@ -456,7 +483,7 @@ function bloqueTechoSoportes(m) {
 function bloqueTrasera(m) {
   if (m.tipo === 'isla' || m.tipo === 'esquinero' || m.anexo) return '';
   return `<div class="ed-campos">${opciones('trasera', 'Trasera', m.trasera === 'melamina' ? 'melamina' : '', { '': 'Cholguán 3 mm (por detrás)', melamina: 'Melamina 15 mm (entre los costados)' }, 'ancho2')}</div>
-    <p class="ed-ayuda">${m.trasera === 'melamina' ? 'Melamina: acepta cualquier color y se cotiza en la plancha de esa melamina. Va entre los costados, sobre la base: el interior pierde 1,5 cm de fondo.' : 'Cholguán: se atornilla por detrás de los costados, desde abajo del cuerpo hasta arriba, y tapa el soporte de pino. Solo acepta colores que existen en cholguán (blanco, carvalo, cerezo, nogal amazónico…).'}</p>`;
+    <p class="ed-ayuda">${m.trasera === 'melamina' ? 'Melamina: acepta cualquier color y se cotiza en la plancha de esa melamina. Va entre los costados, sobre la base: el interior pierde 1,5 cm de fondo.' : 'Cholguán: se atornilla por detrás de los costados, desde abajo del cuerpo hasta arriba, y tapa el soporte de pino. Solo acepta colores que existen en cholguán (blanco, carvalo, cerezo, nogal amazónico…).'} En 3D, los números sobre la trasera son sus medidas: tócalos para dejar espacio por un lado.</p>`;
 }
 // Repisas de cada sección del mueble (sin cajones), con − y + (también se cambian tocando la sección)
 function bloqueRepisas(m) {
@@ -1295,6 +1322,7 @@ function render({ panel = true } = {}) {
   if (v34) giroAuto(); // la puerta giratoria sigue girando después de redibujar
   opcionesMuroFrente();
   ponerManija();
+  cotas3d?.pintar();
   $('#nombre').value = modelo.nombre || '';
 }
 
@@ -2134,6 +2162,7 @@ function ponerManija() {
   manija.querySelector('b').textContent = `${cm(cubiertaDe(m).v[sel.cara])} cm`;
 }
 st.onApply(ponerManija);
+cotas3d = iniciarCotas3d({ st, lienzo, leer: placaElegida, escribir: escribirRecorte });
 let extr = null;
 function empezarExtruir(e) {
   const m = modulo(sel.m), lado = sel.cara, { c, n } = caraCubierta(m, lado);
@@ -2371,7 +2400,7 @@ function props() {
     const m = modulo(sel.m), pl = m?.placas?.find((x) => x.id === sel.id); if (!pl) { sel = null; return props(); }
     P.innerHTML = `<div class="ed-props"><p class="tit">Placa de 15 mm</p><p class="sub">${esc(nombrePlaca(m, pl.lado))} · ${esc(m.nombre)}</p>
       <div class="ed-botones"><button data-a="quitar-placa" class="peligro">Quitar placa (Supr)</button></div>
-      <p class="ed-ayuda">Está dentro de la medida del mueble: el cuerpo es 1,5 cm más chico por ese lado. Arrastra otro material encima para cambiarle el color, o sobre un canto para su tapacanto.</p></div>`;
+      <p class="ed-ayuda">Está dentro de la medida del mueble: el cuerpo es 1,5 cm más chico por ese lado. Los números sobre la placa son sus medidas: tócalos para cambiarlas (vista 3D, de frente a la placa). Arrastra otro material encima para cambiarle el color, o sobre un canto para su tapacanto.</p></div>`;
     return;
   }
   if (sel.tipo === 'objeto') {
