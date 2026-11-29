@@ -488,3 +488,27 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-bolas { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; max-height: 230px; overflow: auto; }
 .ed-popgrid .ed-bolas button { padding: 2px; background: none; border: 0; }
 .ed-popgrid .ed-bolas .ed-esfera { display: block; width: 28px; height: 28px; }
+
+/* Materiales por producto y pestaña Catálogo (dueño, 2026-11-28) */
+.ed-tabs button { min-width: 0; padding-left: 4px; padding-right: 4px; font-size: .76rem; }
+.ed-productos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.ed-productos button { display: grid; gap: 2px; padding: 9px 8px; text-align: left; cursor: pointer; }
+.ed-productos b { font-size: .78rem; }
+.ed-productos small { font-size: .66rem; opacity: .65; }
+.ed-popgrid > small { font-size: .72rem; color: var(--muted); }
+
+/* Panel izquierdo plegable (dueño, 2026-11-28) */
+.ed-main { transition: grid-template-columns .22s ease; }
+.ed-main.izq-cerrado { grid-template-columns: 44px minmax(0, 1fr) 280px; }
+.ed-plegar { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-bottom: 10px; padding: 8px; font-size: .76rem; cursor: pointer; }
+.ed-plegar .ico { font-size: 1.1rem; line-height: 1; }
+.ed-main.izq-cerrado .ed-izq { padding: 10px 5px; overflow: hidden; }
+.ed-main.izq-cerrado .ed-izq > :not(.ed-plegar) { display: none; }
+.ed-main.izq-cerrado .ed-plegar { flex-direction: column; height: 100%; justify-content: flex-start; padding: 12px 0; gap: 12px; }
+.ed-main.izq-cerrado .ed-plegar .txt { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .14em; text-transform: uppercase; font-size: .68rem; }
+@media (max-width: 1000px) {
+  .ed-main.izq-cerrado { grid-template-columns: 1fr; }
+  .ed-main.izq-cerrado .ed-plegar { flex-direction: row; height: auto; justify-content: center; padding: 8px; }
+  .ed-main.izq-cerrado .ed-plegar .txt { writing-mode: horizontal-tb; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ed-main { transition: none; } }

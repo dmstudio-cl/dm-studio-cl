@@ -46,6 +46,7 @@ let vista = '3d';          // '3d' | 'frente' | 'planta'
 let herr = 'sel';          // 'sel' | 'dibujar' | 'div-v' | 'div-h' | 'muros' | 'medir'
 let medF = null, cursorF = null; // huincha en Frente: primer punto y cursor
 let cotas3d = null; // cotas sobre la trasera o placa elegida (cotas3d.js)
+let ultimoMuroSel = ''; // muro o suelo elegido (la pestaña Materiales cambia sola a «Muros y suelo»)
 let aisladoG = false; // «Ver solo este grupo» (dueño, 2026-11-28): con el mueble aislado se ve todo su grupo
 let aislado = null; // «Ver solo este mueble» (dueño, 2026-11-25): id del mueble que se ve solo (en 3D desde sus 4 lados, o en Frente para editarlo)
 let v34 = null; // vista fija 3/4 del interior de un esquinero: { id, abiertos: [claves] }
@@ -308,9 +309,10 @@ function fondoMaterial(mid) {
   const f = MEL.find((x) => x.id === mid);
   return f ? (f.imagen ? `url(${window.DM.base}${f.imagen}) center / 60em 60em, ${f.hex}` : f.hex) : null;
 }
-const nombreMaterial = (mid) => (mid?.startsWith('liston:') ? `Listones · ${nombreMaterial(mid.slice(7))}` : mid?.startsWith('color:') ? (BASICOS.find((b) => b[0] === mid)?.[1] || `Color ${mid.slice(6)}`) : MEL.find((x) => x.id === mid)?.nombre || mid);
+const nombreMaterial = (mid) => (mid?.startsWith('durolac:') ? nombreMaterial(mid.slice(8)) : mid?.startsWith('liston:') ? `Listones · ${nombreMaterial(mid.slice(7))}` : mid?.startsWith('color:') ? (BASICOS.find((b) => b[0] === mid)?.[1] || `Color ${mid.slice(6)}`) : MEL.find((x) => x.id === mid)?.nombre || mid);
 // Esfera de muestra: textura del material con brillo y sombra
 function esfera(mid) {
+  if (mid?.startsWith('durolac:')) mid = mid.slice(8);
   if (mid?.startsWith('liston:')) return esfera(mid.slice(7)).replace('background: ', `background: ${RANURA.replace(/em/g, 'px')}, `);
   const f = !mid?.startsWith('color:') && MEL.find((x) => x.id === mid);
   const base = f ? (f.imagen ? `url(${window.DM.base}${f.imagen}) center / 180% auto, ${f.hex}` : f.hex) : mid?.slice(6) || '#ccc';
@@ -383,7 +385,7 @@ function preguntarPlaca(ev, d, mid) {
   const m = modulo(d.m), div = document.createElement('div');
   div.className = 'ed-popmat';
   div.innerHTML = `<p><i class="ed-esfera" style="${esfera(mid)}"></i><span><b>${esc(nombreMaterial(mid))}</b> en «${esc(m.nombre)}»</span></p>
-    <button type="button" data-p="color" class="ed-primario">Cambiar color</button>
+    <button type="button" data-p="color" class="ed-primario">${/^cuerpo\|fondo(_b)?$/.test(d.k) && !traseraMelaminaEn(m, d.k) ? 'Cambiar la trasera a melamina 15 mm' : 'Cambiar color'}</button>
     <button type="button" data-p="placa">Agregar placa de 15 mm (${esc(nombrePlaca(m, d.placa))})</button>
     <button type="button" data-p="no">Cancelar</button>
     <small>La placa queda dentro de la medida: el mueble se achica 1,5 cm hacia adentro.</small>`;
@@ -476,7 +478,8 @@ function elegirMaterialPieza(ev, m, clave) {
   div.className = 'ed-popmat ed-popgrid';
   const bola = ([mid, n]) => `<button type="button" data-mid="${esc(mid)}" title="${esc(n)}" aria-label="${esc(n)}"><i class="ed-esfera" style="${esfera(mid)}"></i></button>`;
   div.innerHTML = `<p><span><b>${canto ? `Tapacanto ${NOMBRE_BORDE[clave.split('|canto:')[1]]}` : 'Material de la pieza'}</b> · ${esc(m.nombre)}</span></p>
-    <div class="ed-bolas">${[...BASICOS, ...MEL.map((x) => [x.id, x.nombre])].map(bola).join('')}</div>
+    ${!canto && admiteCholguan(m, clave) && listaCholguan.length ? `<small>Cholguán / Durolac · 3 mm</small><div class="ed-bolas">${listaCholguan.map((c) => bola([`durolac:${idCholguan(c.codigo)}`, nombreCholguan(c.codigo)])).join('')}</div><small>Melamina · 15 mm</small>` : ''}
+    <div class="ed-bolas">${[...MEL.map((x) => [x.id, x.nombre]), ...BASICOS].map(bola).join('')}</div>
     ${propio ? `<button type="button" data-mid="">${canto ? 'Quitar este tapacanto' : 'Volver al material general'}</button>` : ''}
     <button type="button" data-cerrar>Cancelar</button>`;
   document.body.append(div); popMat = div;
@@ -567,7 +570,28 @@ function nombreClave(k) {
 }
 // Registro guardado de una ventana o puerta (para leer o cambiar su material)
 const vanoRaw = (d, { i, v }) => (d.espacio ? metaMuro(d.espacio, i) : {}).vanos?.find((x) => x.id === v);
+// ----- productos (dueño, 2026-11-28): como en la tienda, primero el producto y después sus colores. Un color arrastrado
+// desde Cholguán / Durolac llega como «durolac:<id>»; desde melamina o colores, como su id de siempre.
+let listaCholguan = []; // cholguanes de la configuración de precios: [{ codigo, formato }]
+const idCholguan = (codigo) => (codigo === 'blanco' ? 'blanco-softwood' : codigo);
+const esTrasera = (k) => k === 'cuerpo|fondo' || k === 'cuerpo|fondo_b';
+// ¿Esta pieza puede ser de cholguán de 3 mm? Traseras (no la de la isla ni las secciones) y fondos de cajón
+const admiteCholguan = (m, k) => (esTrasera(k) && !m.anexo && m.tipo !== 'isla') || /^f\|\d+\|\d+\|fondo$/.test(k);
+function aplicarCholguan(dest, mid) {
+  const m = !dest.vano && modulo(dest.m);
+  if (!m || !admiteCholguan(m, dest.k)) { aviso('El Durolac / cholguán es de 3 mm: va en las traseras y en los fondos de cajón. Para esta pieza elige una melamina.'); return; }
+  const fondoCj = !esTrasera(dest.k) ? dest.k.slice(0, -6) : null;
+  cambiar(() => {
+    m.materiales = { ...(m.materiales || {}), [dest.k]: mid };
+    if (fondoCj) { m.fondos_melamina = (m.fondos_melamina || []).filter((x) => x !== fondoCj); if (!m.fondos_melamina.length) delete m.fondos_melamina; }
+    else if (m.tipo === 'esquinero') delete m[dest.k === 'cuerpo|fondo_b' ? 'trasera_b' : 'trasera_a'];
+    else delete m.trasera;
+  });
+  aviso(`Durolac ${nombreMaterial(mid)} de 3 mm en ${fondoCj ? 'el fondo del cajón' : 'la trasera'} de «${m.nombre}». Ctrl+Z deshace.`);
+  if (!$('#tab-mat').hidden) pintarMateriales();
+}
 function aplicarMaterial(dest, mid) {
+  if (mid.startsWith('durolac:')) { aplicarCholguan(dest, mid.slice(8)); return; }
   if (dest.vano) {
     const r = vanoRaw(modelo, dest.vano); if (!r) return;
     cambiar((d) => { vanoRaw(d, dest.vano).material = mid; });
@@ -590,26 +614,18 @@ function aplicarMaterial(dest, mid) {
     if (!$('#tab-mat').hidden) pintarMateriales();
     return;
   }
-  // Trasera de cholguán (dueño, 2026-11-28: todo lo físicamente posible se aplica): si el color existe en cholguán sigue
-  // siendo cholguán; si no, esa trasera pasa a melamina 15 mm (en el esquinero, solo ese lado). Ctrl+Z deshace.
-  const esTr = (dest.k === 'cuerpo|fondo' || dest.k === 'cuerpo|fondo_b') && !m.anexo && !traseraMelaminaEn(m, dest.k);
-  const aMel = esTr && (mid.startsWith('color:') || mid.startsWith('liston:') || (codigosCholguan && !codigosCholguan.has(colorCholguan(mid)))) && !/^blanc/.test(mid); // sin sesión de GitHub no se sabe la lista: queda cholguán
-  const conCholguan = esTr && !aMel && codigosCholguan?.has(colorCholguan(mid));
+  // Una melamina o un color sobre una trasera de cholguán o un fondo de cajón: la pieza pasa a melamina 15 mm (dueño,
+  // 2026-11-28: manda el producto elegido; para volver al cholguán se arrastra desde Cholguán / Durolac)
+  const aMel = esTrasera(dest.k) && !m.anexo && !traseraMelaminaEn(m, dest.k);
   const fondoCj = /^f\|\d+\|\d+\|fondo$/.test(dest.k) ? dest.k.slice(0, -6) : null; // fondo del cajón
-  const fondoMel = !!fondoCj && (mid.startsWith('color:') || mid.startsWith('liston:') || (!!codigosCholguan && !codigosCholguan.has(colorCholguan(mid)) && !/^blanc/.test(mid)));
   cambiar(() => {
     m.materiales = { ...(m.materiales || {}), [dest.k]: mid };
-    if (fondoCj) { m.fondos_melamina = (m.fondos_melamina || []).filter((x) => x !== fondoCj); if (fondoMel) m.fondos_melamina.push(fondoCj); if (!m.fondos_melamina.length) delete m.fondos_melamina; }
+    if (fondoCj) m.fondos_melamina = [...(m.fondos_melamina || []).filter((x) => x !== fondoCj), fondoCj];
     if (aMel) { if (m.tipo === 'esquinero') m[dest.k === 'cuerpo|fondo_b' ? 'trasera_b' : 'trasera_a'] = 'melamina'; else m.trasera = 'melamina'; }
   });
-  if (/^f\|\d+\|\d+\|fondo$/.test(dest.k)) { // fondo del cajón (dueño, 2026-11-28): cholguán de ese color o, si no existe, melamina 15 mm
-    const mel = fondoMel;
-    aviso(mel ? `${nombreMaterial(mid)} no existe en cholguán: el fondo del cajón pasa a melamina 15 mm (atornillado bajo la caja). Ctrl+Z deshace.` : `Fondo del cajón en cholguán ${nombreMaterial(mid)}. Ctrl+Z deshace.`);
-    if (!$('#tab-mat').hidden) pintarMateriales(); return;
-  }
+  if (fondoCj) { aviso(`Fondo del cajón en melamina ${nombreMaterial(mid)} de 15 mm (atornillado bajo la caja). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   if (dest.k === 'zocalo') { aviso(`Zócalo pintado ${nombreMaterial(mid).toLowerCase()} (sigue de pino tapa). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
-  if (aMel) { aviso(`${nombreMaterial(mid)} no existe en cholguán: ${m.tipo === 'esquinero' ? `la trasera del lado ${dest.k === 'cuerpo|fondo_b' ? 2 : 1}` : 'la trasera'} de «${m.nombre}» pasa a melamina 15 mm (se cotiza en esa plancha). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
-  if (conCholguan) { aviso(`Cholguán ${nombreMaterial(mid)} en la trasera de «${m.nombre}». Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
+  if (aMel) { aviso(`La trasera de «${m.nombre}» pasa a melamina 15 mm ${nombreMaterial(mid)} (se cotiza en esa plancha). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   aviso(`${nombreMaterial(mid)} aplicado en ${nombreClave(dest.k)} de «${m.nombre}». Ctrl+Z deshace.`);
   if (!$('#tab-mat').hidden) pintarMateriales();
 }
@@ -628,14 +644,24 @@ function pintarMateriales() {
       <div class="ed-mat-usado"><i class="ed-esfera" style="${esfera(modelo.frente || 'color:#cfc6b8')}"></i><span>${esc(nombreMaterial(modelo.frente) || 'Sin elegir')}<small>Melamina general de frentes</small></span></div>
       ${[...usados].map(([mid, n]) => `<div class="ed-mat-usado"><i class="ed-esfera" style="${esfera(mid)}"></i><span>${esc(nombreMaterial(mid))}<small>${n} pieza${n > 1 ? 's' : ''} con este material</small></span><button data-quitar-mat="${esc(mid)}" title="Volver al material general en esas piezas">Quitar</button></div>`).join('')}
     </div>
-    <input type="search" id="mat-buscar" class="ed-mat-buscar" placeholder="Buscar material…" value="${esc(q)}">
+    <p class="ed-mat-ayuda" style="margin:12px 0 6px"><b>1. Elige el producto</b> · 2. Elige su color</p>
+    <div class="ed-productos" role="tablist">${[['melamina', 'Melamina', '15 y 18 mm'], ['durolac', 'Cholguán / Durolac', '3 mm'], ['colores', 'Pintura y colores', 'zócalo y detalles'], ['muros', 'Muros y suelo', 'la habitación']]
+      .map(([id, n, d]) => `<button type="button" data-producto="${id}" aria-pressed="${matProducto === id}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+    ${matProducto === 'melamina' ? `<input type="search" id="mat-buscar" class="ed-mat-buscar" placeholder="Buscar color de melamina…" value="${esc(q)}">
     <label class="ed-check ed-mat-liston"><input type="checkbox" id="mat-liston"${matListon ? ' checked' : ''}> Aplicar como <b>listones</b> (panel ranurado, ej. el lado de las sillas de una isla)</label>
-    <div class="ed-mat-grupo">Colores básicos</div>
-    <div class="ed-mat-grid">${BASICOS.filter((b) => filtra(b[1])).map(([mid, n]) => tarjeta(mid, n)).join('')}</div>
-    <label class="ed-mat-color">Color específico <input type="color" id="mat-color" value="#b4322e"> <span class="ed-mat" data-mat="color:#b4322e" id="mat-color-muestra" style="padding:4px 8px"><i class="ed-esfera" style="width:26px;height:26px;${esfera('color:#b4322e')}"></i></span></label>
-    ${lineas.map((l) => { const xs = MEL.filter((x) => (x.linea || 'Melaminas') === l && filtra(x.nombre)); return xs.length ? `<div class="ed-mat-grupo">Masisa · ${esc(l)}</div><div class="ed-mat-grid">${xs.map((x) => tarjeta(x.id, x.nombre)).join('')}</div>` : ''; }).join('')}`;
+    ${lineas.map((l) => { const xs = MEL.filter((x) => (x.linea || 'Melaminas') === l && filtra(x.nombre)); return xs.length ? `<div class="ed-mat-grupo">Masisa · ${esc(l)}</div><div class="ed-mat-grid">${xs.map((x) => tarjeta(x.id, x.nombre)).join('')}</div>` : ''; }).join('')}` : ''}
+    ${matProducto === 'durolac' ? `<p class="ed-mat-ayuda">Plancha de <b>3 mm</b> para <b>traseras</b> y <b>fondos de cajón</b>. Estos son los colores cargados en la configuración de precios.</p>
+    ${listaCholguan.length ? `<div class="ed-mat-grid">${listaCholguan.map((c) => tarjeta(`durolac:${idCholguan(c.codigo)}`, nombreCholguan(c.codigo), formatoCholguan(c.formato))).join('')}</div>`
+      : `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando los colores de Durolac…' : 'Entra con GitHub para ver los colores de Durolac de la configuración de precios.'}</p>`}` : ''}
+    ${matProducto === 'colores' ? `<p class="ed-mat-ayuda">Colores para pintar el zócalo de pino y para ver detalles. Sobre una pieza de tablero, un color la cotiza como melamina.</p>
+    <div class="ed-mat-grid">${BASICOS.map(([mid, n]) => tarjeta(mid, n)).join('')}</div>
+    <label class="ed-mat-color">Color específico <input type="color" id="mat-color" value="#b4322e"> <span class="ed-mat" data-mat="color:#b4322e" id="mat-color-muestra" style="padding:4px 8px"><i class="ed-esfera" style="width:26px;height:26px;${esfera('color:#b4322e')}"></i></span></label>` : ''}`;
+  const acab = $('#mat-acab'); if (acab) { acab.hidden = matProducto !== 'muros'; if (!acab.hidden) pintarAcabTab(); }
 }
-let matListon = false;
+let matListon = false, matProducto = 'melamina';
+const nombreCholguan = (c) => { const n = MEL.find((x) => x.id === idCholguan(c))?.nombre || c.replace(/-/g, ' '), fin = /(natural-matt|ultra-mate|alto-brillo|soft)$/.exec(c)?.[1]; return c === 'blanco' ? 'Blanco' : fin ? `${n} ${fin.replace(/-/g, ' ')}` : n; };
+const formatoCholguan = (f) => { const [a, b] = String(f || '').split('x').map(Number); return a && b ? `${(a / 1000).toFixed(2).replace('.', ',')} × ${(b / 1000).toFixed(2).replace('.', ',')} m` : ''; };
+$('#materiales').addEventListener('click', (e) => { const p = e.target.closest('[data-producto]'); if (p) { matProducto = p.dataset.producto; pintarMateriales(); } });
 $('#materiales').addEventListener('change', (e) => { if (e.target.id === 'mat-liston') matListon = e.target.checked; });
 $('#materiales').addEventListener('input', (e) => {
   if (e.target.id === 'mat-buscar') { const pos = e.target.selectionStart; pintarMateriales(); const i = $('#mat-buscar'); i.focus(); i.setSelectionRange(pos, pos); }
@@ -655,7 +681,7 @@ $('#materiales').addEventListener('click', (e) => {
 $('#materiales').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-mat]'); if (!b) return;
   e.preventDefault();
-  const mid = (matListon && !b.dataset.mat.startsWith('liston:') ? 'liston:' : '') + b.dataset.mat, x0 = e.clientX, y0 = e.clientY;
+  const mid = (matListon && !/^(liston|durolac):/.test(b.dataset.mat) ? 'liston:' : '') + b.dataset.mat, x0 = e.clientX, y0 = e.clientY;
   let marcado = null;
   const marcar = (c) => { // resalta el canto donde caerá el tapacanto
     if (marcado) { marcado.style.boxShadow = ''; marcado = null; }
@@ -675,6 +701,7 @@ $('#materiales').addEventListener('pointerdown', (e) => {
       const d = claveDeRef(cara.dataset.ref);
       if (!d?.k) return d;
       if (d.k === 'zocalo') return { ...d, lado: caraZocalo(ev, cara.dataset.ref) };
+      if (mid.startsWith('durolac:')) return d; // el cholguán no lleva tapacanto ni placas: va directo a la pieza
       const c = cantoBajo(ev, cara.dataset.ref, d); // sobre un canto: tapacanto de ese borde
       if (c) return { m: d.m, k: `${c.k}|canto:${c.lado}`, canto: c };
       const placa = ladoPlaca(ev, cara.dataset.ref); // cara de afuera: se pregunta color o placa
@@ -856,6 +883,8 @@ function bloqueAcabSel(s) {
 }
 function pintarAcabTab(forzar = false) {
   const box = $('#mat-acab'); if (!box || $('#tab-mat').hidden) return;
+  const elegido = sel?.tipo === 'muro' || sel?.tipo === 'suelo' ? `${sel.tipo}|${sel.i ?? ''}` : '', nuevo = elegido && elegido !== ultimoMuroSel;
+  ultimoMuroSel = elegido; if (nuevo && matProducto !== 'muros') { matProducto = 'muros'; pintarMateriales(); return; } // al elegir un muro o el suelo se muestra su producto
   const s = alcanceSel(), clave = JSON.stringify([s, s && acabadosEn(s), modelo.espacio?.acabados?.paleta, ajustesAbiertos]);
   // con un muro, una zona o el suelo elegido, sus materiales van arriba de la pestaña (si no, al final, bajo las melaminas)
   const mel = $('#materiales'); if (s && box.nextElementSibling !== mel) mel.before(box); else if (!s && mel.nextElementSibling !== box) mel.after(box);
@@ -2366,7 +2395,13 @@ function pintarBiblio() {
 }
 pintarBiblio();
 let codigosCholguan = null; // colores de cholguán de la configuración (se leen con la sesión de GitHub)
-leerPrecios().then((cfg) => { codigosCholguan = cfg?.cholguan ? new Set(cfg.cholguan.map((x) => x.codigo).filter((c) => c && c !== '*')) : null; catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id); pintarBiblio(); if (sel?.tipo === 'cubierta') props(); }).catch(() => {});
+function aplicarPrecios(cfg) {
+  listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
+  codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
+  catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id);
+  pintarBiblio(); if (!$('#tab-mat').hidden) pintarMateriales(); if (sel?.tipo === 'cubierta') props();
+}
+leerPrecios().then(aplicarPrecios).catch(() => {});
 biblio.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-tirador]'); if (!b) return;
   e.preventDefault();
@@ -3495,6 +3530,18 @@ $('#capas').addEventListener('change', (e) => {
 $('#nombre').addEventListener('change', (e) => cambiar(() => { modelo.nombre = e.target.value.trim() || 'Sin nombre'; }));
 
 // Secciones del panel izquierdo: plegables, recuerda cuáles quedaron abiertas (solo en este navegador)
+// Panel izquierdo plegable (dueño, 2026-11-28): se comprime hacia su lado y deja una franja para volver a abrirlo
+function plegarIzquierda(cerrado) {
+  const b = $('#izq-plegar'); $('.ed-main').classList.toggle('izq-cerrado', cerrado);
+  b.setAttribute('aria-expanded', String(!cerrado)); b.title = cerrado ? 'Mostrar el panel de capas' : 'Ocultar este panel';
+  b.querySelector('.ico').textContent = cerrado ? '›' : '‹'; b.querySelector('.txt').textContent = cerrado ? 'Capas' : 'Ocultar';
+}
+$('#izq-plegar').addEventListener('click', () => {
+  const cerrado = !$('.ed-main').classList.contains('izq-cerrado'); plegarIzquierda(cerrado);
+  try { localStorage.setItem('dm-editor-izq', cerrado ? '1' : '0'); } catch (e) {}
+  setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 260); // el dibujo toma el espacio nuevo
+});
+try { if (localStorage.getItem('dm-editor-izq') === '1') plegarIzquierda(true); } catch (e) {}
 for (const d of document.querySelectorAll('.ed-sec')) {
   try { const v = localStorage.getItem(`dm-editor-sec:${d.dataset.sec}`); if (v) d.open = v === '1'; } catch (e) {}
   d.addEventListener('toggle', () => { try { localStorage.setItem(`dm-editor-sec:${d.dataset.sec}`, d.open ? '1' : '0'); } catch (e) {} });
@@ -3850,6 +3897,7 @@ $$('.ed-tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
   $$('.ed-tabs [data-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   $('#tab-props').hidden = b.dataset.tab !== 'props';
   $('#tab-mat').hidden = b.dataset.tab !== 'mat';
+  $('#tab-cat').hidden = b.dataset.tab !== 'cat';
   if (b.dataset.tab === 'mat') { pintarMateriales(); pintarAcabTab(true); }
   $('#tab-coment').hidden = b.dataset.tab !== 'coment';
 }));
@@ -3986,7 +4034,7 @@ modelo.modulos.forEach(normalizar);
 setHerr('sel');
 render();
 referencias.cargar();
-window.editor = { get modelo() { return modelo; }, st, setVista, setHerr, render, referencias }; // para depurar en la consola
+window.editor = { get modelo() { return modelo; }, st, setVista, setHerr, render, referencias, precios: aplicarPrecios }; // para depurar en la consola
 
 // ===================== versión nueva del editor =====================
 // Una pestaña abierta sigue con el código con que se cargó. Si se publicó una versión nueva, se avisa para recargar.

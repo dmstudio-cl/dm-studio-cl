@@ -216,3 +216,10 @@
 .opt-cub .cub-aviso { color: #e0c27a; }
 .opt-cub.no-disp { cursor: not-allowed; opacity: .5; }
 .opt-cub .cub-no { color: #e8a39a; }
+
+/* Día y noche en el visor (dueño, 2026-11-28) */
+.ptool-luz { display: inline-flex; gap: 2px; pointer-events: auto; padding: 2px; border: 1px solid var(--line-2); border-radius: 999px; background: rgba(11, 11, 13, .72); backdrop-filter: blur(8px); }
+.ptool-luz .ptool { display: inline-grid; place-items: center; width: 34px; height: 30px; padding: 0; border: 0; background: transparent; opacity: .6; }
+.ptool-luz .ptool[aria-pressed="true"] { background: var(--bone); color: var(--ink); opacity: 1; }
+.papp-canvas { transition: background-color .35s ease; }
+.papp-canvas.de-noche { background-color: #040405; }

@@ -449,9 +449,13 @@ export async function startApp(api) {
     pinMode = on; pinBtn.setAttribute('aria-pressed', String(on));
     $('#pinhint').hidden = !on; scene.canvas.style.cursor = on ? 'crosshair' : '';
   };
+  // Día y noche (dueño, 2026-11-28): de noche se oscurece todo menos las luces del mueble; se recuerda en el navegador
+  const pintarLuz = (on) => { document.querySelectorAll('[data-luz]').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.luz === 'noche') === on))); $('#pcanvas').classList.toggle('de-noche', on); };
+  scene.noche(scene.deNoche); pintarLuz(scene.deNoche);
   document.querySelector('.ptools').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.view) scene.view(b.dataset.view);
+    if (b.dataset.luz) { const on = b.dataset.luz === 'noche'; scene.noche(on); pintarLuz(on); }
     if (b.dataset.tool === 'room') b.setAttribute('aria-pressed', String(scene.toggleRoom()));
     if (b.dataset.tool === 'solo') { const on = scene.toggleSolo(); b.setAttribute('aria-pressed', String(on)); status(on ? 'Solo muebles: se ocultan electrodomésticos, encimeras y lavaplatos (son solo referencias).' : 'Se muestran también los electrodomésticos de referencia.'); }
     if (b.dataset.tool === 'pin') setPinMode(!pinMode);
