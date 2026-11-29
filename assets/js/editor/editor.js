@@ -7,7 +7,7 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, NOMBRE_PLACA, PLACA } from './modelo.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
@@ -141,8 +141,8 @@ function normalizar(m) {
     if (m.aereo) { m.cubierta = false; m.zocalo = 0; if (m.solucion && !ORDEN_AEREO.includes(m.solucion)) m.solucion = ''; } // esquinero aéreo: reglas de un aéreo, solo 2a y 2b
     return;
   }
-  const W = +m.ancho, HU = +m.alto - Zde(m);
-  if (!m.columnas?.length) m.columnas = [{ ancho: W, frentes: [{ tipo: 'puerta', alto: HU }] }];
+  if (!m.columnas?.length) m.columnas = [{ ancho: +m.ancho, frentes: [{ tipo: 'puerta', alto: +m.alto - Zde(m) }] }];
+  const cu = cuerpoDe(m).m, W = +cu.ancho, HU = +cu.alto - Zde(m); // con placas agregadas, columnas y puertas van en el cuerpo
   const sw = m.columnas.reduce((a, c) => a + +c.ancho, 0) || 1;
   m.columnas.forEach((c) => {
     c.ancho = Math.round(+c.ancho * W / sw * 1000) / 1000; // 3 decimales: «Repartir en puertas iguales» necesita columnas exactas
@@ -150,8 +150,9 @@ function normalizar(m) {
     const sh = c.frentes.reduce((a, f) => a + +f.alto, 0) || 1;
     c.frentes.forEach((f) => { f.alto = r1(+f.alto * HU / sh); });
   });
-  igualarPuertas(m); // todas las hojas del mueble iguales, salvo que se haya puesto una medida a mano
-  const cambios = limitarPuertas(m);
+  const b = m === cu ? m : cuerpoDe(m).m;
+  igualarPuertas(b); // todas las hojas del mueble iguales, salvo que se haya puesto una medida a mano
+  const cambios = limitarPuertas(b);
   if (cambios.length) aviso(`Una hoja de puerta no pasa de ${MAX_HOJA} cm (bisagras): ${cambios.join('; ')}.`);
   m.tiradores = (m.tiradores || []).filter((t) => m.columnas[t.col]?.frentes[t.fila] && m.columnas[t.col].frentes[t.fila].tipo !== 'abierto');
   // Cada tirador se mantiene dentro de su frente (si el frente se achica, el tirador lo acompaña)
@@ -343,7 +344,7 @@ function cantoBajo(ev, ref, d) {
   const c = sec && celdas(m).find((x) => x.col === +sec[1] && x.fila === +sec[2]);
   if (c?.tipo === 'puerta_doble') { // puerta doble cerrada: cuál de las hojas se toca (cada una lleva sus tapacantos)
     const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), n = c.hojas, paso = c.w / n;
-    k = `${k}|h${Math.max(0, Math.min(n - 1, Math.floor((lx - c.x0) / paso)))}`;
+    k = `${k}|h${Math.max(0, Math.min(n - 1, Math.floor((lx - cuerpoDe(m).dx - c.x0) / paso)))}`;
   }
   if (min <= 2.1 && max > 2.1) return { k, lado: LADO_CARA[p.cara], el: p.el, borde: null };
   const tol = Math.min(Math.max(.8, 12 / st.scale), min / 5), dist = [p.u, p.w - p.u, p.v, p.h - p.v], i = dist.indexOf(Math.min(...dist));
@@ -360,7 +361,61 @@ function caraZocalo(ev, ref) {
   return 'frente';
 }
 const NOMBRE_CARA_ZOC = { frente: 'el frente', izq: 'el costado izquierdo', der: 'el costado derecho', atras: 'atrás', a: 'el extremo del lado 1', b: 'el extremo del lado 2' };
+// ----- placas de 15 mm (dueño, 2026-11-28): al soltar sobre la cara de afuera de un mueble se pregunta si cambia el
+// color o si agrega una placa. La medida del mueble es la definitiva: la placa le quita espacio hacia adentro.
+function ladoPlaca(ev, ref) {
+  if (vista !== '3d') return null;
+  const p = st.pick(ev.clientX, ev.clientY), [mid, k, a] = ref.split('|'), m = modulo(mid);
+  if (!p?.cara || !m || m.artefacto || m.tipo === 'esquinero' || m.anexo) return null;
+  if (k === 'placa') { const l = m.placas?.find((x) => x.id === a)?.lado; return l && LADO_CARA[p.cara] === l ? l : null; } // otra encima
+  if (k !== 'cuerpo') return null;
+  const lado = { 'izq|left': 'izq', 'der|right': 'der', 'fondo|back': 'atras', 'techo|top': 'sup' }[`${a}|${p.cara}`];
+  return lado || (a === 'piso' && p.cara === 'bottom' && m.tipo === 'aereo' ? 'inf' : null);
+}
+let popMat = null;
+function cerrarPopMat() { popMat?.remove(); popMat = null; }
+function preguntarPlaca(ev, d, mid) {
+  cerrarPopMat();
+  const m = modulo(d.m), div = document.createElement('div');
+  div.className = 'ed-popmat';
+  div.innerHTML = `<p><i class="ed-esfera" style="${esfera(mid)}"></i><span><b>${esc(nombreMaterial(mid))}</b> en «${esc(m.nombre)}»</span></p>
+    <button type="button" data-p="color" class="ed-primario">Cambiar color</button>
+    <button type="button" data-p="placa">Agregar placa de 15 mm (${esc(NOMBRE_PLACA[d.placa])})</button>
+    <button type="button" data-p="no">Cancelar</button>
+    <small>La placa queda dentro de la medida: el mueble se achica 1,5 cm hacia adentro.</small>`;
+  document.body.append(div); popMat = div;
+  const r = div.getBoundingClientRect();
+  div.style.left = `${Math.max(8, Math.min(ev.clientX + 8, innerWidth - r.width - 8))}px`;
+  div.style.top = `${Math.max(8, Math.min(ev.clientY + 8, innerHeight - r.height - 8))}px`;
+  div.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    cerrarPopMat();
+    if (b.dataset.p === 'color') aplicarMaterial(d, mid);
+    if (b.dataset.p === 'placa') agregarPlaca(d.m, d.placa, mid);
+  });
+  aviso('Elige: cambiar el color de esa pieza o agregar una placa de 15 mm.');
+}
+window.addEventListener('pointerdown', (e) => { if (popMat && !popMat.contains(e.target)) cerrarPopMat(); }, { capture: true });
+window.addEventListener('keydown', (e) => { if (popMat && e.key === 'Escape') { e.stopImmediatePropagation(); cerrarPopMat(); } }, { capture: true });
+function agregarPlaca(idMod, lado, mid) {
+  const m = modulo(idMod); if (!m) return;
+  const c = cuerpoDe(m).m, queda = { izq: c.ancho, der: c.ancho, atras: c.profundidad, sup: c.alto - Zde(m), inf: c.alto - Zde(m) }[lado] - PLACA;
+  if (queda < 15) { aviso('No cabe otra placa: el cuerpo quedaría bajo 15 cm.'); return; }
+  const id = uid('p');
+  cambiar(() => { m.placas = [...(m.placas || []), { id, lado }]; m.materiales = { ...(m.materiales || {}), [`placa|${id}`]: mid }; });
+  sel = { tipo: 'placa', m: m.id, id }; render();
+  aviso(`Placa de 15 mm de ${nombreMaterial(mid)} en ${NOMBRE_PLACA[lado]} de «${m.nombre}»: el cuerpo se achicó 1,5 cm y la medida sigue igual. Supr la quita.`);
+}
+function quitarPlaca(idMod, id) {
+  const m = modulo(idMod); if (!m) return;
+  cambiar(() => {
+    m.placas = (m.placas || []).filter((p) => p.id !== id); if (!m.placas.length) delete m.placas;
+    for (const k of Object.keys(m.materiales || {})) if (k === `placa|${id}` || k.startsWith(`placa|${id}|`)) delete m.materiales[k];
+  });
+  sel = { tipo: 'modulo', m: m.id }; render(); aviso('Placa quitada: el cuerpo recupera su espacio. Ctrl+Z la trae de vuelta.');
+}
 function claveDeSel() {
+  if (sel?.tipo === 'placa') return { m: sel.m, k: `placa|${sel.id}` };
   if (sel?.tipo === 'vano') return { vano: { i: sel.i, v: sel.v } };
   if (!sel?.m || !modulo(sel.m) || modulo(sel.m).artefacto) return null;
   const k = { frente: `f|${sel.col}|${sel.fila}`, cuerpo: 'cuerpo', pieza: `cuerpo|${sel.p}`, repisa: `f|${sel.col}|${sel.fila}|rep|${sel.i}`,
@@ -415,6 +470,7 @@ function nombreClave(k) {
   if (k === 'esq|repisa') return 'las repisas del esquinero'; if (k === 'esq|div') return 'las divisiones del esquinero';
   const p = k.split('|');
   if (k.includes('|canto:')) { const [base, lado] = k.split('|canto:'); return `el canto ${NOMBRE_CANTO[lado] || lado} de ${nombreClave(claveDePieza(base))}`; }
+  if (p[0] === 'placa') return 'la placa agregada';
   if (p[0] === 'cuerpo') return (NOMBRE_PIEZA[p[1]] || p[1]).toLowerCase();
   if (p[0] === 'f') return p[3] === 'rep' ? `la repisa ${+p[4] + 1} (c${+p[1] + 1}·f${+p[2] + 1})` : p[3] === 'div' ? 'las divisiones de la sección' : `el frente c${+p[1] + 1}·f${+p[2] + 1}`;
   return k;
@@ -530,7 +586,9 @@ $('#materiales').addEventListener('pointerdown', (e) => {
       if (!d?.k) return d;
       if (d.k === 'zocalo') return { ...d, lado: caraZocalo(ev, cara.dataset.ref) };
       const c = cantoBajo(ev, cara.dataset.ref, d); // sobre un canto: tapacanto de ese borde
-      return c ? { m: d.m, k: `${c.k}|canto:${c.lado}`, canto: c } : d;
+      if (c) return { m: d.m, k: `${c.k}|canto:${c.lado}`, canto: c };
+      const placa = ladoPlaca(ev, cara.dataset.ref); // cara de afuera: se pregunta color o placa
+      return placa ? { ...d, placa } : d;
     }
     return null;
   };
@@ -551,7 +609,7 @@ $('#materiales').addEventListener('pointerdown', (e) => {
     }
     const d = destino(ev); marcar(null);
     fantasma.remove();
-    if (d) aplicarMaterial(d, mid); else aviso('Suelta el material sobre una pieza del mueble.');
+    if (d?.placa) preguntarPlaca(ev, d, mid); else if (d) aplicarMaterial(d, mid); else aviso('Suelta el material sobre una pieza del mueble.');
   };
   window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);
 });
@@ -1412,19 +1470,20 @@ function dibujarPlano() {
     // zócalo
     if (Z > 0) el('rect', { x: M.X(ox), y: M.Y(oy + Z), width: W * M.s, height: Z * M.s, class: `zona-zocalo${esSel && sel.tipo === 'zocalo' ? ' sel' : ''}`, 'data-tipo': 'zocalo', 'data-m': m.id }, plano);
     // celdas (frentes)
+    const bx = ox + cuerpoDe(m).dx, by = oy + cuerpoDe(m).dy;
     for (const c of celdas(m)) {
       const s = esSel && sel.tipo === 'frente' && sel.col === c.col && sel.fila === c.fila;
       // los frentes con su ancho real: entre dos puertas queda la luz de 3 mm (ahí, al centro, va la división)
       const F = c.tipo === 'abierto' ? null : medidaFrente(m, c), fx0 = F ? F.x0 : c.x0, fx1 = F ? F.x1 : c.x1;
-      el('rect', { x: M.X(ox + fx0), y: M.Y(oy + c.y1), width: (fx1 - fx0) * M.s, height: c.h * M.s, class: `celda${s ? ' sel' : ''}${c.tipo === 'abierto' ? ' abierta' : ''}`, 'data-tipo': 'celda', 'data-m': m.id, 'data-col': c.col, 'data-fila': c.fila }, plano);
+      el('rect', { x: M.X(bx + fx0), y: M.Y(by + c.y1), width: (fx1 - fx0) * M.s, height: c.h * M.s, class: `celda${s ? ' sel' : ''}${c.tipo === 'abierto' ? ' abierta' : ''}`, 'data-tipo': 'celda', 'data-m': m.id, 'data-col': c.col, 'data-fila': c.fila }, plano);
       if (F && F.hojas > 1) for (let i = 1; i < F.hojas; i++) { // luz entre las hojas de la sección
         const x = F.juntas ? F.juntas[i - 1] : F.x0 + i * (F.hoja + GAP) - GAP / 2; // en la isla, al centro de la división (o de los 3 mm)
-        el('line', { x1: M.X(ox + x), y1: M.Y(oy + c.y1), x2: M.X(ox + x), y2: M.Y(oy + c.y0), class: 'junta' }, plano);
+        el('line', { x1: M.X(bx + x), y1: M.Y(by + c.y1), x2: M.X(bx + x), y2: M.Y(by + c.y0), class: 'junta' }, plano);
       }
-      aperturaFrente(m, c, M, ox, oy);
+      aperturaFrente(m, c, M, bx, by);
       // repisas: con puerta se ven punteadas (detrás de la puerta); sin puerta, llenas
       if (capas.repisas && c.tipo !== 'cajon') for (const y of nivelesRepisa(c)) {
-        el('line', { x1: M.X(ox + c.x0 + 1.5), y1: M.Y(oy + y), x2: M.X(ox + c.x1 - 1.5), y2: M.Y(oy + y), class: `repisa${c.tipo === 'abierto' ? '' : ' oculta'}` }, plano);
+        el('line', { x1: M.X(bx + c.x0 + 1.5), y1: M.Y(by + y), x2: M.X(bx + c.x1 - 1.5), y2: M.Y(by + y), class: `repisa${c.tipo === 'abierto' ? '' : ' oculta'}` }, plano);
       }
     }
     // contorno del módulo
@@ -1433,22 +1492,22 @@ function dibujarPlano() {
     const cs = celdas(m);
     m.columnas.forEach((col, ci) => {
       if (ci < m.columnas.length - 1) {
-        const x = ox + cs.find((c) => c.col === ci).x1;
+        const x = bx + cs.find((c) => c.col === ci).x1;
         const sd = sel?.tipo === 'div' && sel.m === m.id && sel.dir === 'v' && sel.col === ci;
-        el('line', { x1: M.X(x), y1: M.Y(oy + H), x2: M.X(x), y2: M.Y(oy + Z), class: `divisor${sd ? ' sel' : ''}`, 'data-tipo': 'div-v', 'data-m': m.id, 'data-col': ci }, plano);
+        el('line', { x1: M.X(x), y1: M.Y(by + cuerpoDe(m).m.alto), x2: M.X(x), y2: M.Y(by + Z), class: `divisor${sd ? ' sel' : ''}`, 'data-tipo': 'div-v', 'data-m': m.id, 'data-col': ci }, plano);
       }
       col.frentes.forEach((f, fi) => {
         if (fi === col.frentes.length - 1) return;
         const c = cs.find((k) => k.col === ci && k.fila === fi);
         const sd = sel?.tipo === 'div' && sel.m === m.id && sel.dir === 'h' && sel.col === ci && sel.fila === fi;
-        el('line', { x1: M.X(ox + c.x0), y1: M.Y(oy + c.y0), x2: M.X(ox + c.x1), y2: M.Y(oy + c.y0), class: `divisor h${sd ? ' sel' : ''}`, 'data-tipo': 'div-h', 'data-m': m.id, 'data-col': ci, 'data-fila': fi }, plano);
+        el('line', { x1: M.X(bx + c.x0), y1: M.Y(by + c.y0), x2: M.X(bx + c.x1), y2: M.Y(by + c.y0), class: `divisor h${sd ? ' sel' : ''}`, 'data-tipo': 'div-h', 'data-m': m.id, 'data-col': ci, 'data-fila': fi }, plano);
       });
     });
     // tiradores (zona para arrastrar)
     for (const t of m.tiradores || []) {
       const c = cs.find((k) => k.col === t.col && k.fila === t.fila); const def = tiradorDef(t.modelo);
       if (!c || !def) continue;
-      const cx = M.X(ox + c.x + +t.dx), cy = M.Y(oy + c.y + +t.dy), L = (def.largo + 1) * M.s, A = Math.max(3, 3.2) * M.s;
+      const cx = M.X(bx + c.x + +t.dx), cy = M.Y(by + c.y + +t.dy), L = (def.largo + 1) * M.s, A = Math.max(3, 3.2) * M.s;
       el('rect', { x: cx - L / 2, y: cy - A / 2, width: L, height: A, rx: 3, transform: `rotate(${-(+t.rot || 0)} ${cx} ${cy})`, class: `tirador${sel?.tipo === 'tirador' && sel.t === t.id ? ' sel' : ''}`, 'data-tipo': 'tirador', 'data-m': m.id, 'data-t': t.id }, plano);
     }
     if (esSel) cotas(m, M);
@@ -1627,7 +1686,7 @@ function cotas(m, M) {
     // (la división queda siempre al centro de la luz de 3 mm entre dos puertas). Sin frente: el ancho del hueco.
     m.columnas.forEach((_, ci) => {
       const c = frenteAbajo(cs, ci);
-      if (c.tipo === 'abierto') return linea(M.X(ox + c.x0), yb, M.X(ox + c.x1), yb, cm(c.w), false, { k: 'col', col: ci });
+      if (c.tipo === 'abierto') return linea(M.X(ox + cuerpoDe(m).dx + c.x0), yb, M.X(ox + cuerpoDe(m).dx + c.x1), yb, cm(c.w), false, { k: 'col', col: ci });
       const F = medidaFrente(m, c);
       for (let i = 0; i < F.hojas; i++) {
         const a = F.x0 + i * (F.hoja + GAP);
@@ -1641,14 +1700,14 @@ function cotas(m, M) {
     // puertas: su medida final (la que se corta, con la luz de 3 mm); el resto: la medida de la sección (editable)
     if (c.tipo === 'puerta' || c.tipo === 'puerta_doble') {
       const F = medidaFrente(m, c);
-      el('text', { x: M.X(ox + c.x), y: M.Y(oy + c.y) + 4, 'text-anchor': 'middle', class: 'medida-puerta' }, g).textContent = F.hojas > 1 ? `${F.hojas} × ${cm(F.hoja)} × ${cm(F.h)}` : `${cm(F.w)} × ${cm(F.h)}`;
-    } else el('text', { x: M.X(ox + c.x), y: M.Y(oy + c.y) + 4, 'text-anchor': 'middle', ...editable({ k: 'cel', col: c.col, fila: c.fila }) }, g).textContent = `${cm(c.w)} × ${cm(c.h)}`;
+      el('text', { x: M.X(ox + cuerpoDe(m).dx + c.x), y: M.Y(oy + cuerpoDe(m).dy + c.y) + 4, 'text-anchor': 'middle', class: 'medida-puerta' }, g).textContent = F.hojas > 1 ? `${F.hojas} × ${cm(F.hoja)} × ${cm(F.h)}` : `${cm(F.w)} × ${cm(F.h)}`;
+    } else el('text', { x: M.X(ox + cuerpoDe(m).dx + c.x), y: M.Y(oy + cuerpoDe(m).dy + c.y) + 4, 'text-anchor': 'middle', ...editable({ k: 'cel', col: c.col, fila: c.fila }) }, g).textContent = `${cm(c.w)} × ${cm(c.h)}`;
   }
 }
 
 // ===================== interacción en la vista frontal =====================
 let gesto = null;
-const local = (m, p) => ({ x: p.x - xF(m), y: p.y - +m.elevacion });
+const local = (m, p) => { const cu = cuerpoDe(m); return { x: p.x - xF(m) - cu.dx, y: p.y - +m.elevacion - cu.dy }; };
 
 let gInf = null;
 plano.addEventListener('pointerdown', (e) => {
@@ -2120,8 +2179,8 @@ function dividir3d(e, s) {
   if (!m || s.tipo !== 'frente' || m.artefacto) { aviso('Toca una puerta, un cajón o una sección abierta para dividirla.'); return; }
   const p = st.pick(e.clientX, e.clientY); if (!p) return;
   const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0));
-  const ly = p.y - (+m.elevacion || 0);
-  cambiar(() => (herr === 'div-v' ? dividirV(m, s.col, lx) : dividirH(m, s.col, s.fila, ly)));
+  const cu = cuerpoDe(m), ly = p.y - (+m.elevacion || 0) - cu.dy;
+  cambiar(() => (herr === 'div-v' ? dividirV(m, s.col, lx - cu.dx) : dividirH(m, s.col, s.fila, ly)));
   sel = { tipo: 'frente', m: m.id, col: s.col, fila: s.fila }; render();
 }
 // Dividir | sobre una hoja del esquinero (dueño, 2026-11-28): desde donde se toca hasta el extremo de afuera queda una
@@ -2160,6 +2219,7 @@ function alternar(id) {
 
 function desdeRef(ref) {
   const [m, k, a, b, e, i] = ref.split('|');
+  if (k === 'placa') return { tipo: 'placa', m, id: a };
   if (k === 'cuerpo' && /^dv\d+$/.test(a || '')) return { tipo: 'div', m, dir: 'v', col: +a.slice(2), fila: 0 }; // división vertical
   if (k === 'f' && e === 'div') return { tipo: 'div', m, dir: 'h', col: +a, fila: +b }; // división entre dos secciones
   if (k === 'f' && /^dh\d+$/.test(e || '')) return { tipo: 'divhoja', m, col: +a, fila: +b, i: +e.slice(2) }; // isla: división entre hojas
@@ -2293,6 +2353,13 @@ function props() {
     P.innerHTML = `<div class="ed-vacio"><p>Selecciona una pieza en la vista o en las capas.</p>
       <p>Para crear: vista <b>Frente</b> → <b>Dibujar módulo</b> <kbd>M</kbd> y arrastra.<br>Para dividir: <kbd>D</kbd> columnas, <kbd>H</kbd> filas, y clic en un frente.<br>Medidas: arrastra los divisores o escríbelas aquí en cm.</p>
       <p><kbd>Supr</kbd> borra · <kbd>Ctrl Z</kbd> deshace · <kbd>R</kbd> gira un tirador 90° · flechas mueven 1 cm (Mayús: 10).</p></div>`;
+    return;
+  }
+  if (sel.tipo === 'placa') {
+    const m = modulo(sel.m), pl = m?.placas?.find((x) => x.id === sel.id); if (!pl) { sel = null; return props(); }
+    P.innerHTML = `<div class="ed-props"><p class="tit">Placa de 15 mm</p><p class="sub">${esc(NOMBRE_PLACA[pl.lado])} · ${esc(m.nombre)}</p>
+      <div class="ed-botones"><button data-a="quitar-placa" class="peligro">Quitar placa (Supr)</button></div>
+      <p class="ed-ayuda">Está dentro de la medida del mueble: el cuerpo es 1,5 cm más chico por ese lado. Arrastra otro material encima para cambiarle el color, o sobre un canto para su tapacanto.</p></div>`;
     return;
   }
   if (sel.tipo === 'objeto') {
@@ -3139,6 +3206,7 @@ $('#props').addEventListener('click', (e) => {
   }
   if (a.startsWith('parte:')) { sel = { ...sel, parte: +a.slice(6) }; render(); return; }
   if (a.startsWith('cortar:')) { cortarCostado(a.slice(7)); return; }
+  if (a === 'quitar-placa') { quitarPlaca(sel.m, sel.id); return; }
   if (a === 'borrar-parte') { borrarParte(); return; }
   if (a === 'unir-costado') { const p = sel.p; cambiar(() => { delete m.partes[p]; if (!Object.keys(m.partes).length) delete m.partes; }); sel = { tipo: 'pieza', m: m.id, p }; render(); return; }
   if (a === 'aislar-grupo') { aisladoG = true; aislado = m.id; if (vista !== '3d') setVista('3d'); aislado = m.id; render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo el grupo «${m.grupo_nombre || 'Mueble en L'}»: toca cualquier mueble para editarlo. Esc vuelve al proyecto.`); return; }
@@ -3195,7 +3263,7 @@ $('#props').addEventListener('click', (e) => {
     if (otros && !confirm(`«${m.nombre}» tiene cajones, secciones abiertas o varias filas. Al repartir en ${n} puertas iguales se reemplazan todos sus frentes. ¿Seguir? (Ctrl+Z deshace)`)) return;
     cambiar(() => {
       const t0 = (m.tiradores || [])[0];
-      repartirPuertas(m, n, div); delete m.puertas_manual; // vuelven a igualarse solas
+      const b = { ...cuerpoDe(m).m }; repartirPuertas(b, n, div); m.columnas = b.columnas; delete m.puertas_manual; // vuelven a igualarse solas
       m.tiradores = t0 ? tiradoresPuertas(m, t0) : [];
     });
     const F = celdas(m).map((c) => medidaFrente(m, c)), w = F[0].hojas > 1 ? F[0].hoja : F[0].w;
@@ -3213,6 +3281,7 @@ $('#props').addEventListener('click', (e) => {
 
 function borrarSel() {
   if (!sel) return;
+  if (sel.tipo === 'placa') { quitarPlaca(sel.m, sel.id); return; }
   if (sel.tipo === 'medida') { const id = sel.id; cambiar((d) => { d.medidas = (d.medidas || []).filter((x) => x.id !== id); }); sel = null; render(); aviso('Medida borrada (Ctrl+Z la trae de vuelta).'); return; }
   if (sel.tipo === 'objeto') { const id = sel.o; cambiar((d) => { d.objetos = (d.objetos || []).filter((o) => o.id !== id); }); sel = null; render(); return; }
   if (sel.tipo === 'multi') { const ids = sel.ids; cambiar((d) => { d.modulos = d.modulos.filter((m) => !ids.includes(m.id)); }); sel = null; render(); return; }
