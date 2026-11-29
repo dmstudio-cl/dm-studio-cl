@@ -17,7 +17,7 @@ body.ed { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto
 .ed-acciones { margin-left: auto; }
 
 /* columnas */
-.ed-main { display: grid; grid-template-columns: 250px minmax(0, 1fr) 280px; min-height: 0; }
+.ed-main { position: relative; display: grid; grid-template-columns: 250px minmax(0, 1fr) var(--der, 280px); min-height: 0; }
 .ed-panel { overflow: auto; padding: 14px; border-right: 1px solid var(--line); background: var(--ink-2); }
 .ed-der { border-right: 0; border-left: 1px solid var(--line); }
 .ed-panel section + section { margin-top: 22px; }
@@ -499,7 +499,7 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 
 /* Panel izquierdo plegable (dueño, 2026-11-28) */
 .ed-main { transition: grid-template-columns .22s ease; }
-.ed-main.izq-cerrado { grid-template-columns: 44px minmax(0, 1fr) 280px; }
+.ed-main.izq-cerrado { grid-template-columns: 44px minmax(0, 1fr) var(--der, 280px); }
 .ed-plegar { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-bottom: 10px; padding: 8px; font-size: .76rem; cursor: pointer; }
 .ed-plegar .ico { font-size: 1.1rem; line-height: 1; }
 .ed-main.izq-cerrado .ed-izq { padding: 10px 5px; overflow: hidden; }
@@ -512,3 +512,12 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
   .ed-main.izq-cerrado .ed-plegar .txt { writing-mode: horizontal-tb; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .ed-main { transition: none; } }
+
+/* Borde para ensanchar el panel derecho (dueño, 2026-11-28) */
+.ed-asa { position: absolute; top: 0; bottom: 0; right: calc(var(--der, 280px) - 5px); z-index: 6; width: 10px; cursor: col-resize; touch-action: none; }
+.ed-asa::before { content: ''; position: absolute; top: 50%; left: 3px; width: 4px; height: 54px; transform: translateY(-50%); border-radius: 4px; background: var(--line-2); }
+.ed-asa:hover::before, .ed-asa:focus-visible::before, .ed-main.ajustando .ed-asa::before { background: var(--red-accent); }
+.ed-main.ajustando { transition: none; cursor: col-resize; user-select: none; }
+@media (max-width: 1000px) { .ed-asa { display: none; } }
+/* Casillas de cota pequeñas, junto a la cota que se toca (la regla general de las casillas las estiraba) */
+.ed .ed-cotas3d input[type="number"] { width: 78px; padding: 5px 6px; text-align: center; }

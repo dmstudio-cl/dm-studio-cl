@@ -7,7 +7,7 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, bajaMaxima, traseraBaja } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
 import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
@@ -439,26 +439,26 @@ function placaElegida() {
 }
 function escribirRecorte(m, k, campo, v, antes) {
   let lado = campo, nuevo = v;
-  const hay = (l) => (l === 'inf' && k === 'cuerpo|fondo' && traseraBaja(m) ? -traseraBaja(m) : +m.recortes?.[k]?.[l] || 0);
-  const minimo = (l) => (l === 'inf' && k === 'cuerpo|fondo' ? -bajaMaxima(m) : 0); // solo la trasera de melamina baja (hasta el piso)
+  const hay = (l) => recorteDe(m, k)?.[l] || 0;
+  const margen = margenPieza(m, k), minimo = (l) => -margen[l]; // con signo menos crece, hasta la medida del mueble (2026-11-28)
   const rechazar = (t) => { aviso(t); render(); };
   if (campo.includes(':')) { // se escribió el ancho o el alto: la diferencia se quita (o se agrega) por su lado libre
     lado = campo.split(':')[1]; nuevo = Math.round((hay(lado) + antes - v) * 10) / 10;
-    if (nuevo < minimo(lado) - .01) return rechazar(minimo(lado) < 0 ? `La trasera baja como máximo hasta el piso: ${cm(antes + hay(lado) - minimo(lado))} cm de alto.` : `No puede crecer más que su medida completa (${cm(antes + hay(lado))} cm). Si el lado opuesto tiene espacio, ponlo en 0.`);
+    if (nuevo < minimo(lado) - .01) return rechazar(`Como máximo puede medir ${cm(antes + hay(lado) - minimo(lado))} cm: más se saldría de la medida del mueble.`);
     if (v < 2) return rechazar('La placa no puede quedar bajo 2 cm.');
-  } else if (v < minimo(lado) - .01) { return rechazar(minimo(lado) < 0 ? `La trasera baja como máximo ${cm(-minimo(lado))} cm (hasta el piso): escribe -${cm(-minimo(lado))}.` : 'Ese lado no puede crecer: solo la trasera de melamina baja.');
+  } else if (v < minimo(lado) - .01) { return rechazar(margen[lado] > 0 ? `Por ese lado puede crecer como máximo ${cm(margen[lado])} cm (hasta la medida del mueble): escribe -${cm(margen[lado])}.` : 'Por ese lado no puede crecer: ya llega a la medida del mueble o topa con otra pieza.');
   } else { // se escribió el espacio de un lado: la placa debe seguir midiendo al menos 2 cm
     const cara = [...st.rig.querySelectorAll(`.c3-f[data-ref="${m.id}|${k}"]`)].find((f) => BORDES_CARA[f.dataset.cara]?.includes(lado) && Math.min(parseFloat(f.style.width), parseFloat(f.style.height)) >= 1.9);
     if (cara) { const largo = BORDES_CARA[cara.dataset.cara].indexOf(lado) < 2 ? parseFloat(cara.style.width) : parseFloat(cara.style.height); if (largo + antes - v < 2) { aviso(`Con ${cm(v)} cm la placa quedaría sin medida (hoy mide ${cm(largo)}).`); cotas3d.pintar(); return; } }
   }
   cambiar(() => {
     const r = { ...(m.recortes?.[k] || {}), [lado]: nuevo };
-    for (const x of Object.keys(r)) if (!(+r[x] > 0 || (x === 'inf' && k === 'cuerpo|fondo' && +r[x] < 0 && bajaMaxima(m)))) delete r[x];
+    for (const x of Object.keys(r)) if (!+r[x]) delete r[x];
     m.recortes = { ...(m.recortes || {}), [k]: r };
     if (!Object.keys(r).length) delete m.recortes[k];
     if (!Object.keys(m.recortes).length) delete m.recortes;
   });
-  aviso(nuevo < 0 ? `La trasera baja ${cm(-nuevo)} cm por detrás de la base: la base se corta 15 mm menos de fondo. Ctrl+Z deshace.` : nuevo ? `${cm(nuevo)} cm libres ${NOMBRE_LADO_COTA[lado]}: la pieza se corta a la medida nueva. Ctrl+Z deshace.` : `La pieza vuelve a llegar hasta el borde ${NOMBRE_LADO_COTA[lado]}.`);
+  aviso(nuevo < 0 ? (k === 'cuerpo|fondo' && lado === 'inf' && m.trasera === 'melamina' ? `La trasera baja ${cm(-nuevo)} cm por detrás de la base: la base se corta 15 mm menos de fondo. Ctrl+Z deshace.` : `La pieza crece ${cm(-nuevo)} cm ${NOMBRE_LADO_COTA[lado]}: se corta a la medida nueva. Ctrl+Z deshace.`) : nuevo ? `${cm(nuevo)} cm libres ${NOMBRE_LADO_COTA[lado]}: la pieza se corta a la medida nueva. Ctrl+Z deshace.` : `La pieza vuelve a llegar hasta el borde ${NOMBRE_LADO_COTA[lado]}.`);
 }
 // ----- lista de piezas del panel (dueño, 2026-11-28): material y cantos se cambian desde ahí
 let despiecePanel = [];
@@ -3542,6 +3542,26 @@ $('#izq-plegar').addEventListener('click', () => {
   setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 260); // el dibujo toma el espacio nuevo
 });
 try { if (localStorage.getItem('dm-editor-izq') === '1') plegarIzquierda(true); } catch (e) {}
+// Panel derecho: se ensancha o angosta arrastrando su borde izquierdo (dueño, 2026-11-28)
+const ANCHO_DER = 280;
+function ponerAnchoDer(px) {
+  const w = Math.round(Math.max(240, Math.min(px, 680, innerWidth * .6))); $('.ed-main').style.setProperty('--der', `${w}px`); $('#der-ancho').setAttribute('aria-valuenow', String(w)); return w;
+}
+const redibujarAncho = (w) => { try { localStorage.setItem('dm-editor-der', String(w)); } catch (e) {} setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 60); };
+$('#der-ancho').addEventListener('pointerdown', (e) => {
+  if (e.button > 0) return; e.preventDefault();
+  const asa = e.currentTarget, main = $('.ed-main'); let w = $('.ed-der').offsetWidth; const x0 = e.clientX, w0 = w;
+  main.classList.add('ajustando');
+  const mover = (ev) => { w = ponerAnchoDer(w0 + x0 - ev.clientX); };
+  const soltar = () => { window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar); window.removeEventListener('pointercancel', soltar); main.classList.remove('ajustando'); asa.blur(); redibujarAncho(w); };
+  window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar); window.addEventListener('pointercancel', soltar);
+});
+$('#der-ancho').addEventListener('dblclick', () => redibujarAncho(ponerAnchoDer(ANCHO_DER)));
+$('#der-ancho').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); // las flechas ensanchan el panel, no mueven muebles
+  redibujarAncho(ponerAnchoDer($('.ed-der').offsetWidth + (e.key === 'ArrowLeft' ? 20 : -20)));
+});
+try { const w = +localStorage.getItem('dm-editor-der'); if (w) ponerAnchoDer(w); } catch (e) {}
 for (const d of document.querySelectorAll('.ed-sec')) {
   try { const v = localStorage.getItem(`dm-editor-sec:${d.dataset.sec}`); if (v) d.open = v === '1'; } catch (e) {}
   d.addEventListener('toggle', () => { try { localStorage.setItem(`dm-editor-sec:${d.dataset.sec}`, d.open ? '1' : '0'); } catch (e) {} });

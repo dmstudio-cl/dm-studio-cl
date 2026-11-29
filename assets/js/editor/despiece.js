@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja } from './modelo.js';
+import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
 import { despieceEsquinero } from './esquinero.js';
 
 export const BLANCA = 'blanco-softwood'; // Masisa Blanco
@@ -177,10 +177,10 @@ export function despiece(modelo) {
     // ancho × alto = medida final; cantos = cuántos cantos del largo «ancho» (arriba/abajo) y del largo «alto»
     // (izquierda/derecha) llevan tapacanto. La medida de corte descuenta 1 mm por canto enchapado.
     const add = (k, nombre, material, a, b, cantos = { ancho: 0, alto: 0 }, tipo = 'tablero', extra = {}) => {
-      const rec = m.recortes?.[k];
+      const rec = recorteDe(orig, k);
       if (rec) { // medidas propias (dueño, 2026-11-28): se le quita por cada lado a lo largo de sus 2 ejes
         const baja = k === 'cuerpo|fondo' ? traseraBaja(m) : 0;
-        const n = (l) => (l === 'inf' && baja ? -baja : Math.max(0, +rec[l] || 0)), plano = planoPieza(m, { k, nombre, ...extra });
+        const n = (l) => rec[l], plano = planoPieza(m, { k, nombre, ...extra });
         const da = plano === 'zy' ? n('frente') + n('atras') : n('izq') + n('der'), db = plano === 'xz' ? n('frente') + n('atras') : n('sup') + n('inf');
         if (da || db) { a -= da; b -= db; nombre = `${nombre} · ${baja ? `baja ${`${r1(baja)}`.replace('.', ',')} cm` : 'medida propia'}`; }
       }
