@@ -7,8 +7,9 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, bajaMaxima, traseraBaja } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
+import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
@@ -436,23 +437,73 @@ function placaElegida() {
 }
 function escribirRecorte(m, k, campo, v, antes) {
   let lado = campo, nuevo = v;
-  if (campo.includes(':')) { // se escribió el ancho o el alto: la diferencia se quita por su lado libre
-    lado = campo.split(':')[1]; nuevo = Math.round(((+m.recortes?.[k]?.[lado] || 0) + antes - v) * 10) / 10;
-    if (nuevo < 0) { aviso(`No puede crecer más que su medida completa (${cm(antes + (+m.recortes?.[k]?.[lado] || 0))} cm). Si el lado opuesto tiene espacio, ponlo en 0.`); cotas3d.pintar(); return; }
-    if (v < 2) { aviso('La placa no puede quedar bajo 2 cm.'); cotas3d.pintar(); return; }
+  const hay = (l) => (l === 'inf' && k === 'cuerpo|fondo' && traseraBaja(m) ? -traseraBaja(m) : +m.recortes?.[k]?.[l] || 0);
+  const minimo = (l) => (l === 'inf' && k === 'cuerpo|fondo' ? -bajaMaxima(m) : 0); // solo la trasera de melamina baja (hasta el piso)
+  const rechazar = (t) => { aviso(t); render(); };
+  if (campo.includes(':')) { // se escribió el ancho o el alto: la diferencia se quita (o se agrega) por su lado libre
+    lado = campo.split(':')[1]; nuevo = Math.round((hay(lado) + antes - v) * 10) / 10;
+    if (nuevo < minimo(lado) - .01) return rechazar(minimo(lado) < 0 ? `La trasera baja como máximo hasta el piso: ${cm(antes + hay(lado) - minimo(lado))} cm de alto.` : `No puede crecer más que su medida completa (${cm(antes + hay(lado))} cm). Si el lado opuesto tiene espacio, ponlo en 0.`);
+    if (v < 2) return rechazar('La placa no puede quedar bajo 2 cm.');
+  } else if (v < minimo(lado) - .01) { return rechazar(minimo(lado) < 0 ? `La trasera baja como máximo ${cm(-minimo(lado))} cm (hasta el piso): escribe -${cm(-minimo(lado))}.` : 'Ese lado no puede crecer: solo la trasera de melamina baja.');
   } else { // se escribió el espacio de un lado: la placa debe seguir midiendo al menos 2 cm
     const cara = [...st.rig.querySelectorAll(`.c3-f[data-ref="${m.id}|${k}"]`)].find((f) => BORDES_CARA[f.dataset.cara]?.includes(lado) && Math.min(parseFloat(f.style.width), parseFloat(f.style.height)) >= 1.9);
     if (cara) { const largo = BORDES_CARA[cara.dataset.cara].indexOf(lado) < 2 ? parseFloat(cara.style.width) : parseFloat(cara.style.height); if (largo + antes - v < 2) { aviso(`Con ${cm(v)} cm la placa quedaría sin medida (hoy mide ${cm(largo)}).`); cotas3d.pintar(); return; } }
   }
   cambiar(() => {
     const r = { ...(m.recortes?.[k] || {}), [lado]: nuevo };
-    for (const x of Object.keys(r)) if (!(+r[x] > 0)) delete r[x];
+    for (const x of Object.keys(r)) if (!(+r[x] > 0 || (x === 'inf' && k === 'cuerpo|fondo' && +r[x] < 0 && bajaMaxima(m)))) delete r[x];
     m.recortes = { ...(m.recortes || {}), [k]: r };
     if (!Object.keys(r).length) delete m.recortes[k];
     if (!Object.keys(m.recortes).length) delete m.recortes;
   });
-  aviso(nuevo ? `${cm(nuevo)} cm libres ${NOMBRE_LADO_COTA[lado]}: la placa se corta a la medida nueva. Ctrl+Z deshace.` : `La placa vuelve a llegar hasta el borde ${NOMBRE_LADO_COTA[lado]}.`);
+  aviso(nuevo < 0 ? `La trasera baja ${cm(-nuevo)} cm por detrás de la base: la base se corta 15 mm menos de fondo. Ctrl+Z deshace.` : nuevo ? `${cm(nuevo)} cm libres ${NOMBRE_LADO_COTA[lado]}: la pieza se corta a la medida nueva. Ctrl+Z deshace.` : `La pieza vuelve a llegar hasta el borde ${NOMBRE_LADO_COTA[lado]}.`);
 }
+// ----- lista de piezas del panel (dueño, 2026-11-28): material y cantos se cambian desde ahí
+let despiecePanel = [];
+function bloqueListaPiezas(m) {
+  try { despiecePanel = despiece(modelo).piezas; } catch (e) { console.error(e); return ''; }
+  return bloquePiezas(m, despiecePanel, { esc, esfera, nombre: (mid) => (mid === 'frente' ? 'Melamina general' : /^blanc/.test(mid || '') ? 'Blanco' : nombreMaterial(mid) || mid), elegida: claveDeSel()?.k });
+}
+// Medidas del mueble cuando se tiene elegida una de sus partes (en el panel del mueble ya están)
+function bloqueMedidas(m) {
+  return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Medidas del mueble · ${esc(m.nombre)}</p><div class="ed-campos">
+    ${num('ancho', 'Ancho', m.ancho)}${num('alto', 'Alto', m.alto)}${num('profundidad', 'Profundidad', m.profundidad)}${num('zocalo', 'Zócalo', m.zocalo)}
+    ${num('x', 'Posición X', m.x, { min: -9999 })}${num('z', 'Posición Z (fondo)', m.z, { min: -9999 })}${num('elevacion', 'Altura del piso', m.elevacion)}</div></div>`;
+}
+function elegirMaterialPieza(ev, m, clave) {
+  cerrarPopMat();
+  const canto = clave.includes('|canto:'), propio = !!m.materiales?.[clave], div = document.createElement('div');
+  div.className = 'ed-popmat ed-popgrid';
+  const bola = ([mid, n]) => `<button type="button" data-mid="${esc(mid)}" title="${esc(n)}" aria-label="${esc(n)}"><i class="ed-esfera" style="${esfera(mid)}"></i></button>`;
+  div.innerHTML = `<p><span><b>${canto ? `Tapacanto ${NOMBRE_BORDE[clave.split('|canto:')[1]]}` : 'Material de la pieza'}</b> · ${esc(m.nombre)}</span></p>
+    <div class="ed-bolas">${[...BASICOS, ...MEL.map((x) => [x.id, x.nombre])].map(bola).join('')}</div>
+    ${propio ? `<button type="button" data-mid="">${canto ? 'Quitar este tapacanto' : 'Volver al material general'}</button>` : ''}
+    <button type="button" data-cerrar>Cancelar</button>`;
+  document.body.append(div); popMat = div;
+  const r = div.getBoundingClientRect();
+  div.style.left = `${Math.max(8, Math.min(ev.clientX - r.width - 12, innerWidth - r.width - 8))}px`;
+  div.style.top = `${Math.max(8, Math.min(ev.clientY - 60, innerHeight - r.height - 8))}px`;
+  div.addEventListener('click', (e) => {
+    if (e.target.closest('[data-cerrar]')) return cerrarPopMat();
+    const b = e.target.closest('[data-mid]'); if (!b) return;
+    cerrarPopMat();
+    if (b.dataset.mid) aplicarMaterial({ m: m.id, k: clave }, b.dataset.mid);
+    else { cambiar(() => { delete m.materiales[clave]; }); aviso('Listo: la pieza vuelve a lo general. Ctrl+Z deshace.'); }
+  });
+}
+$('#props').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-pzm], [data-pzc], [data-pzs]'); if (!t || !sel?.m) return;
+  const m = modulo(sel.m); if (!m) return;
+  if (t.dataset.pzm != null) return elegirMaterialPieza(e, m, t.dataset.pzm);
+  if (t.dataset.pzc != null) return elegirMaterialPieza(e, m, t.dataset.pzc);
+  const k = t.dataset.pzs, ref = /^div\|\d+$/.test(k) ? `cuerpo|dv${k.slice(4)}` : k, s = /^(cuerpo\||f\||placa\||zocalo$|soporte\|)/.test(ref) ? desdeRef(`${m.id}|${ref}`) : null; // tocar la fila: elige la pieza en el dibujo
+  if (s && ['pieza', 'frente', 'repisa', 'zocalo', 'soporte', 'div', 'placa'].includes(s.tipo)) { sel = s; render(); }
+});
+$('#props').addEventListener('change', (e) => {
+  const i = e.target.closest('[data-pzd]'); if (!i || !sel?.m) return;
+  const m = modulo(sel.m), p = { k: i.dataset.pzk, nombre: '' }, v = parseFloat(i.value); if (!m || !isFinite(v)) return;
+  escribirRecorte(m, i.dataset.pzk, `${i.dataset.pzd}:${ladosLibres(m, p)[i.dataset.pzd]}`, v, +i.dataset.antes);
+});
 function claveDeSel() {
   if (sel?.tipo === 'placa') return { m: sel.m, k: `placa|${sel.id}` };
   if (sel?.tipo === 'vano') return { vano: { i: sel.i, v: sel.v } };
@@ -2569,6 +2620,7 @@ function props() {
         ${m.tipo === 'isla' ? `${num('costado_grosor', 'Grosor de los costados', grosorCostado(m), { min: 1.5, step: .5 })}<p class="ed-ayuda" style="grid-column:span 2;margin:0">Isla: el ancho es el total; los costados son dobles (2 caras con tiras entre ellas y una tapa adelante) y engruesan hacia adentro. Las puertas van empotradas, con una división en cada unión, y se ajustan solas. Trasera de melamina 15 mm.</p>` : ''}
         ${opciones('costados', 'Costados visibles', m.costados || '', { '': `Como el general (${PALETA.costados.opciones[colorDe(modelo.colores, 'costados')][0].toLowerCase()})`, frente: 'Igual a la melamina', cuerpo: 'Como el cuerpo' }, 'ancho2')}
       </div>
+      ${bloqueListaPiezas(m)}
       ${bloqueTechoSoportes(m)}
       ${bloquePuertas(m)}
       ${bloqueRepisas(m)}
@@ -2667,6 +2719,8 @@ function props() {
       <div class="ed-botones"><button data-a="quitar-cubierta" class="peligro">Quitar cubierta</button></div>`;
   }
   if (['frente', 'zocalo', 'cubierta', 'cuerpo', 'modulo', 'soporte'].includes(sel.tipo)) h += bloqueMaterial();
+  // Con una parte elegida también se ven las medidas del mueble y todas sus piezas (dueño, 2026-11-28)
+  if (m && !m.artefacto && ['frente', 'pieza', 'soporte', 'repisa', 'zocalo', 'cubierta', 'div', 'divhoja', 'tirador'].includes(sel.tipo)) h += bloqueMedidas(m) + bloqueListaPiezas(m);
   if (['frente', 'cuerpo', 'modulo', 'repisa', 'cubierta'].includes(sel.tipo) && !m.artefacto) h += bloqueLuces(m);
   // Techo y soporte también al tocar una sección, una pieza o el soporte (ej. el nicho del microondas)
   if (['modulo', 'cuerpo', 'frente', 'pieza', 'soporte', 'repisa', 'zocalo'].includes(sel.tipo) && m && !m.artefacto) h += bloqueAbrir(m);
@@ -2829,6 +2883,7 @@ function panelEsquinero(m) {
       ${num('x', 'Posición X', m.x, { min: -9999 })}${num('z', 'Posición Z (fondo)', m.z, { min: -9999 })}
       ${num('rotacion', 'Giro en planta', m.rotacion, { u: '°', step: 90, min: -360 })}
     </div>
+    ${bloqueListaPiezas(m)}
     ${g.aereo ? '' : `<label class="ed-check"><input type="checkbox" data-k="cubierta"${m.cubierta ? ' checked' : ''}> Lleva cubierta (en L)</label>`}
     ${g.aereo || !m.cubierta ? '' : `<p class="ed-ayuda" style="margin:8px 0 4px"><b>Unión de la cubierta en el rincón</b></p><div class="ed-botones"><button data-a="union-cub:90"${modelo.union_cubierta !== '45' ? ' class="ed-primario"' : ''}>90° (recta estándar)</button><button data-a="union-cub:45"${modelo.union_cubierta === '45' ? ' class="ed-primario"' : ''}>45° (ingletada)</button></div>
     <p class="ed-ayuda">Vale para todo el proyecto y el cliente la puede cambiar en su portal (pestaña Cubierta). La 45° cuesta más (mecanizado y desperdicio en diagonal); si el material de la cubierta no la permite, se cobra en 90°. Cada brazo es una sola tira hasta donde terminan los muebles de ese muro.</p>`}
