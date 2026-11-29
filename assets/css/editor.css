@@ -454,3 +454,11 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-popmat .ed-esfera { width: 22px; height: 22px; flex: none; }
 .ed-popmat button { padding: 11px 12px; text-align: left; cursor: pointer; }
 .ed-popmat small { color: var(--muted); font-size: .74rem; line-height: 1.35; }
+
+/* Cotas sobre una trasera o placa en 3D (dueño, 2026-11-28) */
+.ed-cotas3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.ed-cotas3d button, .ed-cotas3d input { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; font: 500 .78rem/1 var(--mono, ui-monospace, monospace); }
+.ed-cotas3d button { padding: 6px 8px; white-space: nowrap; background: rgba(11, 11, 13, .86); color: var(--bone, #ece7dd); border: 1px solid var(--line-2); border-radius: 7px; cursor: pointer; }
+.ed-cotas3d button:hover, .ed-cotas3d button.con { border-color: #b4322e; }
+.ed-cotas3d button.medida { background: rgba(90, 1, 1, .88); }
+.ed-cotas3d input { width: 74px; padding: 5px 6px; background: #0b0b0d; color: #fff; border: 1px solid #b4322e; border-radius: 7px; }

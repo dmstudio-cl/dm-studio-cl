@@ -294,6 +294,14 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
       return { ref: face.dataset.ref, x: p.x / s, y: -p.y / s, z: p.z / s, // y el punto dentro de la cara (cm desde su esquina superior izquierda), para saber si se tocó un canto
         el: face, cara: face.dataset.cara, u: u / s, v: v / s, w: parseFloat(face.style.width) || 0, h: parseFloat(face.style.height) || 0 };
     },
+    // Esquinas de una cara en la pantalla (px desde la esquina del escenario): arriba-izq, arriba-der, abajo-der, abajo-izq
+    quad(face) {
+      const mat = (n) => { const t = getComputedStyle(n).transform; return new DOMMatrix(t === 'none' ? undefined : t); };
+      let local = mat(face);
+      for (let n = face.parentElement; n && n !== rig; n = n.parentElement) local = mat(n).multiply(local);
+      const T = this.proyeccion().multiply(local), s = this.scale, w = (parseFloat(face.style.width) || 0) * s, h = (parseFloat(face.style.height) || 0) * s;
+      return [[0, 0], [w, 0], [w, h], [0, h]].map(([u, v]) => { const p = T.transformPoint(new DOMPoint(u, v, 0, 1)); return { x: el.clientWidth / 2 + p.x / p.w, y: el.clientHeight / 2 + p.y / p.w }; });
+    },
     get el() { return el; },
     get faceCount() { return faces.length; },
     // Centro del mueble (cm, y hacia arriba) y tamaño de referencia para encuadrar.

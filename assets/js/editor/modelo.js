@@ -270,7 +270,7 @@ export const carasEnchape = (m) => (zocaloEnchapado(m) ? { frente: true, izq: !!
 
 // Clave de la pieza (la que leen el dibujo y el despiece en m.materiales) a partir de su ref del 3D sin el id del mueble
 export function claveDePieza(sub) {
-  let k = String(sub).replace(/\|p\d+$/, ''); // una parte de un costado: su material es el del costado
+  let k = String(sub).replace(/^(cuerpo\|(?:izq|der))\|p\d+$/, '$1'); // una parte de un costado: su material es el del costado
   if (k === 'soporte|frente') k = 'soporte';
   else if (/^soporte\|(atras|anclaje)$/.test(k)) k = `soporte_${k.slice(8)}`; // soportes traseros (pino): con una melamina pasan a melamina 15 mm
   else if (/^esq34\|giro\|bandeja$/.test(k)) k = 'esq|bandeja'; // bandejas de la puerta giratoria
@@ -284,6 +284,23 @@ export function claveDePieza(sub) {
 // m.materiales['<pieza>|canto:<lado>'] con lado = sup | inf | izq | der | frente | atras (ejes del mueble).
 // Cada hoja de una puerta doble tiene su propia clave ('f|0|0|h1|canto:sup').
 export const LADO_CARA = { front: 'frente', back: 'atras', left: 'izq', right: 'der', top: 'sup', bottom: 'inf' };
+// Borde de cada cara de una caja en u = 0, u = ancho, v = 0, v = alto (ejes del mueble)
+export const BORDES_CARA = { front: ['izq', 'der', 'sup', 'inf'], back: ['der', 'izq', 'sup', 'inf'], right: ['frente', 'atras', 'sup', 'inf'], left: ['atras', 'frente', 'sup', 'inf'], top: ['izq', 'der', 'atras', 'frente'], bottom: ['izq', 'der', 'frente', 'atras'] };
+// ----- medidas propias de una placa (dueño, 2026-11-28): m.recortes[clave] = { izq, der, sup, inf, frente, atras } =
+// cm que se le quitan por cada lado a una trasera ('cuerpo|fondo', 'cuerpo|fondo_b') o a una placa agregada ('placa|id').
+export const admiteRecorte = (k) => /^cuerpo\|fondo(_b)?$|^placa\|[^|]+$/.test(k);
+function conRecortes(g, m) {
+  const caja = (o) => {
+    const r = o.ref && m.recortes[claveDePieza(String(o.ref).split('|').slice(1).join('|'))];
+    if (!r) return g.box(o);
+    const n = (l) => Math.max(0, +r[l] || 0), q = { ...o };
+    q.w = o.w - n('izq') - n('der'); q.x = (o.x || 0) + (n('izq') - n('der')) / 2;
+    q.h = o.h - n('inf') - n('sup'); q.y = (o.y || 0) + (n('inf') - n('sup')) / 2;
+    q.d = o.d - n('atras') - n('frente'); q.z = (o.z || 0) + (n('atras') - n('frente')) / 2;
+    return q.w > 0 && q.h > 0 && q.d > 0 ? g.box(q) : undefined;
+  };
+  return { el: g.el, box: caja, group: (o) => conRecortes(g.group(o), m) };
+}
 export const claveCanto = (sub) => (/^f\|\d+\|\d+\|h\d+$/.test(sub) ? sub : claveDePieza(sub));
 // Envuelve el grupo de un mueble para pintar la cara delgada (el canto) de cada pieza con su tapacanto propio
 function conCantos(g, m, mats) {
@@ -844,6 +861,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     };
     let G0 = st.group({ x: +orig.x, y: +orig.elevacion, z: +orig.z, ry: +orig.rotacion || 0 });
     if (Object.keys(m.materiales || {}).some((k) => k.includes('|canto:'))) G0 = conCantos(G0, m, mats); // tapacantos por borde
+    if (m.recortes) G0 = conRecortes(G0, m); // traseras y placas con medidas propias
     const G = m === orig ? G0 : G0.group({ x: cu.dx, y: cu.dy, z: cu.dz });
     if (ver('cuerpo')) for (const c of cajasPlacas(orig)) {
       const mid = orig.materiales?.[`placa|${c.p.id}`], bg = mid && mats.material?.(mid);

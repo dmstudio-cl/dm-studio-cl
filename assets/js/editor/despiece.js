@@ -159,6 +159,12 @@ export function despiece(modelo) {
     // ancho × alto = medida final; cantos = cuántos cantos del largo «ancho» (arriba/abajo) y del largo «alto»
     // (izquierda/derecha) llevan tapacanto. La medida de corte descuenta 1 mm por canto enchapado.
     const add = (k, nombre, material, a, b, cantos = { ancho: 0, alto: 0 }, tipo = 'tablero', extra = {}) => {
+      const rec = m.recortes?.[k];
+      if (rec) { // medidas propias (dueño, 2026-11-28): se le quita por cada lado a lo largo de sus 2 ejes
+        const n = (l) => Math.max(0, +rec[l] || 0), enZ = extra.eje_z || (m.tipo === 'esquinero' && k === 'cuerpo|fondo_b');
+        const da = enZ ? n('frente') + n('atras') : n('izq') + n('der'), db = extra.acostada ? n('frente') + n('atras') : n('sup') + n('inf');
+        if (da || db) { a -= da; b -= db; nombre = `${nombre} · medida propia`; }
+      }
       if (a <= 0 || b <= 0) return;
       const ca = tipo === 'tablero' ? cantos.ancho : 0, cb = tipo === 'tablero' ? cantos.alto : 0;
       piezas.push({ m: m.id, k, mueble: m.nombre, nombre, material, tipo, ancho: r1(a), alto: r1(b), area: Math.round(a * b) / 1e4,
@@ -198,7 +204,7 @@ export function despiece(modelo) {
     for (const c of cajasPlacas(orig)) { // placas de 15 mm agregadas por fuera (dueño, 2026-11-28)
       const l = c.p.lado, k = `placa|${c.p.id}`, plana = l === 'sup' || l === 'inf', costado = !plana && c.x1 - c.x0 < c.z1 - c.z0; // delgada en x: se mide a lo largo del fondo
       add(k, `Placa de 15 mm agregada, ${nombrePlaca(orig, l)}`, mat(k, mat('frentes', 'frente')), r1(costado ? c.z1 - c.z0 : c.x1 - c.x0), r1(plana ? c.z1 - c.z0 : c.y1 - c.y0),
-        costado ? { ancho: 0, alto: 1 } : plana ? { ancho: 1, alto: 0 } : { ancho: 0, alto: 0 }, 'tablero', plana ? { acostada: true } : {});
+        costado ? { ancho: 0, alto: 1 } : plana ? { ancho: 1, alto: 0 } : { ancho: 0, alto: 0 }, 'tablero', plana ? { acostada: true } : costado ? { eje_z: true } : {});
     }
     if (m.tipo === 'esquinero') { // módulo esquinero: sus propias piezas (esquinero.js)
       esquineros.push(despieceEsquinero(m, { add, pino, herrajes, mat, cuerpoDef, frente: 'frente', BLANCA, cajones }));
