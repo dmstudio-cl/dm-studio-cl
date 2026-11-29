@@ -17,6 +17,9 @@ export const SETS = [ // filas de arriba hacia abajo; la que no trae alto se rep
   { id: 'puerta-izq', grupo: 'Puertas', nombre: 'Puerta, bisagras a la izquierda', filas: [puerta('izquierda')] },
   { id: 'puerta-der', grupo: 'Puertas', nombre: 'Puerta, bisagras a la derecha', filas: [puerta('derecha')] },
   { id: 'puertas-2', grupo: 'Puertas', nombre: '2 puertas', filas: [{ tipo: 'puerta_doble', hojas: 2, bisagra: 'izquierda' }] },
+  { id: 'escondida-izq', grupo: 'Puertas', nombre: 'Escondida a la izquierda', filas: [{ ...puerta('izquierda'), escondida: true }] },
+  { id: 'escondida-der', grupo: 'Puertas', nombre: 'Escondida a la derecha', filas: [{ ...puerta('derecha'), escondida: true }] },
+  { id: 'escondidas-2', grupo: 'Puertas', nombre: '2 escondidas', filas: [{ tipo: 'puerta_doble', hojas: 2, bisagra: 'izquierda', escondida: true }] },
   { id: 'abatible-arriba', grupo: 'Puertas', nombre: 'Abatible hacia arriba', filas: [puerta('arriba')] },
   { id: 'abatible-abajo', grupo: 'Puertas', nombre: 'Abatible hacia abajo', filas: [puerta('abajo')] },
   { id: 'abierto-1', grupo: 'Abiertos', nombre: 'Abierto con 1 repisa', filas: [{ tipo: 'abierto', repisas: 1 }] },
@@ -53,7 +56,11 @@ export function silueta(set) {
       else if (bis === 'derecha') s += apertura([[x0, a], [x1, m], [x0, b]]) + l(x0 + 4, m - 7, x0 + 4, m + 7);
       else s += apertura([[x1, a], [x0, m], [x1, b]]) + l(x1 - 4, m - 7, x1 - 4, m + 7);
     };
-    if (f.caja === 'tablas') { // frente alto con tirador vertical; atrás, los travesaños
+    if (f.escondida) { // la puerta y, junto a sus bisagras, la línea del bolsillo con la flecha hacia adentro
+      const lados = f.tipo === 'puerta_doble' ? ['izquierda', 'derecha'] : [f.bisagra];
+      if (lados.length > 1) { hoja(1, W / 2 - .5, 'izquierda'); hoja(W / 2 + .5, W - 1, 'derecha'); } else hoja(1, W - 1, f.bisagra);
+      for (const q of lados) { const x = q === 'derecha' ? W - 8 : 8, s1 = q === 'derecha' ? 1 : -1; s += l(x, a + 2, x, b - 2, 'bolsillo') + `<polyline class="flecha" points="${x - s1 * 9},${a + 9} ${x - s1 * 3},${a + 9} ${x - s1 * 6},${a + 6} ${x - s1 * 3},${a + 9} ${x - s1 * 6},${a + 12}"/>`; }
+    } else if (f.caja === 'tablas') { // frente alto con tirador vertical; atrás, los travesaños
       s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2, a + 6, W / 2, a + 22)}`;
       for (const q of [.5, .96]) s += l(3, a + (b - a) * q - 2, W - 3, a + (b - a) * q - 2, 'repisa');
     } else if (f.tipo === 'cajon') s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2 - 8, a + Math.min(5, (b - a) / 2), W / 2 + 8, a + Math.min(5, (b - a) / 2))}`;

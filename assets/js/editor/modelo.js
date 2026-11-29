@@ -36,6 +36,10 @@ export const GAP = .3;    // luz entre frentes
 // Cajón vertical de tablas (dueño, 2026-11-29): un cajón con armazón abierto y travesaños (alto estándar 10 cm)
 export const esTablas = (f) => f?.tipo === 'cajon' && f.caja === 'tablas';
 export const TRAVESANO = 10;
+// Puerta escondida (dueño, 2026-11-29): abre con 2 bisagras rectas sobre una tira de 10 cm que va en correderas, y se
+// guarda en un bolsillo de 5 cm libres junto al costado de las bisagras (una división interior de 15 mm lo forma)
+export const esEscondida = (f) => (f?.tipo === 'puerta' || f?.tipo === 'puerta_doble') && !!f.escondida;
+export const BOLSILLO = 5, TIRA = 10;
 // Puerta abatible (bisagras arriba o abajo); una sección ancha lleva varias hojas abatibles, una al lado de otra
 export const esAbatible = (f) => (f?.tipo === 'puerta' || f?.tipo === 'puerta_doble') && (f.bisagra === 'arriba' || f.bisagra === 'abajo');
 // Reparte el ancho del mueble en n puertas de la MISMA medida final. Cada puerta pierde 1,5 mm hacia cada vecino
@@ -461,7 +465,7 @@ export function divisionesH(m) {
     if (n.ultima) continue;
     const s = filas.find((o) => o.col === n.col && o.fila === n.fila + 1); if (!s) continue;
     // entre dos filas va división fija si alguna es abierta o está dividida en partes (ahí se afirma la vertical corta)
-    const def = esSub(n.fr) || esSub(s.fr) || n.fr.tipo === 'abierto' || s.fr.tipo === 'abierto' || (esIsla(b) && (puertas(n.fr) || puertas(s.fr)));
+    const def = esSub(n.fr) || esSub(s.fr) || esEscondida(n.fr) || esEscondida(s.fr) || n.fr.tipo === 'abierto' || s.fr.tipo === 'abierto' || (esIsla(b) && (puertas(n.fr) || puertas(s.fr)));
     if (n.fr.division ?? def) out.push({ col: n.col, fila: n.fila, y: n.y0, x0: n.x0, x1: n.x0 + n.w, def });
   }
   return out;
@@ -470,6 +474,23 @@ export function divisionesH(m) {
 export function filasDe(m) {
   const b = cuerpoDe(m).m, Z = b.tipo === 'aereo' ? 0 : (+b.zocalo || 0), out = [];
   columnasX(b).forEach(({ col, x0, w }) => recorrer(b.columnas?.[col]?.frentes?.length ? b.columnas[col].frentes : [{ tipo: 'puerta', alto: +b.alto - Z }], x0, w, +b.alto, +b.alto - Z, 0, (n) => out.push({ ...n, col })));
+  return out;
+}
+// Los bolsillos de las puertas escondidas: uno por hoja, al lado de sus bisagras (con 2 hojas, uno a cada lado)
+export function bolsillos(m) {
+  if (m?.tipo === 'esquinero' || esIsla(m)) return [];
+  const b = cuerpoDe(m).m, Z = b.tipo === 'aereo' ? 0 : (+b.zocalo || 0), H = +b.alto, W = +b.ancho, T = tablero(b), out = [];
+  let hs = null;
+  for (const c of celdas(m)) {
+    const f = frenteDe(b, c.col, c.fila); if (!esEscondida(f)) continue;
+    hs ||= divisionesH(m);
+    const libre = Math.max(3, +f.bolsillo || BOLSILLO), tira = Math.max(3, +f.tira || TIRA), tope = c.y1 >= H - .05, piso = c.y0 <= Z + .05;
+    for (const lado of c.tipo === 'puerta_doble' ? ['izq', 'der'] : [f.bisagra === 'derecha' ? 'der' : 'izq']) {
+      const izq = lado === 'izq', cara = izq ? c.x0 + (c.x0 < .05 ? T : T / 2) : c.x1 - (c.x1 > W - .05 ? T : T / 2), s = izq ? 1 : -1;
+      out.push({ col: c.col, fila: c.fila, lado, cara, libre, tira, tope, piso, centro: cara + s * libre / 2, x: cara + s * (libre + T / 2),
+        y0: piso ? Z : c.y0 + (hs.some((d) => divideEn(d, c, c.y0)) ? T / 2 : 0), y1: tope ? H : c.y1 - (hs.some((d) => divideEn(d, c, c.y1)) ? T / 2 : 0) });
+    }
+  }
   return out;
 }
 // ¿La división d pasa por el borde «y» de la celda c?
@@ -1047,6 +1068,12 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       }
     }
     if (ver('frentes')) {
+      if (ver('cuerpo')) for (const bo of bolsillos(m)) { // puertas escondidas: la división que forma el bolsillo y la tira de las bisagras
+        const y0 = bo.piso ? Z + (quitada('piso') ? 0 : T) : bo.y0, y1 = bo.tope && !quitada('techo') && (m.techo === 'si' || m.techo !== 'no' && !(fab && esBasal)) ? H - T : bo.y1, kb = `f|${bo.col}|${bo.fila}`;
+        if (y1 - y0 < 2) continue;
+        B({ w: T, h: y1 - y0, d: tm ? D - T : D, x: bo.x, y: (y0 + y1) / 2, z: tm ? T + (D - T) / 2 : D / 2 }, propio(`${kb}|bolsillo`, 'cuerpo') || M.cuerpo, `${id}|${kb}|bolsillo`);
+        B({ w: T, h: y1 - y0 - 1, d: bo.tira, x: bo.cara + (bo.lado === 'izq' ? 1 : -1) * (T / 2 + .3), y: (y0 + y1) / 2, z: D - bo.tira / 2 - .3 }, propio(`${kb}|tira`, 'cuerpo') || M.cuerpo, `${id}|${kb}|tira`);
+      }
       if (ver('cuerpo')) for (const dv of divisionesV(m)) { // divisiones verticales cortas (secciones dentro de secciones)
         const y0 = dv.piso ? Z + (quitada('piso') ? 0 : T) : dv.y0, y1 = dv.tope && !quitada('techo') && (m.techo === 'si' || m.techo !== 'no' && !(fab && esBasal)) ? H - T : dv.y1, k = `div|${dv.code}`;
         if (y1 - y0 > .5) B({ w: T, h: y1 - y0, d: tm ? D - T : D, x: dv.x, y: (y0 + y1) / 2, z: tm ? T + (D - T) / 2 : D / 2 }, canto(propio(k, 'cuerpo') || M.cuerpo, k), `${id}|cuerpo|dv${dv.code}`);
@@ -1089,7 +1116,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
           if (ver('cuerpo')) {
             if (c.x0 > .05 && !isla && bordeDeColumna(m, c.col, c.x0)) B({ w: T, h: c.h, d: D, x: c.x0, y: c.y, z: D / 2 }, propio(`div|${c.col - 1}`, 'cuerpo') || M.cuerpo, `${id}|cuerpo|dv${c.col - 1}`);
             if (c.x1 < W - .05 && !isla && bordeDeColumna(m, c.col, c.x1)) B({ w: T, h: c.h, d: D, x: c.x1, y: c.y, z: D / 2 }, propio(`div|${c.col}`, 'cuerpo') || M.cuerpo, `${id}|cuerpo|dv${c.col}`);
-            const xa = c.x0 + (c.x0 < .05 ? TC : T / 2), xb = c.x1 - (c.x1 > W - .05 ? TC : T / 2); // dentro de los costados
+            let xa = c.x0 + (c.x0 < .05 ? TC : T / 2), xb = c.x1 - (c.x1 > W - .05 ? TC : T / 2); // dentro de los costados
+            for (const bo of bolsillos(m)) if (bo.col === c.col && bo.fila === c.fila) { if (bo.lado === 'izq') xa = bo.x + T / 2; else xb = bo.x - T / 2; }
             divHojas();
             if (c.tipo !== 'cajon') repisas(c, k, ref, xa, xb);
           }
@@ -1097,7 +1125,9 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
           const hh = FI ? FI.y1 - FI.y0 : fh, yy = FI ? (FI.y0 + FI.y1) / 2 : cy;
           const hoja = (x0, x1, lado, ang, key) => { // bisagra en el canto izquierdo o derecho; abre hacia afuera
             const w = x1 - x0, izq = lado === 'izq', base = { x: izq ? x0 : x1, y: 0, z: ZF };
-            const gr = grupoMovil(G, key, base, { ...base, ry: (izq ? -1 : 1) * ang }, .9, abiertos);
+            const bo = esEscondida(fr) && bolsillos(m).find((b) => b.col === c.col && b.fila === c.fila && b.lado === lado); // escondida: gira 90° y entra
+            const abierta = bo ? { x: bo.centro + (izq ? -T / 2 : T / 2), y: 0, z: ZF - w + 1, ry: izq ? -90 : 90 } : { ...base, ry: (izq ? -1 : 1) * ang };
+            const gr = grupoMovil(G, key, base, abierta, .9, abiertos);
             gr.box({ w, h: hh, d: T, x: izq ? w / 2 : -w / 2, y: yy, z: -T / 2, tex: MF, ref });
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0, x1, ox: base.x, oz: base.z });
           };

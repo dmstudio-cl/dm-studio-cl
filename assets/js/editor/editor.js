@@ -2,7 +2,7 @@
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { createStage } from '../css3d/engine.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
-import { esTablas, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
+import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
@@ -274,6 +274,7 @@ function limitarPuertas(m) {
     const min = hojasMin(w);
     for (const f of frentes) {
       if (esSub(f)) { for (const c of f.columnas) revisar(c.frentes, +c.ancho); continue; }
+      if (f.escondida && w > 2 * MAX_HOJA + .35) { delete f.escondida; out.push(`una sección de ${cm(w)} cm dejó de ser escondida (máximo 2 puertas)`); }
       // la puerta mide la columna menos hasta 3 mm de luz: se pasa a varias hojas solo si la puerta supera los 45 cm
       if (f.tipo === 'puerta' && w > MAX_HOJA + .35) { f.tipo = 'puerta_doble'; f.hojas = min; out.push(`la puerta de ${cm(w)} cm pasó a ${min} hojas`); }
       else if (f.tipo === 'puerta_doble') {
@@ -1854,6 +1855,14 @@ function aperturaFrente(m, c, M, ox, oy) {
 }
 
 const cortoFila = (fila) => rutaDe(fila).map((n) => n + 1).join('.'); // «2» o «1.2.1»
+// Puerta escondida: cada una lleva un juego de correderas y entra tanto como mida esa corredera
+function avisoEscondida(m, col, fila) {
+  const c = celdas(m).find((k) => k.col === col && k.fila === fila), b = bolsillos(m).filter((k) => k.col === col && k.fila === fila); if (!c || !b.length) return '';
+  const F = medidaFrente(m, c), fondo = cuerpoDe(m).m.profundidad - .3 - 2, corr = [25, 30, 35, 40, 45, 50, 55, 60].filter((l) => l <= fondo).pop() || 25;
+  const util = c.w - b.reduce((s, k) => s + k.libre + tablero(m), 0);
+  return `<p class="ed-ayuda">Por puerta: división del bolsillo, tira de las bisagras, 2 bisagras rectas y 1 juego de correderas de ${corr} cm. Quedan unos ${cm(Math.max(0, util))} cm de ancho útil.${F.hoja > corr ? ` <b>La puerta (${cm(F.hoja)} cm) es más ancha que la corredera: no entra completa.</b>` : ''}</p>`;
+}
+const nombreFrente = (f) => (esTablas(f) ? 'Cajón de tablas' : esEscondida(f) ? (f.tipo === 'puerta_doble' ? 'Puertas escondidas' : 'Puerta escondida') : TIPOS_FRENTE[f.tipo] || f.tipo);
 // Frente de más abajo de una columna (el que define la cota de abajo)
 const frenteAbajo = (cs, ci) => cs.filter((k) => k.col === ci).sort((a, b) => a.y0 - b.y0)[0];
 // Ancho de columna para que su puerta (o cada hoja) mida «puerta» cm: + 3 mm entre hojas y 1,5 mm hacia cada vecino
@@ -2561,6 +2570,12 @@ function aplicarSet(set, d) {
   if (!filas) { aviso(`La sección mide ${cm(+viejo.alto)} cm de alto: «${set.nombre}» necesita al menos ${cm(altoMinimo(set))} cm.`); return; }
   const base = m.tiradores?.find((t) => t.col === d.col && t.fila === d.fila) || m.tiradores?.[0];
   if (u.frentes.length + filas.length > 99) return;
+  const escondida = filas.find((f) => f.escondida), ancho = celdas(m).find((k) => k.col === d.col && k.fila === d.fila)?.w || 0;
+  if (escondida) {
+    const doble = escondida.tipo === 'puerta_doble', necesita = (doble ? 2 : 1) * (BOLSILLO + tablero(m)) + 12;
+    if (m.tipo === 'isla') { aviso('La isla lleva sus puertas empotradas: no admite puertas escondidas.'); return; }
+    if (ancho < necesita || (doble ? ancho > 2 * MAX_HOJA + .5 : ancho > MAX_HOJA + .5)) { aviso(`«${set.nombre}» va en una sección de ${cm(necesita)} a ${doble ? 2 * MAX_HOJA : MAX_HOJA} cm de ancho; esta mide ${cm(ancho)}.`); return; }
+  }
   if (viejo.repisas != null && viejo.tipo !== 'cajon') for (const f of filas) if (f.tipo === 'puerta' || f.tipo === 'puerta_doble') f.repisas = viejo.repisas;
   cambiar(() => {
     const color = m.materiales?.[`f|${d.col}|${d.fila}`]; // el color de la sección pasa a sus filas nuevas
@@ -2739,7 +2754,7 @@ biblio.addEventListener('pointerdown', (e) => {
 // ===================== panel de capas (árbol) =====================
 function arbol() {
   const fuera = fueraCliente();
-  const tipoN = (f) => (esTablas(f) ? 'Cajón de tablas' : TIPOS_FRENTE[f.tipo] || f.tipo);
+  const tipoN = nombreFrente;
   const act = (s) => (sel && JSON.stringify(s) === JSON.stringify(sel) ? ' aria-current="true"' : '');
   const btn = (s, cls, html) => `<button class="${cls}" data-sel='${esc(JSON.stringify(s))}'${act(s)}>${html}</button>`;
   const W = murosDe(modelo.espacio);
@@ -2979,18 +2994,22 @@ function props() {
   } else if (sel.tipo === 'frente') {
     const u = ubicar(m, sel.col, sel.fila), col = u?.columna, f = u?.frente;
     if (!f || esSub(f)) { sel = { tipo: 'modulo', m: m.id }; return props(); }
-    const tieneBis = f.tipo === 'puerta' || f.tipo === 'puerta_doble', ab = esAbatible(f);
-    h = `<p class="tit">${esc(esTablas(f) ? 'Cajón de tablas' : TIPOS_FRENTE[f.tipo] || f.tipo)}</p><p class="sub">Columna ${sel.col + 1} · ${nombreFila(sel.fila)}</p>
+    const tieneBis = f.tipo === 'puerta' || f.tipo === 'puerta_doble', esc2 = esEscondida(f) && m.tipo !== 'isla', ab = !esc2 && esAbatible(f);
+    h = `<p class="tit">${esc(nombreFrente(f))}</p><p class="sub">Columna ${sel.col + 1} · ${nombreFila(sel.fila)}</p>
       <div class="ed-campos">
         ${opciones('f.tipo', 'Tipo', f.tipo, TIPOS_FRENTE, 'ancho2')}
-        ${tieneBis ? opciones('f.bisagra', 'Bisagra', f.tipo === 'puerta_doble' && !ab ? 'izquierda' : f.bisagra || 'izquierda', f.tipo === 'puerta_doble' ? { izquierda: 'A los lados (abren desde el centro)', arriba: 'Arriba (abatibles)', abajo: 'Abajo (abatibles)' } : { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo (abatible)' }, 'ancho2') : ''}
+        ${tieneBis && m.tipo !== 'isla' ? opciones('f.escondida', 'Apertura', f.escondida ? '1' : '', { '': 'Normal', 1: 'Escondida (se guarda en un bolsillo)' }, 'ancho2') : ''}
+        ${esc2 ? num('f.bolsillo', 'Ancho libre del bolsillo', f.bolsillo || BOLSILLO, { min: 3 }) + num('f.tira', 'Tira de las bisagras', f.tira || TIRA, { min: 3 }) : ''}
+        ${esc2 && f.tipo === 'puerta' ? opciones('f.bisagra', 'Lado del bolsillo (bisagras)', f.bisagra === 'derecha' ? 'derecha' : 'izquierda', { izquierda: 'Izquierda', derecha: 'Derecha' }, 'ancho2') : ''}
+        ${tieneBis && !esc2 ? opciones('f.bisagra', 'Bisagra', f.tipo === 'puerta_doble' && !ab ? 'izquierda' : f.bisagra || 'izquierda', f.tipo === 'puerta_doble' ? { izquierda: 'A los lados (abren desde el centro)', arriba: 'Arriba (abatibles)', abajo: 'Abajo (abatibles)' } : { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo (abatible)' }, 'ancho2') : ''}
         ${ab && f.bisagra === 'arriba' ? opciones('f.pistones', 'Pistones a gas por hoja', String(f.pistones == null ? 2 : f.pistones), { 2: '2 (uno a cada lado)', 1: '1', 0: 'Sin pistón' }, 'ancho2') : ''}
         ${f.tipo === 'cajon' ? opciones('f.caja', 'Tipo de cajón', f.caja || '', { '': 'Normal', tablas: 'De tablas (vertical)' }, 'ancho2') : ''}
         ${esTablas(f) ? num('f.travesano', 'Alto de los travesaños', f.travesano || TRAVESANO, { min: 3 }) : ''}
         ${f.tipo === 'cajon' ? opciones('f.montaje', 'Frente del cajón', f.montaje || 'sobre', { sobre: 'Sobre los cantos (como una puerta)', dentro: 'Dentro de las separaciones' }, 'ancho2') : ''}
         ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', u.padre ? 'Ancho de esta parte' : 'Ancho de columna', col.ancho)}
       </div>
-      ${tieneBis ? `<p class="ed-ayuda">${ab ? (f.bisagra === 'arriba' ? 'Bisagras arriba: se levanta, con pistones a gas.' : 'Bisagras abajo: se abre hacia abajo.') + ' Cada hoja mide máximo 45 cm de ancho: si la sección es más ancha lleva varias, una al lado de otra.' : f.tipo === 'puerta_doble' ? 'Las hojas abren hacia los lados desde el centro. En Planta se ve el arco de apertura.' : `Bisagra = el lado donde van las bisagras: la puerta abre hacia el otro lado (${f.bisagra === 'derecha' ? 'esta abre hacia la izquierda' : 'esta abre hacia la derecha'}). En Planta se ve el arco de apertura y se puede tocar.`}</p>` : ''}
+      ${esc2 ? avisoEscondida(m, sel.col, sel.fila) : ''}
+      ${tieneBis && !esc2 ? `<p class="ed-ayuda">${ab ? (f.bisagra === 'arriba' ? 'Bisagras arriba: se levanta, con pistones a gas.' : 'Bisagras abajo: se abre hacia abajo.') + ' Cada hoja mide máximo 45 cm de ancho: si la sección es más ancha lleva varias, una al lado de otra.' : f.tipo === 'puerta_doble' ? 'Las hojas abren hacia los lados desde el centro. En Planta se ve el arco de apertura.' : `Bisagra = el lado donde van las bisagras: la puerta abre hacia el otro lado (${f.bisagra === 'derecha' ? 'esta abre hacia la izquierda' : 'esta abre hacia la derecha'}). En Planta se ve el arco de apertura y se puede tocar.`}</p>` : ''}
       ${f.tipo !== 'cajon' ? (() => {
         const n = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.repisas || 0;
         return `<div class="ed-repisas"><span>Repisas</span><button data-a="rep-" title="Quitar una repisa">−</button><b>${n}</b><button data-a="rep+" title="Agregar una repisa">+</button>
@@ -3326,6 +3345,13 @@ function aplicarCampo(m, k, v, s = {}) {
   if (k.startsWith('f.') || k.startsWith('c.')) {
     const col = m.columnas[s.col], u = s.fila != null ? ubicar(m, s.col, s.fila) : null, fr = u ? u.frentes : col.frentes, i = u ? u.i : s.fila; // también secciones dentro de secciones
     if (k === 'f.tipo') { fr[i].tipo = v; if (v === 'abierto') m.tiradores = m.tiradores.filter((t) => !(t.col === s.col && t.fila === s.fila)); }
+    if (k === 'f.escondida') {
+      if (v) {
+        if (fr[i].tipo === 'puerta_doble' && +fr[i].hojas > 2) return aviso('Las puertas escondidas van de a 2 como máximo: usa una sección de hasta 90 cm.');
+        fr[i].escondida = true; if (fr[i].bisagra !== 'derecha') fr[i].bisagra = 'izquierda';
+      } else { delete fr[i].escondida; delete fr[i].bolsillo; delete fr[i].tira; }
+    }
+    if (k === 'f.bolsillo' || k === 'f.tira') { const n = k.slice(2), def = n === 'bolsillo' ? BOLSILLO : TIRA; if (v < 3) return aviso('Mínimo 3 cm.'); if (+v === def) delete fr[i][n]; else fr[i][n] = v; }
     if (k === 'f.pistones') { if (+v === 2) delete fr[i].pistones; else fr[i].pistones = +v; }
     if (k === 'f.bisagra') { // el tirador se pasa al canto que abre (el contrario a las bisagras)
       const antes = esAbatible(fr[i]);
