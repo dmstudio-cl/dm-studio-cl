@@ -36,6 +36,16 @@ export const GAP = .3;    // luz entre frentes
 // Cajón vertical de tablas (dueño, 2026-11-29): un cajón con armazón abierto y travesaños (alto estándar 10 cm)
 export const esTablas = (f) => f?.tipo === 'cajon' && f.caja === 'tablas';
 export const TRAVESANO = 10;
+// Especiero (dueño, 2026-11-29): como el de tablas, con repisas; cada nivel lleva una baranda (travesaño) a cada lado
+export const esEspeciero = (f) => f?.tipo === 'cajon' && f.caja === 'especiero';
+export const esExtraible = (f) => esTablas(f) || esEspeciero(f); // extraíbles verticales: 3 rieles y tirador vertical
+export const nivelesEspeciero = (f) => Math.max(2, Math.min(4, Math.round(+f?.niveles || 3)));
+// alto = lo que hay sobre la base de la caja. Las barandas no pasan del alto de un nivel; topa = el travesaño de arriba
+// (el del tercer riel) se cruza con la baranda del último nivel y tiene que ir encima
+export function repartoEspeciero(f, alto) {
+  const n = nivelesEspeciero(f), paso = alto / n, tr = Math.min(Math.max(3, +f.travesano || TRAVESANO), Math.floor(paso * 10) / 10);
+  return { n, paso, tr, topa: 2 * tr > paso + .05 };
+}
 // Puerta escondida (dueño, 2026-11-29): abre con 2 bisagras rectas sobre una tira de 10 cm que va en correderas, y se
 // guarda en un bolsillo de 5 cm libres junto al costado de las bisagras (una división interior de 15 mm lo forma)
 export const esEscondida = (f) => (f?.tipo === 'puerta' || f?.tipo === 'puerta_doble') && !!f.escondida;
@@ -576,7 +586,7 @@ export function tiradoresCliente(m, sel) {
     if (!['puerta', 'puerta_doble', 'cajon'].includes(tipo)) continue;
     const id = `auto-${c.col}-${c.fila}`;
     const base = { col: c.col, fila: c.fila, color };
-    if (esTablas(f)) { // tirador vertical al centro, arriba
+    if (esExtraible(f)) { // tirador vertical al centro, arriba
       const dyT = forma === 'perfil' ? 0 : Math.max(0, c.h / 2 - (forma === 'boton' ? 6 : largoBarra / 2 + 4));
       out.push({ id, ...base, ...modeloDe(forma, c, 90), dx: 0, dy: dyT, rot: forma === 'boton' ? 0 : 90 });
       continue;
@@ -1156,6 +1166,12 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
               bx(xa, xb, yb, yB, z0, zFr, MCj, R);
               for (const [y0r, y1r, lados] of [[yB, yB + tr, 2], [ym - tr / 2, ym + tr / 2, 2], [yt - tr, yt, 1]]) { bx(xa, xa + T, y0r, y1r, z0, zFr, MCj, R); if (lados > 1) bx(xb - T, xb, y0r, y1r, z0, zFr, MCj, R); }
               bx(xa + T, xb - T, yB, yt, z0, z0 + T, MCj, R);
+            } else if (esEspeciero(fr)) { // base, barandas y repisa en cada nivel, pieza de atrás y travesaño del riel
+              const yB = yb + T, { n, paso, tr, topa } = repartoEspeciero(fr, yt - yB), R = { ref: `${ref}|caja` };
+              bx(xa, xb, yb, yB, z0, zFr, MCj, R);
+              for (let i = 0; i < n; i++) { const y0r = yB + i * paso; bx(xa, xa + T, y0r, y0r + tr, z0, zFr, MCj, R); bx(xb - T, xb, y0r, y0r + tr, z0, zFr, MCj, R); if (i) bx(xa + T, xb - T, y0r, y0r + T, z0 + T, zFr, MCj, R); }
+              bx(xa + T, xb - T, yB, yt, z0, z0 + T, MCj, R);
+              if (topa) bx(xa, xb, yt, yt + T, z0, zFr, MCj, R); else bx(xa, xa + T, yt - tr, yt, z0, zFr, MCj, R);
             } else {
               bx(xa, xa + T, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xb - T, xb, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xa + T, xb - T, yb, yt - .8, z0, z0 + T, MCj, { ref: `${ref}|caja` }); // laterales y trasera
               bx(xa + T, xb - T, yb + .3, yb + .4, z0 + T, zFr, MFo, { caras: ['top'], ref: `${ref}|fondo` });         // fondo

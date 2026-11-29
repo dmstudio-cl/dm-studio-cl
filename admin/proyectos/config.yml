@@ -154,8 +154,9 @@ collections:
                   - { label: Puerta escondida, name: escondida, widget: boolean, required: false, hint: "Se guarda en un bolsillo; lo arma el editor" }
                   - { label: Ancho libre del bolsillo (cm), name: bolsillo, widget: number, value_type: float, required: false }
                   - { label: Tira de las bisagras (cm), name: tira, widget: number, value_type: float, required: false }
-                  - { label: Tipo de cajón, name: caja, widget: select, options: [tablas], required: false, hint: "Vacío = normal; tablas = cajón vertical con travesaños" }
-                  - { label: Alto de los travesaños (cajón de tablas, cm), name: travesano, widget: number, value_type: float, required: false }
+                  - { label: Tipo de cajón, name: caja, widget: select, options: [tablas, especiero], required: false, hint: "Vacío = normal; tablas = cajón vertical con travesaños; especiero = extraíble con repisas" }
+                  - { label: Alto de los travesaños (tablas y especiero, cm), name: travesano, widget: number, value_type: float, required: false }
+                  - { label: Niveles del especiero, name: niveles, widget: number, value_type: int, required: false, hint: "De 2 a 4; vacío = 3" }
                   - { label: Hojas (puertas de la sección), name: hojas, widget: number, value_type: int, required: false }
                   - { label: Partes de una fila dividida (tipo «sub»; lo arma el editor), name: columnas, widget: hidden, required: false }
           - label: Tiradores (ubicados en el editor)

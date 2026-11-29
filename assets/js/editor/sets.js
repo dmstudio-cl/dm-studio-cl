@@ -27,6 +27,7 @@ export const SETS = [ // filas de arriba hacia abajo; la que no trae alto se rep
   { id: 'largo-puerta', grupo: 'Largos (todo el alto)', nombre: 'Puerta larga', largo: true, ancho: 15, filas: [puerta('izquierda')] },
   { id: 'largo-hueco', grupo: 'Largos (todo el alto)', nombre: 'Hueco largo', largo: true, ancho: 15, filas: [{ tipo: 'abierto', repisas: 2 }] },
   { id: 'largo-tablas', grupo: 'Largos (todo el alto)', nombre: 'Cajón de tablas', largo: true, ancho: 15, filas: [{ tipo: 'cajon', caja: 'tablas' }] },
+  { id: 'largo-especiero', grupo: 'Largos (todo el alto)', nombre: 'Especiero', largo: true, ancho: 15, filas: [{ tipo: 'cajon', caja: 'especiero' }] },
 ];
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -60,9 +61,9 @@ export function silueta(set) {
       const lados = f.tipo === 'puerta_doble' ? ['izquierda', 'derecha'] : [f.bisagra];
       if (lados.length > 1) { hoja(1, W / 2 - .5, 'izquierda'); hoja(W / 2 + .5, W - 1, 'derecha'); } else hoja(1, W - 1, f.bisagra);
       for (const q of lados) { const x = q === 'derecha' ? W - 8 : 8, s1 = q === 'derecha' ? 1 : -1; s += l(x, a + 2, x, b - 2, 'bolsillo') + `<polyline class="flecha" points="${x - s1 * 9},${a + 9} ${x - s1 * 3},${a + 9} ${x - s1 * 6},${a + 6} ${x - s1 * 3},${a + 9} ${x - s1 * 6},${a + 12}"/>`; }
-    } else if (f.caja === 'tablas') { // frente alto con tirador vertical; atrás, los travesaños
+    } else if (f.caja === 'tablas' || f.caja === 'especiero') { // frente alto con tirador vertical; atrás, travesaños o repisas
       s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2, a + 6, W / 2, a + 22)}`;
-      for (const q of [.5, .96]) s += l(3, a + (b - a) * q - 2, W - 3, a + (b - a) * q - 2, 'repisa');
+      for (const q of f.caja === 'especiero' ? [.36, .66, .96] : [.5, .96]) s += l(3, a + (b - a) * q - 2, W - 3, a + (b - a) * q - 2, 'repisa');
     } else if (f.tipo === 'cajon') s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2 - 8, a + Math.min(5, (b - a) / 2), W / 2 + 8, a + Math.min(5, (b - a) / 2))}`;
     else if (f.tipo === 'puerta_doble') { hoja(1, W / 2 - .5, 'izquierda'); hoja(W / 2 + .5, W - 1, 'derecha'); }
     else if (f.tipo === 'puerta') hoja(1, W - 1, f.bisagra);
