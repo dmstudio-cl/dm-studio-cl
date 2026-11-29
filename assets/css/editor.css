@@ -567,3 +567,5 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-banda { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; overflow: hidden; }
 .ed-banda polygon { fill: rgba(180, 50, 46, .45); stroke: var(--red-accent, #b4322e); stroke-width: 2; stroke-dasharray: 6 4; }
 .ed-set svg .resto, .ed-fantasma-set .resto { fill: none; stroke: rgba(236, 231, 221, .35); stroke-width: 1; stroke-dasharray: 3 3; }
+.ed-set svg .bolsillo, .ed-fantasma-set .bolsillo { stroke: var(--red-accent, #b4322e); stroke-width: 1.2; stroke-dasharray: 3 2; }
+.ed-set svg .flecha, .ed-fantasma-set .flecha { fill: none; stroke: var(--red-accent, #b4322e); stroke-width: 1.2; }

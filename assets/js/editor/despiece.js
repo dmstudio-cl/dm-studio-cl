@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, esTablas, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
+import { celdas, bolsillos, esEscondida, esTablas, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { despieceEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
@@ -344,6 +344,7 @@ export function despiece(modelo) {
     // Puertas abatibles (dueño, 2026-11-29): las 2 bisagras van arriba o abajo, con la misma regla (semicurva si al otro
     // lado de esa división hay otro frente; si no, recta). La que se levanta suma 2 pistones a gas por hoja (editable).
     const vecinoV = (c, y) => cs.find((o) => o !== c && (Math.abs(o.y1 - y) < .05 || Math.abs(o.y0 - y) < .05) && Math.min(o.x1, c.x1) - Math.max(o.x0, c.x0) > 1);
+    const rectas = (hojas) => { herrajes.bisagras += 2 * hojas; herrajes.bisagras_rectas += 2 * hojas; }; // escondida: 2 rectas por puerta, sobre su tira
     const abatibles = (c, f, hojas) => {
       const y = f.bisagra === 'arriba' ? c.y1 : c.y0, otra = isla || (y > Z + .05 && y < H - .05 && conFrente(vecinoV(c, y)));
       herrajes.bisagras += 2 * hojas; if (otra) herrajes.bisagras_semicurvas += 2 * hojas; else herrajes.bisagras_rectas += 2 * hojas;
@@ -351,6 +352,14 @@ export function despiece(modelo) {
       if (p) herrajes.pistones = (herrajes.pistones || 0) + p;
     };
     const divsH = divisionesH(m); // divisiones fijas entre secciones (las mismas que dibuja el 3D)
+    const bols = bolsillos(m); // puertas escondidas (dueño, 2026-11-29)
+    for (const bo of bols) { // por puerta: la división del bolsillo, la tira de las bisagras y un juego de correderas (arriba y abajo)
+      const k = `f|${bo.col}|${bo.fila}`, y0 = bo.piso ? Z + (conBase ? T : 0) : bo.y0, y1 = bo.tope ? H - (conTecho ? T : 0) : bo.y1, rebaje = bo.tope && E.clase === 'basal';
+      add(`${k}|bolsillo`, 'Puerta escondida: división del bolsillo', mat(`${k}|bolsillo`, mat('cuerpo', cuerpoDef)), Dk, r1(y1 - y0), { ancho: 0, alto: 1 }, 'tablero', { eje_z: true, ...(rebaje ? { nota: 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás' } : {}) });
+      add(`${k}|tira`, 'Puerta escondida: tira de las bisagras (va sobre las correderas)', mat(`${k}|tira`, mat('cuerpo', cuerpoDef)), bo.tira, r1(y1 - y0 - 1), { ancho: 0, alto: 1 }, 'tablero', { eje_z: true });
+      const corr = CORREDERAS.filter((l) => l <= Dk - 2).pop() || CORREDERAS[0];
+      herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + 1;
+    }
     for (const c of cs) {
       const k = `f|${c.col}|${c.fila}`;
       const frente = mat(k, mat('frentes', 'frente'));
@@ -359,9 +368,10 @@ export function despiece(modelo) {
       const wi = (c.x1 - c.x0) - (c.x0 < .05 ? G : T / 2) - (c.x1 > W - .05 ? G : T / 2);
       const Dr = isla && c.tipo !== 'abierto' ? Dk - T : Dk; // isla: las repisas llegan hasta la puerta empotrada
       // repisa fija = justa y atornillada; móvil = 2 mm más corta de ancho y 1 cm menos de fondo (dueño, 2026-11-25)
+      const perdido = bols.filter((b) => b.col === c.col && b.fila === c.fila).reduce((s, b) => s + b.libre + T, 0), wr = wi - perdido; // las repisas no entran al bolsillo
       if (c.tipo !== 'cajon') nivelesRepisa(c).forEach((y, i) => { const fija = repisaFija(m, c, i);
         add(`${k}|rep|${i}`, `Repisa ${i + 1} (${fija ? 'fija, justa' : 'móvil, más corta'})`,
-          mat(`${k}|rep|${i}`, mat(`${k}|rep`, mat('cuerpo', cuerpoDef))), fija ? wi : wi - .2, fija ? Dr : Dr - 1, { ancho: 1, alto: 0 }); });
+          mat(`${k}|rep|${i}`, mat(`${k}|rep`, mat('cuerpo', cuerpoDef))), fija ? wr : wr - .2, fija ? Dr : Dr - 1, { ancho: 1, alto: 0 }); });
       if (divsH.some((d) => d.col === c.col && d.fila === c.fila)) { // división fija bajo esta sección (justa, atornillada)
         add(`${k}|div`, conCanto('División horizontal (fija, justa)', `${k}|div`), mat(`${k}|div`, mat('cuerpo', cuerpoDef)), wi, Dk, { ancho: 1, alto: 0 }, 'tablero', { ...(isla ? { canto_color: 1 } : {}), ...cantoDe(`${k}|div`) });
       }
@@ -369,7 +379,7 @@ export function despiece(modelo) {
       if (c.tipo === 'puerta') {
         add(k, 'Puerta', frente, fw, fh, c4);
         const f = frenteDe(m, c.col, c.fila) || {};
-        if (esAbatible(f)) abatibles(c, f, 1); else bisagras(c, f.bisagra === 'derecha' ? c.x1 : c.x0);
+        if (esEscondida(f) && !isla) rectas(1); else if (esAbatible(f)) abatibles(c, f, 1); else bisagras(c, f.bisagra === 'derecha' ? c.x1 : c.x0);
       }
       if (c.tipo === 'puerta_doble') {
         const { hojas: n, hoja: hw } = medidaFrente(m, c);
@@ -377,12 +387,12 @@ export function despiece(modelo) {
           add(k, `Puerta (hoja ${i + 1} de ${n})`, frente, hw, fh, c4, 'tablero', { hoja: i });
           const sinDiv = new Set(((frenteDe(m, c.col, c.fila) || {}).sin_div || []).map(Number)); // las que se quitaron: 3 mm entre hojas
           if (isla && i > 0 && !sinDiv.has(i)) add(`${k}|dh${i}`, conCanto('División entre puertas (fija a la base, la trasera y el soporte)', `${k}|dh${i}`), mat(`${k}|dh${i}`, mat(`${k}|div`, mat('cuerpo', cuerpoDef))), Dk, r1(fh + 2 * LUZ), { ancho: 0, alto: 1 }, 'tablero', { canto_color: 1, ...cantoDe(`${k}|dh${i}`) });
-          if (esAbatible(frenteDe(m, c.col, c.fila))) continue; // sus bisagras van arriba o abajo (abajo)
+          if (esAbatible(frenteDe(m, c.col, c.fila)) || (esEscondida(frenteDe(m, c.col, c.fila)) && !isla)) continue; // se cuentan abajo
           if (i === 0) bisagras(c, c.x0); else if (i === n - 1) bisagras(c, c.x1);
           else { herrajes.bisagras += 2; herrajes.bisagras_semicurvas += 2; } // hoja del medio: abre hacia otra puerta
         }
         const fd = frenteDe(m, c.col, c.fila);
-        if (esAbatible(fd)) abatibles(c, fd, n);
+        if (esEscondida(fd) && !isla) rectas(n); else if (esAbatible(fd)) abatibles(c, fd, n);
       }
       if (c.tipo === 'panel') add(k, 'Panel fijo', frente, fw, fh, c4);
       if (c.tipo === 'cajon') {
