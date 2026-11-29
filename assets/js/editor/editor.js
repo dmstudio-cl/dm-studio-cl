@@ -1860,7 +1860,7 @@ function avisoEscondida(m, col, fila) {
   const c = celdas(m).find((k) => k.col === col && k.fila === fila), b = bolsillos(m).filter((k) => k.col === col && k.fila === fila); if (!c || !b.length) return '';
   const F = medidaFrente(m, c), fondo = cuerpoDe(m).m.profundidad - .3 - 2, corr = [25, 30, 35, 40, 45, 50, 55, 60].filter((l) => l <= fondo).pop() || 25;
   const util = c.w - b.reduce((s, k) => s + k.libre + tablero(m), 0);
-  return `<p class="ed-ayuda">Por puerta: división del bolsillo, tira de las bisagras, 2 bisagras rectas y 1 juego de correderas de ${corr} cm. Quedan unos ${cm(Math.max(0, util))} cm de ancho útil.${F.hoja > corr ? ` <b>La puerta (${cm(F.hoja)} cm) es más ancha que la corredera: no entra completa.</b>` : ''}</p>`;
+  return `<p class="ed-ayuda">La tira de las bisagras lleva tapacanto en sus 4 cantos: Imperial la corta del ancho que indicas (mínimo 10 cm). Por puerta: división del bolsillo, tira, 2 bisagras rectas y 1 juego de correderas de ${corr} cm. Quedan unos ${cm(Math.max(0, util))} cm de ancho útil.${F.hoja > corr ? ` <b>La puerta (${cm(F.hoja)} cm) es más ancha que la corredera: no entra completa.</b>` : ''}</p>`;
 }
 const nombreFrente = (f) => (esTablas(f) ? 'Cajón de tablas' : esEscondida(f) ? (f.tipo === 'puerta_doble' ? 'Puertas escondidas' : 'Puerta escondida') : TIPOS_FRENTE[f.tipo] || f.tipo);
 // Frente de más abajo de una columna (el que define la cota de abajo)
@@ -2999,7 +2999,7 @@ function props() {
       <div class="ed-campos">
         ${opciones('f.tipo', 'Tipo', f.tipo, TIPOS_FRENTE, 'ancho2')}
         ${tieneBis && m.tipo !== 'isla' ? opciones('f.escondida', 'Apertura', f.escondida ? '1' : '', { '': 'Normal', 1: 'Escondida (se guarda en un bolsillo)' }, 'ancho2') : ''}
-        ${esc2 ? num('f.bolsillo', 'Ancho libre del bolsillo', f.bolsillo || BOLSILLO, { min: 3 }) + num('f.tira', 'Tira de las bisagras', f.tira || TIRA, { min: 3 }) : ''}
+        ${esc2 ? num('f.bolsillo', 'Ancho libre del bolsillo', f.bolsillo || BOLSILLO, { min: 3 }) + num('f.tira', 'Tira: ancho de corte', f.tira || TIRA, { min: 3 }) : ''}
         ${esc2 && f.tipo === 'puerta' ? opciones('f.bisagra', 'Lado del bolsillo (bisagras)', f.bisagra === 'derecha' ? 'derecha' : 'izquierda', { izquierda: 'Izquierda', derecha: 'Derecha' }, 'ancho2') : ''}
         ${tieneBis && !esc2 ? opciones('f.bisagra', 'Bisagra', f.tipo === 'puerta_doble' && !ab ? 'izquierda' : f.bisagra || 'izquierda', f.tipo === 'puerta_doble' ? { izquierda: 'A los lados (abren desde el centro)', arriba: 'Arriba (abatibles)', abajo: 'Abajo (abatibles)' } : { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo (abatible)' }, 'ancho2') : ''}
         ${ab && f.bisagra === 'arriba' ? opciones('f.pistones', 'Pistones a gas por hoja', String(f.pistones == null ? 2 : f.pistones), { 2: '2 (uno a cada lado)', 1: '1', 0: 'Sin pistón' }, 'ancho2') : ''}
