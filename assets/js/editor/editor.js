@@ -841,7 +841,9 @@ function bloqueLuces(m) {
   else if (sel.tipo === 'frente') acciones = `<button data-a="luz+esp" class="ed-primario">+ Una luz en cada espacio (${(k?.repisas || 0) + 1})</button>${k?.tipo !== 'abierto' ? '' : ''}`;
   else if (sel.tipo === 'cubierta') acciones = `<button data-a="luz+cub" class="ed-primario">+ Luz bajo la cubierta (${LADOS_CUB[ladoVuelo(m)]})</button>`;
   else acciones = Object.entries(LADOS_MUEBLE).map(([l, n]) => `<button data-a="luz+:${l}">+ ${n}</button>`).join('');
-  const luces = lucesDeSel(m);
+  const esq = m.tipo === 'esquinero'; // en un esquinero, las del mueble completo van en L: bajo y sobre
+  if (esq) acciones = ['abajo', 'arriba'].map((l) => `<button data-a="luz+:${l}">+ ${LADOS_MUEBLE[l]}</button>`).join('');
+  const luces = esq ? (m.luces || []).filter((L) => L.en === 'modulo') : lucesDeSel(m);
   return `<div class="ed-luces"><p class="sub">Iluminación LED</p>
     <div class="ed-luz-tonos">${Object.entries(TONOS_LUZ).map(([t, [n, rgb]]) => `<button data-a="tono:${t}"${tonoLuz === t ? ' class="ed-primario"' : ''}><i style="background:rgb(${rgb})"></i>${n}</button>`).join('')}</div>
     <div class="ed-botones">${acciones}${luces.length > 1 ? '<button data-a="luces-quitar" class="peligro">Quitar estas luces</button>' : ''}</div>
@@ -898,7 +900,7 @@ function panelLuces() {
   const m = muebleConLuz(), abierto = !!m && !lucesPlegado, antes = !tabLuces.hidden;
   tabLuces.hidden = !abierto; abrirLuces.hidden = !m || abierto; $('.ed-main').classList.toggle('con-luces', abierto);
   tabLuces.innerHTML = abierto ? `<div class="ed-sets-cab"><b>Luces</b><button type="button" data-luces-cerrar title="Plegar las luces">‹ Ocultar</button></div>
-    <p class="ed-ayuda">${esc(m.nombre)}</p>${bloqueLuzPlaca(m)}${m.tipo === 'esquinero' ? '' : bloqueLuces(m)}` : '';
+    <p class="ed-ayuda">${esc(m.nombre)}</p>${bloqueLuzPlaca(m)}${bloqueLuces(m)}` : '';
   if (antes !== abierto) setTimeout(() => { encuadrar(true); dibujarPlano(); flechas?.pintar(); }, 260); // el dibujo toma el espacio nuevo
 }
 function plegarLuces(si) { lucesPlegado = si; try { localStorage.setItem('dm-editor-luces', si ? 'cerrado' : 'abierto'); } catch (e) {} panelLuces(); }
