@@ -296,9 +296,12 @@ const CARAS_DE_PLANO = [['left', 'right'], ['top', 'bottom'], ['front', 'back']]
 // caja = { x, y, z, w, h, d } de la placa, en las coordenadas del grupo del mueble
 export function geometriaLuz(caja, L) {
   const tam = [caja.w, caja.h, caja.d], centro = [caja.x || 0, caja.y || 0, caja.z || 0], cara = CARAS_LUZ[L.cara] ? L.cara : 'front';
-  const { n, na, u, v } = ejesLuz(tam, cara, L.giro), lado = n[na];
-  const enCara = centro[na] + lado * tam[na] / 2, margen = Math.min(3, tam[v] / 2);
-  const pv = L.pos === 'inicio' ? centro[v] - tam[v] / 2 + margen : L.pos === 'centro' ? centro[v] : centro[v] + tam[v] / 2 - margen;
+  let { n, na, u, v } = ejesLuz(tam, cara, L.giro);
+  // brazo de una pieza en L (esquinero): la tira corre a lo largo del brazo, no por su lado más largo
+  if (caja.eje != null && caja.eje !== na) { const otro = 3 - na - caja.eje; u = L.giro ? otro : caja.eje; v = u === caja.eje ? otro : caja.eje; }
+  const lado = n[na], enCara = centro[na] + lado * tam[na] / 2, margen = Math.min(3, tam[v] / 2);
+  const pos0 = caja.invertir && v === 0 && L.pos !== 'centro' ? (L.pos === 'inicio' ? 'fin' : 'inicio') : L.pos; // «adelante» del brazo 2 mira al otro lado
+  const pv = pos0 === 'inicio' ? centro[v] - tam[v] / 2 + margen : pos0 === 'centro' ? centro[v] : centro[v] + tam[v] / 2 - margen;
   const caja3 = (vals) => ({ w: vals[0], h: vals[1], d: vals[2] }), pos = (vals) => ({ x: vals[0], y: vals[1], z: vals[2] });
   const arma = (t, c) => ({ ...caja3(t), ...pos(c) }), t = [0, 0, 0], c = [0, 0, 0];
   const poner = (eje, medida, en) => { t[eje] = medida; c[eje] = en; };
@@ -309,6 +312,24 @@ export function geometriaLuz(caja, L) {
   const salida = 45; poner(u, tam[u], centro[u]); poner(v, .01, pv); poner(na, salida, enCara + lado * salida / 2);
   const haz = arma(t, c);                       // haz que sale de la cara
   return { cara, na, u, v, lado, tira, sobre, haz };
+}
+// Base o techo de un esquinero: 2 brazos que siguen la L, y las tiras se juntan en el rincón
+export function brazosEsquinero(m, caja) {
+  const g = geoEsquinero(cuerpoDe(m).m), cu = cuerpoDe(m), { W, L, fa, xb } = g;
+  const brazo = (x0, x1, z0, z1, extra) => { const [a, b] = [g.X(x0), g.X(x1)].sort((p, q) => p - q); return { y: caja.y, h: caja.h, x: cu.dx + (a + b) / 2, w: b - a, z: cu.dz + (z0 + z1) / 2, d: z1 - z0, ...extra }; };
+  return [brazo(0, xb + 4, 0, fa, { eje: 0 }), brazo(xb, W, fa - 4, L, { eje: 2, invertir: !g.izq })];
+}
+// Una trasera lleva soportes por delante: la luz de esa cara se mide sobre lo que queda a la vista entre ellos
+export function areaLibre(c, cara, soportes) {
+  if (cara === 'top' || cara === 'bottom') return c;
+  const [k, o, ow] = cara === 'left' || cara === 'right' ? ['x', 'z', 'd'] : ['z', 'x', 'w'], lado = cara === 'left' || cara === 'back' ? -1 : 1;
+  let y0 = c.y - c.h / 2, y1 = c.y + c.h / 2;
+  for (const s of soportes) {
+    if ((s[k] - c[k]) * lado <= 0 || Math.abs(s[o] - c[o]) >= (s[ow] + c[ow]) / 2 - .5) continue; // al otro lado de la placa o a un costado
+    const a = s.y - s.h / 2, b = s.y + s.h / 2;
+    if (b >= y1 - 3 && a < y1) y1 = a; else if (a <= y0 + 3 && b > y0) y0 = b;
+  }
+  return y1 - y0 > 6 ? { ...c, y: (y0 + y1) / 2, h: y1 - y0 } : c;
 }
 function dibujarLuzPlaca(G, caja, L) {
   const rgb = (TONOS_LUZ[L.tono] || TONOS_LUZ.calida)[1], a = Math.max(.15, Math.min(1, L.intensidad == null ? .8 : +L.intensidad));
@@ -1025,7 +1046,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     };
     let G0 = st.group({ x: +orig.x, y: +orig.elevacion, z: +orig.z, ry: +orig.rotacion || 0 });
     const lucesPlaca = (orig.luces || []).filter((L) => String(L?.en).startsWith('p:'));
-    if (lucesPlaca.length) { const cajas = []; conLuz.push({ id, grupo: G0, cajas, luces: lucesPlaca }); G0 = registrarCajas(G0, cajas); }
+    if (lucesPlaca.length) { const cajas = []; conLuz.push({ id, mueble: orig, grupo: G0, cajas, luces: lucesPlaca }); G0 = registrarCajas(G0, cajas); }
     if (Object.keys(m.materiales || {}).some((k) => k.includes('|canto:'))) G0 = conCantos(G0, m, mats); // tapacantos por borde
     if (orig.recortes) G0 = conRecortes(G0, orig); // traseras y placas con medidas propias
     const G = m === orig ? G0 : G0.group({ x: cu.dx, y: cu.dy, z: cu.dz });
@@ -1261,7 +1282,12 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M);
     }
   });
-  if (ver('luces')) for (const x of conLuz) for (const L of x.luces) for (const c of x.cajas) if (c.ref === `${x.id}|${String(L.en).slice(2)}`) dibujarLuzPlaca(x.grupo, c, L);
+  if (ver('luces')) for (const x of conLuz) for (const L of x.luces) {
+    const sub = String(L.en).slice(2), suyas = x.cajas.filter((c) => c.ref === `${x.id}|${sub}`);
+    const enL = x.mueble.tipo === 'esquinero' && /^cuerpo\|(piso|techo)$/.test(sub) && suyas.length;
+    const sop = /^cuerpo\|fondo/.test(sub) ? x.cajas.filter((c) => c.ref.startsWith(`${x.id}|soporte|`)) : null;
+    for (const c of enL ? brazosEsquinero(x.mueble, suyas[0]) : suyas) dibujarLuzPlaca(x.grupo, sop ? areaLibre(c, L.cara || 'front', sop) : c, L);
+  }
   // Esquinero sin solución elegida: pin rojo «?» sobre el rincón (como los pines de comentarios)
   for (const m of modelo.modulos) {
     if (m?.tipo !== 'esquinero' || geoEsquinero(m).sol) continue;
