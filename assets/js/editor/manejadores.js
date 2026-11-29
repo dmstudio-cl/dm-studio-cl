@@ -6,6 +6,7 @@
 import { girar, celdas, cuerpoDe, fondoTotal, cajaPieza, recorteDe, margenPieza, admiteRecorte, cubiertaDe, marcoZocalo, CT } from './modelo.js';
 import { ubicar } from './secciones.js';
 import { geoEsquinero, frentesEsquinero, hojasEditables } from './esquinero.js';
+import { frenteCajonEnUnion } from './union.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const cm = (v) => `${r1(v)}`.replace('.', ',');
@@ -130,12 +131,13 @@ function delEsquinero(m, sel, ed, mas) {
     const nFuera = A ? [s, 0, 0] : [0, 0, 1], nDentro = nFuera.map((v) => -v);
     const cajon = (quien, id) => { // el frente del cajón de ese esquinero: si crece, la puerta se achica
       const o = quien === m.id ? m : ed.modelo().modulos.find((x) => x.id === quien); if (!o) return;
-      return { valor: geoEsquinero(o).ld, poner: (x, v) => { const t = x.id === quien ? x : ed.modelo().modulos.find((y) => y.id === quien); if (v < 20) return ed.aviso('El frente del cajón mide al menos 20 cm.'); const antes = t.frente_cajon; t.frente_cajon = r1(v); const real = geoEsquinero(t).ld; if (Math.abs(real - v) > .05) { if (antes == null) delete t.frente_cajon; else t.frente_cajon = antes; return ed.aviso(`El frente del cajón de «${t.nombre}» llega hasta ${cm(real)} cm con esos largos.`); } return undefined; }, id };
+      return { valor: geoEsquinero(o).ld, poner: (x, v) => { const t = x.id === quien ? x : ed.modelo().modulos.find((y) => y.id === quien); const no = frenteCajonEnUnion(ed.modelo(), t, v); return no ? ed.aviso(no) : undefined; }, id };
     };
     if (hoja.central) { // puerta compartida: cada borde es la diagonal de uno de los 2 esquineros
       const propio = cajon(m.id, 'cajon-propio'), otro = cajon(m.union.con, 'cajon-otro');
-      if (propio) mas(propio.id, fin(A ? hoja.s1 : hoja.s0), nDentro, 'Frente del cajón', propio.valor, propio.poner, { signo: -1 });
-      if (otro) mas(otro.id, fin(A ? hoja.s0 : hoja.s1), nFuera, 'Frente del cajón del otro', otro.valor, otro.poner, { signo: -1 });
+      const dos = String(m.union_hojas) === '2', mia = hoja.bisagra === (A ? 's1' : 's0'); // con 2 puertas, cada una toca una sola diagonal
+      if (propio && (!dos || mia)) mas(propio.id, fin(A ? hoja.s1 : hoja.s0), nDentro, 'Frente del cajón', propio.valor, propio.poner, { signo: -1 });
+      if (otro && (!dos || !mia)) mas(otro.id, fin(A ? hoja.s0 : hoja.s1), nFuera, 'Frente del cajón del otro', otro.valor, otro.poner, { signo: -1 });
       return;
     }
     const he = hojasEditables(cu.m, g);
