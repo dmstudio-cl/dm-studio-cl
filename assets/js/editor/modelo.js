@@ -988,7 +988,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     const propioE = (...claves) => { for (const k of claves) { const mid = m.materiales?.[k]; const bg = mid && mats.material?.(mid); if (bg) return { bg }; } return null; };
     const deMaterial = (v) => { const bg = mats.material?.(String(v).replace(/^durolac:/, '')); return bg ? { bg } : null; };
     if (m.tipo === 'esquinero') {
-      const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, deMaterial, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: interior?.id === m.id ? interior : null };
+      const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, deMaterial, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: interior?.id === m.id ? interior : interior && m.union?.con === interior.id ? { id: m.id, abiertos: [] } : null }; // el que comparte compartimento también muestra su interior
       dibujarEsquinero(G, m, oe);
       if (ver('cubierta') && interior?.id !== m.id) { // la cubierta va sobre la medida completa (con las placas)
         dibujarEsquinero(G0, orig, { ...oe, ver: (k) => k === 'cubierta', interior: null });

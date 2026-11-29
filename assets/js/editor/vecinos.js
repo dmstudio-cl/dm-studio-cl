@@ -190,6 +190,7 @@ export function agregarSeccion(modelo, e, l, ancho = 40) {
   if (!e.solucion) return { error: 'Primero elige el tipo de esquina.' };
   if (e.aereo) return { error: 'El esquinero aéreo todavía no lleva secciones en sus lados.' };
   if (modelo.modulos.some((m) => m.anexo?.esq === e.id && m.anexo.lado === l)) return { error: 'Ese lado ya tiene una sección: tócala para editarla.' };
+  if (e.union?.lado === l) return { error: 'Ese lado comparte su compartimento con otro space corner: sepáralos para agregar una sección.' };
   if (e.solucion !== '3') return seccionDespuesDeHoja(modelo, e, l, ancho);
   const g = geoEsquinero(e), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + .15, largo = l === 'a' ? +e.ancho : +e.profundidad;
   const max = Math.floor((largo - base0 - .3 - 35) * 10) / 10;
@@ -224,6 +225,7 @@ export const tieneVecinos = (modelo, e) => !!(e.absorbido_a || e.absorbido_b || 
 // Tipos que se ofrecen (dueño, 2026-11-26): agrupado con basales, todos los que se pueden armar reacomodando a los
 // vecinos (que se achican, pasan a puerta o se quitan); sin vecinos, los que calzan con sus medidas.
 export function tiposPosibles(modelo, e) {
+  if (e.union) return [e.solucion]; // compartimento compartido: el tipo no se cambia mientras estén unidos
   if (!tieneVecinos(modelo, e)) return solucionesQueCalzan(e);
   return (e.aereo ? ORDEN_AEREO : ORDEN_SOLUCIONES).filter((sol) => {
     if (sol === e.solucion) return true;
