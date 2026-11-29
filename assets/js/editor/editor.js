@@ -2,7 +2,7 @@
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { createStage } from '../css3d/engine.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
-import { divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
+import { esTablas, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
@@ -2321,13 +2321,14 @@ function ubicarTirador(m, ci, fi, modeloT, punto = null) {
   const t = { id: uid('t'), modelo: modeloT, color: 'negro', col: ci, fila: fi, dx: 0, dy: 0, rot: 0 };
   const largo = /barra/.test(modeloT);
   if (punto) { t.dx = snap(punto.x - c.x, .5); t.dy = snap(punto.y - c.y, .5); }
+  else if (esTablas(f)) t.dy = Math.max(0, snap(c.h / 2 - (largo ? def.largo / 2 : 0) - 6, .5)); // vertical, arriba
   else if (f.tipo === 'cajon') t.dy = Math.max(0, snap(c.h / 2 - 7, .5));
   else if (f.tipo === 'puerta' || f.tipo === 'puerta_doble') {
     const lado = f.bisagra === 'derecha' ? -1 : 1;
     t.dx = snap(lado * (c.w / 2 - 4), .5);
     t.dy = snap((puertaAlta(m, c) ? -1 : 1) * (c.h / 2 - (largo ? def.largo / 2 : 0) - 6), .5); // aéreos y puertas sobre 140 cm: abajo
   }
-  if (largo && f.tipo !== 'cajon') t.rot = 90;
+  if (largo && (f.tipo !== 'cajon' || esTablas(f))) t.rot = 90;
   if (Math.abs(t.dx) < 1) t.dx = 0; if (Math.abs(t.dy) < 1) t.dy = 0;
   return t;
 }
@@ -2738,7 +2739,7 @@ biblio.addEventListener('pointerdown', (e) => {
 // ===================== panel de capas (árbol) =====================
 function arbol() {
   const fuera = fueraCliente();
-  const tipoN = (f) => TIPOS_FRENTE[f.tipo] || f.tipo;
+  const tipoN = (f) => (esTablas(f) ? 'Cajón de tablas' : TIPOS_FRENTE[f.tipo] || f.tipo);
   const act = (s) => (sel && JSON.stringify(s) === JSON.stringify(sel) ? ' aria-current="true"' : '');
   const btn = (s, cls, html) => `<button class="${cls}" data-sel='${esc(JSON.stringify(s))}'${act(s)}>${html}</button>`;
   const W = murosDe(modelo.espacio);
@@ -2979,11 +2980,13 @@ function props() {
     const u = ubicar(m, sel.col, sel.fila), col = u?.columna, f = u?.frente;
     if (!f || esSub(f)) { sel = { tipo: 'modulo', m: m.id }; return props(); }
     const tieneBis = f.tipo === 'puerta' || f.tipo === 'puerta_doble', ab = esAbatible(f);
-    h = `<p class="tit">${esc(TIPOS_FRENTE[f.tipo] || f.tipo)}</p><p class="sub">Columna ${sel.col + 1} · ${nombreFila(sel.fila)}</p>
+    h = `<p class="tit">${esc(esTablas(f) ? 'Cajón de tablas' : TIPOS_FRENTE[f.tipo] || f.tipo)}</p><p class="sub">Columna ${sel.col + 1} · ${nombreFila(sel.fila)}</p>
       <div class="ed-campos">
         ${opciones('f.tipo', 'Tipo', f.tipo, TIPOS_FRENTE, 'ancho2')}
         ${tieneBis ? opciones('f.bisagra', 'Bisagra', f.tipo === 'puerta_doble' && !ab ? 'izquierda' : f.bisagra || 'izquierda', f.tipo === 'puerta_doble' ? { izquierda: 'A los lados (abren desde el centro)', arriba: 'Arriba (abatibles)', abajo: 'Abajo (abatibles)' } : { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo (abatible)' }, 'ancho2') : ''}
         ${ab && f.bisagra === 'arriba' ? opciones('f.pistones', 'Pistones a gas por hoja', String(f.pistones == null ? 2 : f.pistones), { 2: '2 (uno a cada lado)', 1: '1', 0: 'Sin pistón' }, 'ancho2') : ''}
+        ${f.tipo === 'cajon' ? opciones('f.caja', 'Tipo de cajón', f.caja || '', { '': 'Normal', tablas: 'De tablas (vertical)' }, 'ancho2') : ''}
+        ${esTablas(f) ? num('f.travesano', 'Alto de los travesaños', f.travesano || TRAVESANO, { min: 3 }) : ''}
         ${f.tipo === 'cajon' ? opciones('f.montaje', 'Frente del cajón', f.montaje || 'sobre', { sobre: 'Sobre los cantos (como una puerta)', dentro: 'Dentro de las separaciones' }, 'ancho2') : ''}
         ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', u.padre ? 'Ancho de esta parte' : 'Ancho de columna', col.ancho)}
       </div>
@@ -3331,6 +3334,11 @@ function aplicarCampo(m, k, v, s = {}) {
       for (const t of m.tiradores || []) if (t.col === s.col && t.fila === s.fila && ((v === 'izquierda' && +t.dx < 0) || (v === 'derecha' && +t.dx > 0))) t.dx = -t.dx;
     }
     if (k === 'f.montaje') { if (v === 'dentro') fr[i].montaje = 'dentro'; else delete fr[i].montaje; }
+    if (k === 'f.caja') { // cambia la orientación del tirador
+      if (v === 'tablas') fr[i].caja = 'tablas'; else { delete fr[i].caja; delete fr[i].travesano; }
+      if ((m.tiradores || []).some((t) => t.col === s.col && t.fila === s.fila)) rehacerTiradores(m, s.col, s.fila);
+    }
+    if (k === 'f.travesano') { if (v < 3) return aviso('Un travesaño mide al menos 3 cm.'); if (+v === TRAVESANO) delete fr[i].travesano; else fr[i].travesano = v; }
     if (k === 'f.alto') { // el vecino de abajo (o de arriba si es el último) absorbe la diferencia
       const j = i < fr.length - 1 ? i + 1 : i - 1;
       if (j < 0) return aviso(u?.padre ? 'Esta sección ocupa todo el alto de su parte: cambia el alto de la fila completa.' : 'Este frente ocupa todo el alto: cambia el alto del módulo.');

@@ -151,6 +151,8 @@ collections:
                   - { label: Bisagra, name: bisagra, widget: select, default: izquierda, options: [izquierda, derecha, arriba, abajo], required: false }
                   - { label: Frente del cajón, name: montaje, widget: select, options: [sobre, dentro], required: false, hint: "sobre = sobre los cantos (como una puerta); dentro = dentro de las separaciones" }
                   - { label: Repisas, name: repisas, widget: number, value_type: int, required: false }
+                  - { label: Tipo de cajón, name: caja, widget: select, options: [tablas], required: false, hint: "Vacío = normal; tablas = cajón vertical con travesaños" }
+                  - { label: Alto de los travesaños (cajón de tablas, cm), name: travesano, widget: number, value_type: float, required: false }
                   - { label: Hojas (puertas de la sección), name: hojas, widget: number, value_type: int, required: false }
                   - { label: Partes de una fila dividida (tipo «sub»; lo arma el editor), name: columnas, widget: hidden, required: false }
           - label: Tiradores (ubicados en el editor)

@@ -23,6 +23,7 @@ export const SETS = [ // filas de arriba hacia abajo; la que no trae alto se rep
   { id: 'abierto-2', grupo: 'Abiertos', nombre: 'Abierto con 2 repisas', filas: [{ tipo: 'abierto', repisas: 2 }] },
   { id: 'largo-puerta', grupo: 'Largos (todo el alto)', nombre: 'Puerta larga', largo: true, ancho: 15, filas: [puerta('izquierda')] },
   { id: 'largo-hueco', grupo: 'Largos (todo el alto)', nombre: 'Hueco largo', largo: true, ancho: 15, filas: [{ tipo: 'abierto', repisas: 2 }] },
+  { id: 'largo-tablas', grupo: 'Largos (todo el alto)', nombre: 'Cajón de tablas', largo: true, ancho: 15, filas: [{ tipo: 'cajon', caja: 'tablas' }] },
 ];
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -52,7 +53,10 @@ export function silueta(set) {
       else if (bis === 'derecha') s += apertura([[x0, a], [x1, m], [x0, b]]) + l(x0 + 4, m - 7, x0 + 4, m + 7);
       else s += apertura([[x1, a], [x0, m], [x1, b]]) + l(x1 - 4, m - 7, x1 - 4, m + 7);
     };
-    if (f.tipo === 'cajon') s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2 - 8, a + Math.min(5, (b - a) / 2), W / 2 + 8, a + Math.min(5, (b - a) / 2))}`;
+    if (f.caja === 'tablas') { // frente alto con tirador vertical; atrás, los travesaños
+      s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2, a + 6, W / 2, a + 22)}`;
+      for (const q of [.5, .96]) s += l(3, a + (b - a) * q - 2, W - 3, a + (b - a) * q - 2, 'repisa');
+    } else if (f.tipo === 'cajon') s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2 - 8, a + Math.min(5, (b - a) / 2), W / 2 + 8, a + Math.min(5, (b - a) / 2))}`;
     else if (f.tipo === 'puerta_doble') { hoja(1, W / 2 - .5, 'izquierda'); hoja(W / 2 + .5, W - 1, 'derecha'); }
     else if (f.tipo === 'puerta') hoja(1, W - 1, f.bisagra);
     else { s += `<rect class="hueco" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>`; for (let i = 1; i <= f.repisas; i++) s += l(1, a + ((b - a) * i) / (f.repisas + 1), W - 1, a + ((b - a) * i) / (f.repisas + 1), 'repisa'); }
