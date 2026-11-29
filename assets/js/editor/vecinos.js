@@ -96,6 +96,7 @@ export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
   // (dueño, 2026-11-28) en el 1, 2a y 2b, al ajustar medidas sin cambiar el tipo, las secciones se quedan dentro del
   // esquinero (no son vecinos); al cambiar de tipo vuelven a ser basales sueltos, como en el space corner
   const conservar = sol === e.solucion && sol !== '3';
+  const aMano = !!medidas && sol === e.solucion; // se escribió una medida (no es un cambio de tipo)
   const grupo = e.grupo ? modelo.modulos.filter((x) => x.grupo === e.grupo && x !== e && !x.artefacto && x.tipo !== 'esquinero' && (x.tipo === 'aereo') === !!e.aereo && !(conservar && x.anexo?.esq === e.id)) : [];
   const vec = { a: null, b: null };
   for (const b of grupo) { const l = b.anexo?.esq === e.id ? b.anexo.lado : ladoDelEsquinero(e, b); if (l && !vec[l]) vec[l] = b; }
@@ -107,9 +108,10 @@ export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
     return [];
   }
   const largo = (l) => (l === 'a' ? +e.ancho : +e.profundidad), fijar = (l, v) => { if (l === 'a') anchoEsquinero(e, r1(v)); else e.profundidad = r1(v); };
-  const total = {}, antes = {}, avisos = [];
+  const total = {}, antes = {}, avisos = [], libreAntes = {};
   for (const l of ['a', 'b']) { // 1) largo del muro, y el vecino vuelve a ser un basal suelto
     const b = vec[l], guardado = e[`absorbido_${l}`];
+    libreAntes[l] = guardado?._libre;
     // un basal que se quitó (tipos que no lo absorben) guarda el largo que le quedaba en el muro: espacio libre
     total[l] = largo(l) + (b && !b.anexo ? +b.ancho : 0) + (!b && guardado?._libre != null ? +guardado._libre : 0);
     if (b?.anexo) { Object.assign(b, b.anexo.antes); delete b.anexo; }
@@ -140,6 +142,12 @@ export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
     const g = geoEsquinero(e), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + .15; // largo del lado hasta donde parte la puerta lateral
     const S = total[l] - base0, sm = (b.columnas || []).reduce((s, c) => s + minColumna(c), 0) || MIN_CAJON_VECINO;
     let d = Math.min(60, Math.max(35, largo(l) - base0 - .3)), wx = S - d - .3; // la puerta lateral se queda como estaba, si cabe
+    if (aMano && wx < sm - .05) { // (dueño, 2026-11-29) la medida escrita se respeta: lo que no alcanza para el basal queda libre
+      const c = JSON.parse(JSON.stringify(b)); delete c.anexo; c._libre = r1(w); e[`absorbido_${l}`] = c; // negativo = se pasa del muro (se recuerda su largo)
+      modelo.modulos.splice(modelo.modulos.indexOf(b), 1);
+      if (Math.abs(w) > .05 && Math.abs(w - (libreAntes[l] ?? 1e9)) > .15) avisos.push(w > 0 ? `quedan ${cm(w)} cm libres en el muro junto al lado ${l === 'a' ? 1 : 2}` : `el lado ${l === 'a' ? 1 : 2} se pasa ${cm(-w)} cm del largo que tenía el muro`);
+      continue;
+    }
     if (wx < sm) { d = S - .3 - sm; wx = sm; }
     fijar(l, total[l]);
     if (d >= 35) { // a continuación de la puerta lateral, lo que tenía el basal (anexo)

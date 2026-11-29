@@ -321,7 +321,7 @@ export function cajaPieza(m, k) {
   const r = /^f\|(\d+)\|(\d+)\|rep\|(\d+)$/.exec(k);
   if (r) {
     const c = celdas(b).find((x) => x.col === +r[1] && x.fila === +r[2]); if (!c) return null;
-    const fr = frenteDe(b, c.col, c.fila), atras = traseraMelamina(b) ? T : CHOLGUAN, fija = repisaFija(b, fr, +r[3]);
+    const atras = traseraMelamina(b) ? T : CHOLGUAN, fija = repisaFija(b, c, +r[3]);
     return en(c.x0 + (c.x0 < .05 ? T : T / 2), c.x1 - (c.x1 > W - .05 ? T : T / 2), c.y0, c.y1, atras, +b.profundidad - (fija ? 0 : 1));
   }
   return null;

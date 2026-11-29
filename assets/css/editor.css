@@ -334,11 +334,6 @@ body.ed { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto
 .ed-luz { display: grid; grid-template-columns: 14px 1fr auto 80px auto; align-items: center; gap: 6px; font-size: .76rem; }
 .ed-luz select { font-size: .72rem; }
 
-/* manija para extruir la cubierta en 3D */
-.ed-extruir { position: absolute; z-index: 6; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
-  background: var(--red-accent); color: #fff; font: 600 .8rem/1 var(--mono); cursor: ew-resize; box-shadow: 0 4px 14px rgba(0, 0, 0, .5); touch-action: none; user-select: none; }
-.ed-extruir span { font-size: 1rem; }
-
 /* aviso de versión nueva y listones */
 .ed-version { position: fixed; z-index: 80; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 10px 14px; border-radius: 12px; background: var(--red-accent); color: #fff; font-size: .85rem; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
@@ -569,3 +564,13 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-set svg .resto, .ed-fantasma-set .resto { fill: none; stroke: rgba(236, 231, 221, .35); stroke-width: 1; stroke-dasharray: 3 3; }
 .ed-set svg .bolsillo, .ed-fantasma-set .bolsillo { stroke: var(--red-accent, #b4322e); stroke-width: 1.2; stroke-dasharray: 3 2; }
 .ed-set svg .flecha, .ed-fantasma-set .flecha { fill: none; stroke: var(--red-accent, #b4322e); stroke-width: 1.2; }
+/* flechas de extrusión (como en Shapr3D) */
+.ed-flechas { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+.ed-flechas button, .ed-flechas input { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; font: 500 .74rem/1 var(--mono, ui-monospace, monospace); }
+.ed-flechas button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; cursor: grab; touch-action: none; }
+.ed-flechas button i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #8a1c18; color: #fff; border: 2px solid #ece7dd; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.ed-flechas button svg { width: 18px; height: 18px; }
+.ed-flechas button span { padding: 4px 7px; white-space: nowrap; background: rgba(11, 11, 13, .88); color: var(--bone, #ece7dd); border: 1px solid var(--line-2); border-radius: 7px; }
+.ed-flechas button:hover i, .ed-flechas button:focus-visible i, .ed-flechas button.activa i { background: #b4322e; }
+.ed-flechas button.activa { cursor: grabbing; }
+.ed .ed-flechas input[type="number"] { width: 82px; padding: 6px; text-align: center; background: #0b0b0d; color: #fff; border: 1px solid #b4322e; border-radius: 7px; }
