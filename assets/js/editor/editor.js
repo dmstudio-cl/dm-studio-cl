@@ -2711,9 +2711,11 @@ function pintarBiblio() {
 }
 pintarBiblio();
 let codigosCholguan = null; // colores de cholguán de la configuración (se leen con la sesión de GitHub)
+let precioPlegable = null;
 let precioPiston = null; // null = precios sin cargar (sin sesión de GitHub)
 function aplicarPrecios(cfg) {
   if (cfg) precioPiston = +cfg.herrajes?.piston_gas || 0;
+  if (cfg) precioPlegable = +cfg.herrajes?.bisagra_plegable || 0;
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
   codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
   catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id);
@@ -3230,7 +3232,8 @@ function panelEsquinero(m) {
         <div class="ancho2">${bloqueCarasZocalo(m)}</div>`; })() : ''}
       ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; if (he.iguales) return num('esq_hoja_a', 'Hojas de la puerta en L (iguales)', cm(Math.max(he.a, he.b)).replace(',', '.')) + num('esq_diametro', 'Diámetro de las bandejas', cm(2 * bandejaGiratoria(g).r).replace(',', '.')); const t = g.sol === '3' ? 'Puerta lateral' : 'Hoja'; return num('esq_hoja_a', `${t} del lado 1`, cm(he.a).replace(',', '.')) + num('esq_hoja_b', `${t} del lado 2`, cm(he.b).replace(',', '.')); })()}
       ${g.sol === '1' ? num('soporte_alto', 'Alto de la barra delantera', g.sop) : ''}
-      ${g.sol === '2a' ? `<div class="ed-repisas ancho2"><span>Repisas en L</span><button data-a="esq-rep-" title="Quitar una repisa">−</button><b>${repisasL(m)}</b><button data-a="esq-rep+" title="Agregar una repisa">+</button></div>` : ''}
+      ${g.sol === '2c' ? opciones('bisagra_en', 'La puerta se abre desde', m.bisagra_en === 'b' ? 'b' : '', { '': 'Lado 1 (muro de atrás)', b: 'Lado 2 (muro del costado)' }, 'ancho2') + num('bis_mueble', 'Bisagras 165° al mueble', m.bis_mueble ?? 2, { u: 'un', step: 1 }) + num('bis_hojas', 'Bisagras entre hojas', m.bis_hojas ?? 2, { u: 'un', step: 1 }) : ''}
+      ${g.sol === '2a' || g.sol === '2c' ? `<div class="ed-repisas ancho2"><span>Repisas en L</span><button data-a="esq-rep-" title="Quitar una repisa">−</button><b>${repisasL(m)}</b><button data-a="esq-rep+" title="Agregar una repisa">+</button></div>` : ''}
       ${S?.niveles ? opciones('niveles', 'Cajones por lado', String(g.niveles), { 2: '2 cajones', 3: '3 cajones' }, 'ancho2') : ''}
       ${S?.frenteCajon ? num('frente_cajon', 'Frente del cajón (por lado)', g.ld) : ''}
       ${g.sol === '3' ? opciones('hojas_lateral', 'Hojas de la puerta lateral', String(m.hojas_lateral || 'auto'), { auto: 'Automático (2 sobre 60 cm)', 1: '1 hoja', 2: '2 hojas' }, 'ancho2') : ''}
@@ -3995,8 +3998,9 @@ function abrirDespiece() {
       ${(() => { // esquineros: platos giratorios, retenes (caja de 10) y ejes de acero (barra de 6 m)
         const E = d.esquineros || [], pl = E.reduce((s, e) => s + (+e.platos || 0), 0), rt = E.reduce((s, e) => s + (+e.retenes || 0), 0), br = E.reduce((s, e) => s + (+e.barra_cm || 0), 0);
         const pend = E.filter((e) => e.confirmar).length;
-        const b165 = E.reduce((s, e) => s + (+e.bisagras_165 || 0), 0);
+        const b165 = E.reduce((s, e) => s + (+e.bisagras_165 || 0), 0), bpl = E.reduce((s, e) => s + (+e.bisagras_plegables || 0), 0);
         return (b165 ? `<tr><td>Bisagras de 165° cierre suave (esquinero)</td><td class="num">${b165}</td></tr>` : '')
+          + (bpl ? `<tr><td>Bisagras de plegado entre hojas (esquinero)</td><td class="num">${bpl}${precioPlegable === 0 ? ' · falta su precio en Configuración de precios' : ''}</td></tr>` : '')
           + (pl ? `<tr><td>Platos giratorios de 15 cm (esquinero)</td><td class="num">${pl}</td></tr>` : '')
           + (rt ? `<tr><td>Retenes magnéticos (esquinero)</td><td class="num">${rt} · ${Math.ceil(rt / 10)} caja${rt > 10 ? 's' : ''} de 10</td></tr>` : '')
           + (br ? `<tr><td>Ejes de barra de acero 3/4" (esquinero)</td><td class="num">${cm(br / 100)} m · ${Math.ceil(br / 600)} barra${br > 600 ? 's' : ''} de 6 m</td></tr>` : '')

@@ -21,12 +21,13 @@ export const SOLUCIONES = {
   '1': { nombre: 'Puerta giratoria', ayuda: 'Puerta en L unida a 2 bandejas de ¾ de círculo que giran sobre 2 platos (abajo y arriba). Cierre con retenes magnéticos, sin bisagras. Las 2 hojas son iguales (por defecto, la más grande que deja el fondo más corto) y la bandeja llega a 1 cm de los costados.', lado: 32, hojas: [30, 60], hojasIguales: true },
   '2a': { nombre: 'Puertas con repisa fija en L', ayuda: '2 puertas independientes con bisagras de 165° cierre suave (2 si la hoja mide 30 cm, 3 si es más ancha) y una repisa fija en L (se pide rectangular; el calado se corta en el taller). Cada hoja puede medir de 30 a 60 cm.', lado: 32, hojas: [30, 60] },
   '2b': { nombre: 'Puertas con repisas intercaladas', ayuda: '2 puertas independientes con bisagras de 165° cierre suave (2 si la hoja mide 30 cm, 3 si es más ancha) y 2 repisas rectas, una por muro, a distinta altura. Cada hoja puede medir de 30 a 60 cm.', lado: 32, hojas: [30, 60] },
+  '2c': { nombre: 'Puerta doble plegable', ayuda: '2 hojas unidas en el rincón que forman la L y se pliegan juntas: una va al costado del mueble con bisagras de 165° y la otra se une a ella con bisagras de plegado; lleva un solo tirador en la segunda. Repisas fijas en L. Cada hoja puede medir de 30 a 60 cm.', lado: 32, hojas: [30, 60] },
   '3': { nombre: 'Cajón space corner', ayuda: 'Cajones con frente en flecha que salen en diagonal y terminan en punta atrás. A los lados, compartimentos en trapecio rectángulo con puerta (bisagras semicurvas, de 35 a 60 cm) y repisa; sus lados en diagonal llevan, por el otro lado, las correderas.', lado: 82, niveles: true, frenteCajon: true, hojas: [35, 60] },
   '4': { nombre: 'Cajones pivotantes', ayuda: '2 filas de cajones, una por lado, que giran hacia afuera, cada fila en su eje vertical de barra de acero de 3/4".', lado: 32, niveles: true },
 };
 // Soluciones que se ofrecen en el panel (las claves numéricas se ordenarían solas primero). El tipo 4, cajones
 // pivotantes, queda guardado para más adelante (dueño, 2026-11-25): su código sigue aquí, pero no se ofrece.
-export const ORDEN_SOLUCIONES = ['1', '2a', '2b', '3'];
+export const ORDEN_SOLUCIONES = ['1', '2a', '2b', '2c', '3'];
 // Esquinero aéreo (dueño, 2026-11-25): solo puertas con repisa en L (2a) o repisas intercaladas (2b), con las reglas de
 // un aéreo (base y techo, sin zócalo ni cubierta, 3 soportes de 10 cm, puertas 1 cm bajo el alto total).
 export const ORDEN_AEREO = ['2a', '2b'];
@@ -176,6 +177,10 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
     hoja('B', [fa, L - T - AIRE_GIRO - oB], 'puerta', 'Puerta en L, hoja del lado 2 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's1' }, { corte: L - T - AIRE_GIRO - fa - oB, cantos: c3, tope: 's0' }, yb, yt);
   }
   if (sol === '2a' || sol === '2b') { hoja('A', A, 'puerta', 'Puerta del lado 1', { en: 's1' }); hoja('B', B, 'puerta', 'Puerta del lado 2', { en: 's0' }); }
+  if (sol === '2c') { // puerta doble plegable (dueño, 2026-11-29): un solo tirador, en la punta libre de la segunda hoja
+    const primera = m.bisagra_en === 'b' ? 'B' : 'A', nom = (l) => `Puerta plegable, hoja del lado ${l === 'A' ? 1 : 2} (${l === primera ? 'va al mueble con bisagras de 165°' : 'unida a la otra en el rincón; lleva el tirador'})`;
+    hoja('A', A, 'puerta', nom('A'), primera === 'A' ? null : { en: 's0' }); hoja('B', B, 'puerta', nom('B'), primera === 'B' ? null : { en: 's1' });
+  }
   if (sol === '4') pisos((y0, ya, i) => { // cada fila gira en su eje del rincón: el tirador va en el extremo de afuera
     hoja('A', A, 'cajon', `Frente de cajón pivotante ${i + 1}, lado 1`, { en: 's0', horizontal: true }, {}, y0, ya);
     hoja('B', B, 'cajon', `Frente de cajón pivotante ${i + 1}, lado 2`, { en: 's1', horizontal: true }, {}, y0, ya);
@@ -367,6 +372,7 @@ export function partesInterior(m, g = geoEsquinero(m)) { // botones del panel: [
   const fr = frentesEsquinero(m, g), out = [];
   if (g.sol === '1') out.push({ key: 'auto', nombre: 'Girar solo' }, { key: 'vueltaA', nombre: 'Una vuelta (hoja 1)' }, { key: 'vueltaB', nombre: 'Una vuelta (hoja 2)' }, { key: 'giro', nombre: 'Dejar girada (180°)' });
   if (g.sol === '2a' || g.sol === '2b') out.push({ key: 'pA', nombre: 'Puerta del lado 1' }, { key: 'pB', nombre: 'Puerta del lado 2' });
+  if (g.sol === '2c') out.push({ key: 'pl', nombre: 'Puerta plegable' });
   if (g.sol === '3') {
     for (let i = 0; i < g.niveles; i++) out.push({ key: `c${i}`, nombre: `Cajón ${i + 1}` });
     if (fr.some((f) => f.clase === 'puerta' && f.lado === 'A')) out.push({ key: 'pA', nombre: 'Puerta lateral, lado 1' });
@@ -446,6 +452,28 @@ function dibujarInterior(G, m, g, o, top) {
       gr.box({ w: T, h: y1 - y0, d: f.s1 - f.s0 - .3, x: sx * T / 2, y: (y0 + y1) / 2, z: -(f.s1 - f.s0 - .3) / 2, tex: MF(i), ref: ref(key) });
     }
   };
+  // puerta doble plegable: la primera hoja gira en el costado y la segunda, unida a ella en el rincón, se dobla encima
+  const plegable = () => {
+    const iA = fr.findIndex((f) => f.lado === 'A'), iB = fr.findIndex((f) => f.lado === 'B'), a = fr[iA], b = fr[iB]; if (!a || !b) return;
+    const y0 = a.y0 + .15, y1 = a.y1 - .15, enB = g.m?.bisagra_en === 'b', R = ref('pl'), z = fa + T;
+    const hija = (padre, base, abierto) => { // grupo dentro de otro: se mueve con él y además se dobla
+      const p = abiertos.includes('pl') ? abierto : base, gr = padre.group({ x: p.x, y: p.y, z: p.z, ry: p.ry || 0 });
+      Object.assign(gr.el.dataset, { esqAnim: 'pl', cerrado: tf(base), abierto: tf(abierto) }); gr.el.style.transition = 'transform 1.3s ease-in-out';
+      return gr;
+    };
+    const tabla = (gr, x0, x1, z0, z1, i) => gr.box({ w: Math.abs(x1 - x0), h: y1 - y0, d: z1 - z0, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, tex: MF(i), ref: R });
+    if (!enB) { // abre desde el lado 1
+      const gr = anim('pl', { x: g.X(a.s0), y: 0, z }, { x: g.X(a.s0), y: 0, z, ry: -100 * sx }, 1.3), union = sx * (xb - T - a.s0);
+      tabla(gr, 0, sx * (a.s1 - a.s0), -T, 0, iA);
+      const gb = hija(gr, { x: union, y: 0, z: 0 }, { x: union, y: 0, z: 0, ry: -88 * sx });
+      tabla(gb, 0, sx * T, b.s0 - z, b.s1 - z - .3, iB);
+    } else { // abre desde el lado 2
+      const gr = anim('pl', { x: g.X(xb - T), y: 0, z: b.s1 }, { x: g.X(xb - T), y: 0, z: b.s1, ry: 100 * sx }, 1.3), union = z - b.s1;
+      tabla(gr, 0, sx * T, -(b.s1 - b.s0), 0, iB);
+      const ga = hija(gr, { x: 0, y: 0, z: union }, { x: 0, y: 0, z: union, ry: 88 * sx });
+      tabla(ga, sx * (a.s0 - (xb - T) + .3), sx * (a.s1 - (xb - T)), -T, 0, iA);
+    }
+  };
   const yIn = Z + T, yTop = g.yTop; // interior útil: sobre la base y bajo la barra (en el aéreo, bajo el techo)
   if (sol === '1') { // puerta en L unida a 2 bandejas de ¾ de círculo, gira 180° sobre el eje centrado
     const b = bandejaGiratoria(g), cx = g.X(b.cx), d = 2 * b.r;
@@ -463,15 +491,15 @@ function dibujarInterior(G, m, g, o, top) {
       else caja(gr, g.X(xb - T) - cx, g.X(xb) - cx, f.y0 + .15, f.y1 - .15, f.s0 - b.cz, f.s1 - .15 - b.cz, MF(i), `${ref('giro')}|B`);
     });
   }
-  if (sol === '2a' || sol === '2b') {
-    fr.forEach((f, i) => puerta(f, i, f.lado === 'A' ? 'pA' : 'pB'));
+  if (sol === '2a' || sol === '2b' || sol === '2c') {
+    if (sol === '2c') plegable(); else fr.forEach((f, i) => puerta(f, i, f.lado === 'A' ? 'pA' : 'pB'));
     // contorno negro (dueño, 2026-11-25): bajo cada repisa, su cara de arriba en oscuro y 4 mm más salida en los cantos
     // que se ven (el frente de cada lado), para que se note la profundidad
     const e = .4, NEGRO = { bg: '#141210' }, plano = (x0, x1, y, z0, z1, tex) => G.box({ w: x1 - x0, h: .1, d: z1 - z0, x: g.X((x0 + x1) / 2), y, z: (z0 + z1) / 2, tex, ref: `${id}|esq|int`, caras: ['top'] });
     const repisa = (x0, x1, y, z0, z1, fx, fz) => { // fx / fz: cuánto sale el contorno en x (hacia el rincón) y en z (hacia adelante)
       plano(x0 - fx, x1, y + T / 2 - .2, z0, z1 + fz, NEGRO); est(x0, x1, y - T / 2, y + T / 2, z0, z1);
     };
-    if (sol === '2a') { // repisas fijas en L, repartidas parejo en el alto (se agregan o se quitan en el panel)
+    if (sol !== '2b') { // repisas fijas en L, repartidas parejo en el alto (se agregan o se quitan en el panel)
       for (const y of nivelesL(g)) { repisa(g.ana || T, W - g.trB, y, g.trA, fa - .3, 0, e); repisa(xb, W - g.trB, y, fa - .3, L - (g.anb || T), e, 0); }
     } else { const y1 = yIn + (yTop - yIn) / 3, y2 = yIn + 2 * (yTop - yIn) / 3; repisa(g.ana || T, W - g.trB, y1, g.trA, fa - .3, 0, e); repisa(xb, W - g.trB, y2, g.trA, L - (g.anb || T), e, 0); }
   }
@@ -589,7 +617,11 @@ export function despieceEsquinero(m, ctx) {
     for (const k of ['inferior', 'superior']) add('esq|bandeja', `Bandeja ${k} del carrusel (cuadrado; círculo de Ø ${d} cm con el cuarto del frente recortado, en el taller)`, mat('esq|bandeja', BLANCA), d, d, undefined, 'tablero', { tapacanto_taller: r1(1.5 * Math.PI * b.r + 2 * b.r) });
     ficha.platos = 2; ficha.retenes = 2;
   }
-  if (sol === '2a') for (let i = 0; i < repisasL(m); i++) { // repisas en L (cantidad en el panel)
+  if (sol === '2c') { // bisagras: al mueble (165°) y las de plegado entre las hojas (2 y 2; se cambian en el panel)
+    const cuantas = (v) => (v == null || v === '' ? 2 : Math.max(0, Math.round(+v) || 0));
+    ficha.bisagras_165 = cuantas(m.bis_mueble); ficha.bisagras_plegables = cuantas(m.bis_hojas);
+  }
+  if (sol === '2a' || sol === '2c') for (let i = 0; i < repisasL(m); i++) { // repisas en L (cantidad en el panel)
     add('esq|repisa', `Repisa fija en L ${i + 1} (se pide rectangular; calado en el taller)`, mat('esq|repisa', cuerpo), r1(ri), r1(rj), undefined, 'tablero',
       { nota: `Calado: quitar ${r1(xb - iA)} × ${r1(L - fa - iB)} cm en el rincón del frente`, tapacanto_taller: r1(xb - iA + L - fa - iB) });
   }
