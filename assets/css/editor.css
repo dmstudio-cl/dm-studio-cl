@@ -567,10 +567,15 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 /* panel de luces: se abre al tocar la base de un mueble aéreo y se puede plegar */
 .ed-panel.ed-luces-tab { padding: 12px 10px; }
 .ed-luces-tab[hidden] { display: none; }
-.ed-luces-tab .ed-luces { margin: 8px 0 0; }
-.ed-luces-tab .ed-luz { flex-wrap: wrap; }
-.ed-luces-tab .ed-luz select { flex: 1 1 100%; order: 3; }
-.ed-luces-tab .ed-luz input[type="range"] { flex: 1 1 100%; order: 4; }
+.ed-luces-tab { overflow-x: hidden; }
+.ed-luces-tab .ed-luces { grid-template-columns: minmax(0, 1fr); margin: 8px 0 0; }
+.ed-luces-tab .ed-campo { display: block; margin: 6px 0; min-width: 0; }
+.ed .ed-luces-tab .ed-campo select { width: 100%; min-width: 0; }
+.ed-luces-tab .ed-botones { min-width: 0; }
+.ed-luces-tab .ed-luz { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.ed-luces-tab .ed-luz > span { flex: 1 1 0; min-width: 0; }
+.ed .ed-luces-tab .ed-luz select { flex: 1 1 100%; order: 3; width: 100%; min-width: 0; }
+.ed .ed-luces-tab .ed-luz input[type="range"] { flex: 1 1 100%; order: 4; width: 100%; min-width: 0; }
 .ed-main.con-luces { grid-template-columns: 250px 250px minmax(0, 1fr) var(--der, 280px); }
 .ed-main.con-luces.izq-cerrado { grid-template-columns: 44px 250px minmax(0, 1fr) var(--der, 280px); }
 .ed-main.con-luces.con-sets { grid-template-columns: 250px 196px 250px minmax(0, 1fr) var(--der, 280px); }

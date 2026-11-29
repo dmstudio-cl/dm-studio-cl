@@ -101,7 +101,10 @@ collections:
             summary: "{{fields.en}} · {{fields.lado}} · {{fields.tono}}"
             fields:
               - { label: ID, name: id, widget: string, required: false }
-              - { label: Dónde (modulo, cubierta o f|columna|fila), name: en, widget: string }
+              - { label: "Dónde (modulo, cubierta, f|columna|fila o p:placa)", name: en, widget: string }
+              - { label: Cara de la placa, name: cara, widget: select, options: [top, bottom, left, right, front, back], required: false }
+              - { label: La tira va, name: pos, widget: select, options: [inicio, centro, fin], required: false }
+              - { label: Tira girada, name: giro, widget: boolean, required: false }
               - { label: Espacio entre repisas (desde abajo), name: esp, widget: number, value_type: int, required: false }
               - { label: Lado, name: lado, widget: select, options: [arriba, abajo, izq, der, atras] }
               - { label: Tono, name: tono, widget: select, options: [calida, neutra, fria] }
