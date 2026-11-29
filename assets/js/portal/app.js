@@ -3,6 +3,7 @@ import { clp } from '../cart.js';
 import { createScene } from './escena-css.js'; // CSS 3D: sin WebGL ni Three.js
 import { iconoBorde } from '../editor/modelo.js';
 import { esCholguanZocalo } from '../editor/zocalo.js';
+import { frenteDe, nombreFila } from '../editor/secciones.js';
 import { SOLUCIONES } from '../editor/esquinero.js';
 import { evaluarCocina } from '../editor/reglas-cocina.js';
 
@@ -138,9 +139,9 @@ export async function startApp(api) {
     if (k === 'cuerpo') n = LADOS[a] || 'Cuerpo';
     else if (k === 'zocalo') n = 'Zócalo';
     else if (k === 'f') {
-      const tipo = (proyecto.modulos || []).find((m, j) => (m.id || `m${j}`) === mid)?.columnas?.[+a]?.frentes?.[+b]?.tipo;
+      const tipo = frenteDe((proyecto.modulos || []).find((m, j) => (m.id || `m${j}`) === mid), +a, +b)?.tipo;
       const nom = { puerta: 'Puerta', puerta_doble: 'Puertas', cajon: 'Cajón', panel: 'Panel', abierto: 'Sección abierta' }[tipo] || 'Frente';
-      n = c === 'rep' ? `Repisa ${+i + 1}` : c === 'div' ? 'Divisiones de la sección' : `${nom} (columna ${+a + 1}, fila ${+b + 1})`;
+      n = c === 'rep' ? `Repisa ${+i + 1}` : c === 'div' ? 'Divisiones de la sección' : `${nom} (columna ${+a + 1}, ${nombreFila(+b)})`;
     }
     return `${n} · ${modNombre(mid)}`;
   }

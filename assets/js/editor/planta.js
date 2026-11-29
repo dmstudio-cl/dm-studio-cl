@@ -6,6 +6,7 @@ import { ARTEFACTOS } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { cubiertaDe, tablero, celdas, fondoTotal, GAP } from './modelo.js';
 import { huellaEsquinero, frentesPlanta, geoEsquinero, divisionesEsquinero, bandejaGiratoria, holgurasBandeja } from './esquinero.js';
+import { frenteDe } from './secciones.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -246,11 +247,11 @@ export function crearPlanta(ctx) {
     const porCol = new Map();
     for (const c of cs) {
       const elegida = sel?.tipo === 'frente' && sel.m === m.id && sel.col === c.col && sel.fila === c.fila;
-      const prev = porCol.get(c.col);
-      if (!prev || elegida || (!prev.elegida && c.h > prev.c.h)) porCol.set(c.col, { c, elegida });
+      const lado = `${c.col}|${Math.round(c.x0)}`, prev = porCol.get(lado); // por columna, o por parte en una fila dividida
+      if (!prev || elegida || (!prev.elegida && c.h > prev.c.h)) porCol.set(lado, { c, elegida });
     }
     for (const { c, elegida } of porCol.values()) {
-      const f = m.columnas?.[c.col]?.frentes?.[c.fila] || {};
+      const f = frenteDe(m, c.col, c.fila) || {};
       const g = el('g', { class: `apertura-planta${elegida ? ' sel' : ''}`, 'data-tipo': 'puerta-planta', 'data-m': m.id, 'data-col': c.col, 'data-fila': c.fila }, plano);
       const hoja = (x0, x1, lado) => {
         const w = x1 - x0;

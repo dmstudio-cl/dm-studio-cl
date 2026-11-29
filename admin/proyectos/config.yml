@@ -146,12 +146,13 @@ collections:
                 widget: list
                 summary: "{{fields.tipo}} {{fields.alto}} cm"
                 fields:
-                  - { label: Tipo, name: tipo, widget: select, options: [puerta, puerta_doble, cajon, panel, abierto, campana] }
+                  - { label: Tipo, name: tipo, widget: select, options: [puerta, puerta_doble, cajon, panel, abierto, campana, sub] }
                   - { label: Alto, name: alto, widget: number, value_type: float }
                   - { label: Bisagra, name: bisagra, widget: select, default: izquierda, options: [izquierda, derecha, arriba, abajo], required: false }
                   - { label: Frente del cajón, name: montaje, widget: select, options: [sobre, dentro], required: false, hint: "sobre = sobre los cantos (como una puerta); dentro = dentro de las separaciones" }
                   - { label: Repisas, name: repisas, widget: number, value_type: int, required: false }
                   - { label: Hojas (puertas de la sección), name: hojas, widget: number, value_type: int, required: false }
+                  - { label: Partes de una fila dividida (tipo «sub»; lo arma el editor), name: columnas, widget: hidden, required: false }
           - label: Tiradores (ubicados en el editor)
             name: tiradores
             widget: list
