@@ -16,8 +16,9 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
+import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
 import { despieceEsquinero } from './esquinero.js';
+import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 
 export const BLANCA = 'blanco-softwood'; // Masisa Blanco
 const CUERPO = { blanco: BLANCA, gris: 'gris', negro: 'negro-natural-matt' };
@@ -226,7 +227,7 @@ export function despiece(modelo) {
         costado ? { ancho: 0, alto: 1 } : plana ? { ancho: 1, alto: 0 } : { ancho: 0, alto: 0 }, 'tablero', plana ? { acostada: true } : costado ? { eje_z: true } : {});
     }
     if (m.tipo === 'esquinero') { // módulo esquinero: sus propias piezas (esquinero.js)
-      esquineros.push(despieceEsquinero(m, { add, pino, herrajes, mat, cuerpoDef, frente: 'frente', BLANCA, cajones }));
+      esquineros.push(despieceEsquinero(m, { add, pino, herrajes, mat, cuerpoDef, frente: 'frente', BLANCA, cajones, colorCholguan }));
       if (orig.cubierta) { // cubierta en L como 2 rectángulos: el lado 1 completo y el resto del lado 2
         const T2 = tablero(m), fa = Math.min(+orig.fondo_a || 58, +orig.profundidad - T2 - 5), fb = Math.min(+orig.fondo_b || 58, +orig.ancho - T2 - 5);
         const artE = Array.isArray(orig.artefactos) ? orig.artefactos.filter(Boolean) : [], bajoE = artE.filter((x) => String(x.tipo).startsWith('lavaplatos') && x.montaje === 'bajo').length; // sacados (lavaplatos y encimeras sobre la L): van en la primera pieza
@@ -415,17 +416,14 @@ export function despiece(modelo) {
     // ---- zócalo: marco de pino bajo la base (frente y atrás de largo completo; costados entre ambos)
     const uA = uniones.find((u) => u.A === orig);
     if (anexo) { /* zócalo: el del esquinero */ } else if (Z > 0 && conBase && uA) { // mueble en L: un solo zócalo en L (lo lleva el de la esquina; el otro no lleva)
-      for (const t of zocaloL(uA, PINO.espesor)) pino(`Zócalo en L, ${t.nombre} (pino)`, r1(t.largo), 'zocalo');
+      const zl = zocaloL(uA, PINO.espesor), hay = Object.fromEntries(zl.placas.map((p) => [p.cara, true]));
+      for (const t of zl.pino) pino(`Zócalo en L, ${t.nombre} (pino)`, r1(t.largo), 'zocalo');
+      for (const p of zl.placas) piezaPlacaZocalo(add, p, NOMBRES_ZOCALO.union[p.cara], +m.zocalo || 0, cantosPlacaZocaloL(p.cara, hay), colorCholguan);
     } else if (Z > 0 && conBase && !uniones.some((u) => u.B === orig)) {
       const z = marcoZocalo(m, T);
       pino('Zócalo frente (pino)', r1(z.x1 - z.x0), 'zocalo'); pino('Zócalo atrás (pino)', r1(z.x1 - z.x0), 'zocalo');
-      if (z.enchape) { // enchape de melamina 15 mm sobre el pino (dueño, 2026-11-28): solo lo estético, el zócalo sigue de pino
-        const v = z.vis, me = limpio(m.materiales.zocalo), e = z.enchape, Z2 = +m.zocalo || 0;
-        add('zocalo|enchape', 'Enchape del zócalo, frente (melamina 15 mm sobre el pino)', me, r1(v.x1 - v.x0), Z2, { ancho: 0, alto: (e.izq ? 0 : 1) + (e.der ? 0 : 1) });
-        if (e.izq) add('zocalo|enchape', 'Enchape del zócalo, costado izquierdo', me, r1(v.z1 - v.z0 - T - (e.atras ? T : 0)), Z2, { ancho: 0, alto: 0 });
-        if (e.der) add('zocalo|enchape', 'Enchape del zócalo, costado derecho', me, r1(v.z1 - v.z0 - T - (e.atras ? T : 0)), Z2, { ancho: 0, alto: 0 });
-        if (e.atras) add('zocalo|enchape', 'Enchape del zócalo, atrás', me, r1(v.x1 - v.x0), Z2, { ancho: 0, alto: (e.izq ? 0 : 1) + (e.der ? 0 : 1) });
-      }
+      const hay = Object.fromEntries(z.placas.map((p) => [p.cara, true])); // placas de melamina o cholguán sobre el pino (dueño, 2026-11-29)
+      for (const p of z.placas) piezaPlacaZocalo(add, p, NOMBRES_ZOCALO.recto[p.cara], +m.zocalo || 0, cantosPlacaZocalo(p.cara, hay), colorCholguan);
       pino('Zócalo costado (pino)', r1(z.z1 - z.z0 - 2 * PINO.espesor), 'zocalo'); pino('Zócalo costado (pino)', r1(z.z1 - z.z0 - 2 * PINO.espesor), 'zocalo');
     }
     // herrajes de este mueble = lo que sumó al total

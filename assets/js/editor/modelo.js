@@ -23,6 +23,7 @@ import { fondoAcabado } from '../css3d/acabados.js';
 import { dibujarObjeto, OBJETOS } from './objetos.js';
 import { ARTEFACTOS, cubiertaCoccion, acabado, cubaDe, escurridorDe, partesLavaplatos, ajustarArtefacto } from './artefactos.js';
 import { dibujarEsquinero, geoEsquinero, zonasCubiertaEsq } from './esquinero.js';
+import { placasZocalo, marcoZocaloL, pinturaZocalo } from './zocalo.js';
 
 export const T = 1.5;     // espesor de tablero por defecto: melamina de 15 mm
 export const tablero = (m) => (+m?.tablero || 15) / 10; // espesor del módulo en cm (15 o 18 mm)
@@ -262,12 +263,6 @@ function dibujarLuz(G, m, L, { T, W, H, D, Z, cs }) {
 }
 
 // Marco del zócalo en coordenadas locales (x desde el costado izq., z desde la pared), con medidas válidas
-// Zócalo enchapado (dueño, 2026-11-28): el zócalo siempre es de pino tapa (estructura). Un color básico solo lo pinta;
-// una melamina le agrega un enchape de 15 mm que se corta y se cotiza: la cara de la melamina queda en el retiro de
-// siempre (5 cm) y el pino se corre 1,5 cm hacia adentro. Frente siempre; costados (y atrás en la isla) si se marcan.
-export const zocaloEnchapado = (m) => { const v = m?.materiales?.zocalo; return !!v && !String(v).startsWith('color:'); };
-export const carasEnchape = (m) => (zocaloEnchapado(m) ? { frente: true, izq: !!m.zocalo_enchape_izq, der: !!m.zocalo_enchape_der, atras: !!m.zocalo_enchape_atras } : null);
-
 // Clave de la pieza (la que leen el dibujo y el despiece en m.materiales) a partir de su ref del 3D sin el id del mueble
 export function claveDePieza(sub) {
   let k = String(sub).replace(/^(cuerpo\|(?:izq|der))\|p\d+$/, '$1'); // una parte de un costado: su material es el del costado
@@ -277,7 +272,6 @@ export function claveDePieza(sub) {
   else if (/^cuerpo\|dv\d+$/.test(k)) k = `div|${k.match(/\d+$/)[0]}`; // división vertical entre columnas
   else if (/^f\|\d+\|\d+\|h\d+$/.test(k)) k = k.replace(/\|h\d+$/, ''); // una hoja: el frente de su sección
   else if (k === 'esq|int') k = 'esq|repisa'; // repisas y bandejas del esquinero
-  else if (k === 'zocalo|enchape') k = 'zocalo';
   return k;
 }
 // ----- tapacanto por borde (dueño, 2026-11-28): al soltar un material sobre un canto, ese borde lleva ese tapacanto.
@@ -373,9 +367,9 @@ export function marcoZocalo(m, T = tablero(m)) {
   const frente = def(m.zocalo_retiro, 5), atras = Math.max(def(m.zocalo_atras, 4 + CHOLGUAN), traseraBaja(m) > T ? T : 0); // con la trasera que baja hasta el zócalo, este queda por delante de ella
   const x0 = Math.min(izq, W - min), x1 = Math.max(x0 + min, W - der);
   const z0 = Math.min(atras, D - min), z1 = Math.max(z0 + min, D - frente);
-  // retiros a la vista (lo que se escribe en el panel); el pino va detrás del enchape de las caras enchapadas
-  const ec = carasEnchape(m), e = (k) => (ec?.[k] ? T : 0);
-  return { x0: x0 + e('izq'), x1: x1 - e('der'), z0: z0 + e('atras'), z1: z1 - e('frente'), izq: x0, der: W - x1, atras: z0, frente: D - z1, vis: { x0, x1, z0, z1 }, enchape: ec };
+  // retiros a la vista (lo que se escribe en el panel); el pino va detrás de la placa de cada cara (zocalo.js)
+  const vis = { x0, x1, z0, z1 };
+  return { ...placasZocalo(m, vis, T), izq: x0, der: W - x1, atras: z0, frente: D - z1, vis };
 }
 
 // ----- muebles en L (decisión del dueño, 2026-11-22) -----
@@ -406,8 +400,9 @@ export function unionesL(modelo) {
   }
   return out;
 }
-// Zócalo en L en coordenadas locales de A: 6 tablas de espesor e (las que van a lo largo, completas; las otras, entre
-// ellas). Retiros: los de A (atrás, frente y su extremo libre) y los de B (atrás = muro, frente y su extremo libre).
+// Zócalo en L en coordenadas locales de A: 6 tablas de pino de espesor e (las que van a lo largo, completas; las otras,
+// entre ellas) y las placas de las caras (materiales de A). Retiros: los de A (atrás, frente y su extremo libre) y los de
+// B (atrás = muro, frente y su extremo libre). vis y espejo: las caras a la vista con la esquina a la derecha.
 export function zocaloL(u, e) {
   const { A, B, s, ladoB, caja } = u, WA = +A.ancho, DA = +A.profundidad;
   const rA = marcoZocalo(A), rB = marcoZocalo(B);
@@ -415,15 +410,10 @@ export function zocaloL(u, e) {
   const bx0 = s === 'der' ? caja.bx0 : WA - caja.bx1, bx1 = s === 'der' ? caja.bx1 : WA - caja.bx0;
   const xa = s === 'der' ? rA.izq : rA.der, za = rA.atras, zf = DA - rA.frente;
   const xw = bx1 - rB.atras, xb = bx0 + rB.frente, zend = caja.bz1 - (ladoB === 'izq' ? rB.der : rB.izq);
-  const tablas = [ // x0, x1, z0, z1 (con la esquina a la derecha)
-    { nombre: 'atrás', x0: xa, x1: xw, z0: za, z1: za + e, largo: xw - xa },
-    { nombre: 'frente', x0: xa, x1: xb + e, z0: zf - e, z1: zf, largo: xb + e - xa },
-    { nombre: 'extremo del mueble en L', x0: xb, x1: xw, z0: zend - e, z1: zend, largo: xw - xb },
-    { nombre: 'extremo de la esquina', x0: xa, x1: xa + e, z0: za + e, z1: zf - e, largo: zf - za - 2 * e },
-    { nombre: 'muro', x0: xw - e, x1: xw, z0: za + e, z1: zend - e, largo: zend - za - 2 * e },
-    { nombre: 'frente del mueble en L', x0: xb, x1: xb + e, z0: zf, z1: zend - e, largo: zend - zf - e },
-  ];
-  return tablas.filter((t) => t.largo > 0).map((t) => ({ ...t, x0: Math.min(fx(t.x0), fx(t.x1)), x1: Math.max(fx(t.x0), fx(t.x1)) }));
+  const vis = { xa, za, xw, zend, zf, xf: xb };
+  const z = marcoZocaloL(A, vis, tablero(A), e, ['atrás', 'frente', 'extremo del mueble en L', 'extremo de la esquina', 'muro', 'frente del mueble en L']);
+  const volver = (t) => ({ ...t, x0: Math.min(fx(t.x0), fx(t.x1)), x1: Math.max(fx(t.x0), fx(t.x1)) }); // con la esquina a la izquierda, reflejado
+  return { pino: z.pino.map(volver), placas: z.placas.map(volver), vis, espejo: s !== 'der' };
 }
 
 // Soportes superiores de los basales en L (regla del dueño, 2026-11-22): el delantero (melamina) y el trasero (pino)
@@ -918,8 +908,9 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     const B = (o, mat, ref) => G.box({ ...o, tex: mat, ref });
     if (m.artefacto) { dibujarCocinaPiso(G, m, M.cocina); return; } // cocina de piso: no lleva cuerpo de melamina
     const propioE = (...claves) => { for (const k of claves) { const mid = m.materiales?.[k]; const bg = mid && mats.material?.(mid); if (bg) return { bg }; } return null; };
+    const deMaterial = (v) => { const bg = mats.material?.(String(v).replace(/^durolac:/, '')); return bg ? { bg } : null; };
     if (m.tipo === 'esquinero') {
-      const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: interior?.id === m.id ? interior : null };
+      const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, deMaterial, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: interior?.id === m.id ? interior : null };
       dibujarEsquinero(G, m, oe);
       if (ver('cubierta') && interior?.id !== m.id) { // la cubierta va sobre la medida completa (con las placas)
         dibujarEsquinero(G0, orig, { ...oe, ver: (k) => k === 'cubierta', interior: null });
@@ -944,17 +935,15 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     // Mueble enfocado en el portal (dueño, 2026-11-25): sus puertas abren según su bisagra (recta 90°, semicurva 110°) y
     // sus cajones salen lo que mide su corredera. Cada parte que se mueve va en un grupo con su posición cerrada y abierta.
     const abre = abrir?.id === id && !m.artefacto, abiertos = abrir?.abiertos || [], grupos = {};
+    const placaZ = (p) => B({ w: p.x1 - p.x0, h: Z, d: p.z1 - p.z0, x: (p.x0 + p.x1) / 2, y: Z / 2, z: (p.z0 + p.z1) / 2 }, deMaterial(p.v) || M.zocalo, `${id}|zocalo|${p.cara}`);
+    const MZ = (pinturaZocalo(m) && propio('zocalo')) || (fab ? PINO : M.zocalo); // el pino: a la vista o pintado
     if (anexo) { /* sin zócalo propio: va el del esquinero */ } else if (ver('zocalo') && Z > 0 && uA) { // mueble en L: un solo zócalo en L (6 tablas) bajo los dos
-      const MZ = propio('zocalo') || (fab ? PINO : M.zocalo);
-      for (const t of zocaloL(uA, T)) B({ w: t.x1 - t.x0, h: Z, d: t.z1 - t.z0, x: (t.x0 + t.x1) / 2, y: Z / 2, z: (t.z0 + t.z1) / 2 }, MZ, `${id}|zocalo`);
+      const zl = zocaloL(uA, T);
+      for (const t of zl.pino) B({ w: t.x1 - t.x0, h: Z, d: t.z1 - t.z0, x: (t.x0 + t.x1) / 2, y: Z / 2, z: (t.z0 + t.z1) / 2 }, MZ, `${id}|zocalo`);
+      zl.placas.forEach(placaZ);
     } else if (ver('zocalo') && Z > 0 && !uB) { // marco de 4 tablas bajo el cuerpo (no se ve vacío por los costados)
-      const zr = marcoZocalo(m, T), ench = zr.enchape, rz = `${id}|zocalo`, MZ = ench ? (fab ? PINO : M.zocalo) : propio('zocalo') || (fab ? PINO : M.zocalo); // enchapado: el pino sigue de pino detrás de la melamina
-      if (ench) { const v = zr.vis, ME = propio('zocalo'); // enchape de melamina 15 mm en las caras elegidas
-        B({ w: v.x1 - v.x0, h: Z, d: T, x: (v.x0 + v.x1) / 2, y: Z / 2, z: v.z1 - T / 2 }, ME, rz);
-        if (ench.izq) B({ w: T, h: Z, d: v.z1 - T - v.z0, x: v.x0 + T / 2, y: Z / 2, z: (v.z0 + v.z1 - T) / 2 }, ME, rz);
-        if (ench.der) B({ w: T, h: Z, d: v.z1 - T - v.z0, x: v.x1 - T / 2, y: Z / 2, z: (v.z0 + v.z1 - T) / 2 }, ME, rz);
-        if (ench.atras) B({ w: v.x1 - v.x0, h: Z, d: T, x: (v.x0 + v.x1) / 2, y: Z / 2, z: v.z0 + T / 2 }, ME, rz);
-      }
+      const zr = marcoZocalo(m, T), rz = `${id}|zocalo`;
+      zr.placas.forEach(placaZ); // placas de melamina o cholguán en las caras elegidas
       const ancho = zr.x1 - zr.x0, fondo = zr.z1 - zr.z0;
       B({ w: ancho, h: Z, d: T, x: (zr.x0 + zr.x1) / 2, y: Z / 2, z: zr.z1 - T / 2 }, MZ, rz);              // frente
       B({ w: ancho, h: Z, d: T, x: (zr.x0 + zr.x1) / 2, y: Z / 2, z: zr.z0 + T / 2 }, MZ, rz);              // atrás
