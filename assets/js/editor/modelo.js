@@ -136,13 +136,22 @@ export function nuevoModulo({ x = 0, pz = 0, rotacion = 0, elevacion = 0, ancho 
 // sup | inf. La medida del mueble es la definitiva: cada placa le quita 1,5 cm al cuerpo hacia adentro. Su material
 // es m.materiales['placa|<id>'] (sin él, la melamina general). Tiene el tamaño de la cara donde se agregó.
 export const PLACA = 1.5;
-export const NOMBRE_PLACA = { izq: 'costado izquierdo', der: 'costado derecho', atras: 'atrás', sup: 'arriba', inf: 'abajo' };
+export const NOMBRE_PLACA = { izq: 'costado izquierdo', der: 'costado derecho', atras: 'atrás', sup: 'arriba', inf: 'abajo', a: 'extremo del lado 1', b: 'extremo del lado 2', atras_b: 'atrás del lado 2' };
+// Esquinero: lado = a | b (las puntas de cada lado) | atras (trasera del lado 1) | atras_b (trasera del lado 2)
+export const nombrePlaca = (m, l) => (m?.tipo === 'esquinero' && l === 'atras' ? 'atrás del lado 1' : NOMBRE_PLACA[l] || l);
 const red = (v) => Math.round(v * 1000) / 1000;
 // El cuerpo del mueble sin sus placas: { m: copia achicada, dx, dy, dz = dónde parte dentro del mueble }
 export function cuerpoDe(m) {
   const ps = m?.placas;
-  if (!ps?.length || m.artefacto || m.tipo === 'esquinero') return { m, dx: 0, dy: 0, dz: 0 };
+  if (!ps?.length || m.artefacto) return { m, dx: 0, dy: 0, dz: 0 };
   const n = (l) => ps.filter((p) => p.lado === l).length * PLACA;
+  if (m.tipo === 'esquinero') { // las puntas acortan su lado; una trasera acorta el fondo de ese lado (y el otro lado)
+    const g = geoEsquinero({ ...m, placas: undefined }), izq = m.esquina === 'izq';
+    const b = { ...m, ancho: red(+m.ancho - n('a') - n('atras_b')), profundidad: red(+m.profundidad - n('b') - n('atras')), fondo_a: red(g.fa - n('atras')), fondo_b: red(g.fb - n('atras_b')) };
+    delete b.placas;
+    for (const [l, k] of [['a', 'cuerpo|izq'], ['b', 'cuerpo|der']]) if (n(l) && !b.materiales?.[k]) b.materiales = { ...(b.materiales || {}), [k]: 'blanco-softwood' };
+    return { m: b, dx: izq ? n('atras_b') : n('a'), dy: 0, dz: n('atras') };
+  }
   const b = { ...m, ancho: red(+m.ancho - n('izq') - n('der')), profundidad: red(+m.profundidad - n('atras')), alto: red(+m.alto - n('sup') - n('inf')) };
   delete b.placas;
   // el costado tapado por una placa ya no se ve: va en blanco, salvo que tenga su propio material
@@ -152,8 +161,20 @@ export function cuerpoDe(m) {
 // Cajas de las placas en coordenadas del mueble (completo): x ancho, y alto desde su base, z fondo desde atrás.
 // Costados: desde la base del cuerpo hasta arriba y todo el fondo (las puertas quedan por delante).
 export function cajasPlacas(m) {
-  if (!m?.placas?.length || m.artefacto || m.tipo === 'esquinero') return [];
+  if (!m?.placas?.length || m.artefacto) return [];
   const W = +m.ancho, H = +m.alto, D = +m.profundidad, Z = m.tipo === 'aereo' ? 0 : (+m.zocalo || 0), c = cuerpoDe(m), n = {};
+  if (m.tipo === 'esquinero') { // medidas con el rincón a la derecha y, si está a la izquierda, en espejo
+    const g = geoEsquinero({ ...m, placas: undefined }), izq = m.esquina === 'izq', tot = (l) => m.placas.filter((p) => p.lado === l).length * PLACA;
+    return m.placas.map((p) => {
+      const k = (n[p.lado] = (n[p.lado] || 0) + 1) - 1, a = k * PLACA, b = a + PLACA;
+      const q = {
+        a: { x0: a, x1: b, y0: Z, y1: H, z0: 0, z1: g.fa }, b: { x0: W - g.fb, x1: W, y0: Z, y1: H, z0: D - b, z1: D - a },
+        atras: { x0: tot('a'), x1: W, y0: Z, y1: H, z0: a, z1: b }, // la del lado 1 pasa hasta el rincón
+        atras_b: { x0: W - b, x1: W - a, y0: Z, y1: H, z0: tot('atras'), z1: D - tot('b') }, // la del lado 2 topa contra ella
+      }[p.lado];
+      return q && { p, ...q, ...(izq ? { x0: W - q.x1, x1: W - q.x0 } : {}) };
+    }).filter(Boolean);
+  }
   const x0 = c.dx, x1 = c.dx + c.m.ancho;
   return m.placas.map((p) => {
     const k = (n[p.lado] = (n[p.lado] || 0) + 1) - 1, a = k * PLACA, b = a + PLACA; // varias en el mismo lado: de afuera hacia adentro
@@ -832,8 +853,12 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     if (m.artefacto) { dibujarCocinaPiso(G, m, M.cocina); return; } // cocina de piso: no lleva cuerpo de melamina
     const propioE = (...claves) => { for (const k of claves) { const mid = m.materiales?.[k]; const bg = mid && mats.material?.(mid); if (bg) return { bg }; } return null; };
     if (m.tipo === 'esquinero') {
-      dibujarEsquinero(G, m, { M, ver, fab: fabricacion, propio: propioE, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: interior?.id === m.id ? interior : null });
-      if (ver('cubierta') && interior?.id !== m.id) for (const a of artefactosDe(m)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M); // lavaplatos o encimera sobre la L
+      const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: interior?.id === m.id ? interior : null };
+      dibujarEsquinero(G, m, oe);
+      if (ver('cubierta') && interior?.id !== m.id) { // la cubierta va sobre la medida completa (con las placas)
+        dibujarEsquinero(G0, orig, { ...oe, ver: (k) => k === 'cubierta', interior: null });
+        for (const a of artefactosDe(orig)) dibujarArtefacto(G0, a, +orig.alto + CT, `${id}|a|${a.id}`, M); // lavaplatos o encimera sobre la L
+      }
       return;
     }
     const esBasal = m.tipo !== 'aereo' && m.tipo !== 'torre';

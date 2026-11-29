@@ -7,7 +7,7 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, NOMBRE_PLACA, PLACA } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA } from './modelo.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
@@ -355,7 +355,7 @@ function caraZocalo(ev, ref) {
   if (vista !== '3d') return 'frente';
   const m = modulo(ref.split('|')[0]), p = st.pick(ev.clientX, ev.clientY); if (!m || !p?.cara) return 'frente';
   if (m.tipo !== 'esquinero') return { left: 'izq', right: 'der', back: 'atras' }[p.cara] || 'frente';
-  const g = geoEsquinero(m), x = extremosZocaloEsq(g, m), [lx, lz] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), xn = g.X(lx);
+  const cu = cuerpoDe(m), g = geoEsquinero(cu.m), x = extremosZocaloEsq(g, cu.m), [ox, oz] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), lx = ox - cu.dx, lz = oz - cu.dz, xn = g.X(lx);
   if (p.cara === (g.izq ? 'right' : 'left') && xn < x.ra + g.T * 2 + 1) return 'a';
   if (p.cara === 'front' && lz > g.L - x.rb - g.T * 2 - 1) return 'b';
   return 'frente';
@@ -366,9 +366,11 @@ const NOMBRE_CARA_ZOC = { frente: 'el frente', izq: 'el costado izquierdo', der:
 function ladoPlaca(ev, ref) {
   if (vista !== '3d') return null;
   const p = st.pick(ev.clientX, ev.clientY), [mid, k, a] = ref.split('|'), m = modulo(mid);
-  if (!p?.cara || !m || m.artefacto || m.tipo === 'esquinero' || m.anexo) return null;
-  if (k === 'placa') { const l = m.placas?.find((x) => x.id === a)?.lado; return l && LADO_CARA[p.cara] === l ? l : null; } // otra encima
+  if (!p?.cara || !m || m.artefacto || m.anexo) return null;
+  const izq = m.esquina === 'izq', afuera = m.tipo === 'esquinero' ? { a: izq ? 'right' : 'left', b: 'front', atras: 'back', atras_b: izq ? 'left' : 'right' } : { izq: 'left', der: 'right', atras: 'back', sup: 'top', inf: 'bottom' }; // cara de afuera de cada lado
+  if (k === 'placa') { const l = m.placas?.find((x) => x.id === a)?.lado; return l && afuera[l] === p.cara ? l : null; } // otra encima
   if (k !== 'cuerpo') return null;
+  if (m.tipo === 'esquinero') { const l = { izq: 'a', der: 'b', fondo: 'atras', fondo_b: 'atras_b' }[a]; return l && afuera[l] === p.cara ? l : null; }
   const lado = { 'izq|left': 'izq', 'der|right': 'der', 'fondo|back': 'atras', 'techo|top': 'sup' }[`${a}|${p.cara}`];
   return lado || (a === 'piso' && p.cara === 'bottom' && m.tipo === 'aereo' ? 'inf' : null);
 }
@@ -380,7 +382,7 @@ function preguntarPlaca(ev, d, mid) {
   div.className = 'ed-popmat';
   div.innerHTML = `<p><i class="ed-esfera" style="${esfera(mid)}"></i><span><b>${esc(nombreMaterial(mid))}</b> en «${esc(m.nombre)}»</span></p>
     <button type="button" data-p="color" class="ed-primario">Cambiar color</button>
-    <button type="button" data-p="placa">Agregar placa de 15 mm (${esc(NOMBRE_PLACA[d.placa])})</button>
+    <button type="button" data-p="placa">Agregar placa de 15 mm (${esc(nombrePlaca(m, d.placa))})</button>
     <button type="button" data-p="no">Cancelar</button>
     <small>La placa queda dentro de la medida: el mueble se achica 1,5 cm hacia adentro.</small>`;
   document.body.append(div); popMat = div;
@@ -399,18 +401,28 @@ window.addEventListener('pointerdown', (e) => { if (popMat && !popMat.contains(e
 window.addEventListener('keydown', (e) => { if (popMat && e.key === 'Escape') { e.stopImmediatePropagation(); cerrarPopMat(); } }, { capture: true });
 function agregarPlaca(idMod, lado, mid) {
   const m = modulo(idMod); if (!m) return;
-  const c = cuerpoDe(m).m, queda = { izq: c.ancho, der: c.ancho, atras: c.profundidad, sup: c.alto - Zde(m), inf: c.alto - Zde(m) }[lado] - PLACA;
-  if (queda < 15) { aviso('No cabe otra placa: el cuerpo quedaría bajo 15 cm.'); return; }
+  const c = cuerpoDe(m).m, ge = m.tipo === 'esquinero' ? geoEsquinero(c) : null;
+  const queda = (ge ? { a: ge.W - ge.fb, b: ge.L - ge.fa, atras: ge.fa, atras_b: ge.fb }[lado] : { izq: c.ancho, der: c.ancho, atras: c.profundidad, sup: c.alto - Zde(m), inf: c.alto - Zde(m) }[lado]) - PLACA;
+  if (queda < (ge ? 20 : 15)) { aviso('No cabe otra placa: el cuerpo quedaría demasiado angosto por ese lado.'); return; }
   const id = uid('p');
-  cambiar(() => { m.placas = [...(m.placas || []), { id, lado }]; m.materiales = { ...(m.materiales || {}), [`placa|${id}`]: mid }; });
+  cambiar(() => { m.placas = [...(m.placas || []), { id, lado }]; m.materiales = { ...(m.materiales || {}), [`placa|${id}`]: mid }; seccionesPorPlaca(m, lado, -PLACA); });
   sel = { tipo: 'placa', m: m.id, id }; render();
-  aviso(`Placa de 15 mm de ${nombreMaterial(mid)} en ${NOMBRE_PLACA[lado]} de «${m.nombre}»: el cuerpo se achicó 1,5 cm y la medida sigue igual. Supr la quita.`);
+  aviso(`Placa de 15 mm de ${nombreMaterial(mid)} en ${nombrePlaca(m, lado)} de «${m.nombre}»: el cuerpo se achicó 1,5 cm y la medida sigue igual. Supr la quita.`);
+}
+// Esquinero con secciones en sus lados: una trasera agregada les quita fondo y todas se vuelven a ubicar
+function seccionesPorPlaca(m, lado, d) {
+  if (m.tipo !== 'esquinero') return;
+  const l = { atras: 'a', atras_b: 'b' }[lado];
+  if (l) for (const x of modelo.modulos) if (x.anexo?.esq === m.id && x.anexo.lado === l) x.profundidad = r1(+x.profundidad + d);
+  repegar(modelo, m);
 }
 function quitarPlaca(idMod, id) {
   const m = modulo(idMod); if (!m) return;
   cambiar(() => {
+    const lado = m.placas?.find((p) => p.id === id)?.lado;
     m.placas = (m.placas || []).filter((p) => p.id !== id); if (!m.placas.length) delete m.placas;
     for (const k of Object.keys(m.materiales || {})) if (k === `placa|${id}` || k.startsWith(`placa|${id}|`)) delete m.materiales[k];
+    if (lado) seccionesPorPlaca(m, lado, PLACA);
   });
   sel = { tipo: 'modulo', m: m.id }; render(); aviso('Placa quitada: el cuerpo recupera su espacio. Ctrl+Z la trae de vuelta.');
 }
@@ -2187,11 +2199,11 @@ function dividir3d(e, s) {
 // sección (como «+ Sección en el lado», se edita como un basal) y la hoja se achica; el largo del lado no cambia.
 function dividirHojaEsq(e, m) {
   const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]'), i = /\|esq\|(\d+)$/.exec(f?.dataset.ref || '');
-  const g = geoEsquinero(m), fr = i ? frentesEsquinero(m, g)[+i[1]] : null;
+  const cu = cuerpoDe(m), g = geoEsquinero(cu.m), fr = i ? frentesEsquinero(cu.m, g)[+i[1]] : null;
   if (!fr) { aviso('Toca una hoja del esquinero para cortarla en una sección.'); return; }
   if (herr === 'div-h') { aviso('Las hojas del esquinero van enteras de alto. Para cajones o repisas, usa Dividir | sobre la hoja: lo que queda hacia afuera pasa a ser una sección y ahí se divide en filas.'); return; }
   const p = st.pick(e.clientX, e.clientY); if (!p) return;
-  const [lx, lz] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), xn = g.X(lx);
+  const [ox, oz] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), lx = ox - cu.dx, lz = oz - cu.dz, xn = g.X(lx);
   const l = fr.lado === 'B' ? 'b' : 'a', w = r1(l === 'a' ? xn : g.L - lz); // del extremo de afuera hasta donde se tocó
   if (w < 25) { aviso('La sección queda bajo 25 cm: toca más hacia el centro de la hoja.'); return; }
   const A0 = +m.ancho, P0 = +m.profundidad; let r = {};
@@ -2201,7 +2213,7 @@ function dividirHojaEsq(e, m) {
   });
   if (r.error) { aviso(r.error); return; }
   sel = { tipo: 'modulo', m: r.id }; render();
-  const he = hojasEditables(m); aviso(`Sección de ${cm(w)} cm en el lado ${l === 'a' ? 1 : 2}${he ? `; la hoja quedó en ${cm(l === 'a' ? he.a : he.b)} cm` : ''}. Tócala para ponerle puertas, cajones, divisiones o repisas.`);
+  const he = hojasEditables(cuerpoDe(m).m); aviso(`Sección de ${cm(w)} cm en el lado ${l === 'a' ? 1 : 2}${he ? `; la hoja quedó en ${cm(l === 'a' ? he.a : he.b)} cm` : ''}. Tócala para ponerle puertas, cajones, divisiones o repisas.`);
 }
 // ----- selección múltiple
 const idsSel = () => (sel?.tipo === 'multi' ? sel.ids : sel?.m && sel.tipo !== 'muro' ? [sel.m] : []);
@@ -2357,7 +2369,7 @@ function props() {
   }
   if (sel.tipo === 'placa') {
     const m = modulo(sel.m), pl = m?.placas?.find((x) => x.id === sel.id); if (!pl) { sel = null; return props(); }
-    P.innerHTML = `<div class="ed-props"><p class="tit">Placa de 15 mm</p><p class="sub">${esc(NOMBRE_PLACA[pl.lado])} · ${esc(m.nombre)}</p>
+    P.innerHTML = `<div class="ed-props"><p class="tit">Placa de 15 mm</p><p class="sub">${esc(nombrePlaca(m, pl.lado))} · ${esc(m.nombre)}</p>
       <div class="ed-botones"><button data-a="quitar-placa" class="peligro">Quitar placa (Supr)</button></div>
       <p class="ed-ayuda">Está dentro de la medida del mueble: el cuerpo es 1,5 cm más chico por ese lado. Arrastra otro material encima para cambiarle el color, o sobre un canto para su tapacanto.</p></div>`;
     return;
@@ -2777,7 +2789,7 @@ function panelEsquinero(m) {
         ${num('zocalo_retiro', 'Retiro del frente', m.zocalo_retiro ?? 5)}${num('zocalo_ext_a', 'Retiro extremo lado 1', zx.ra)}${num('zocalo_ext_b', 'Retiro extremo lado 2', zx.rb)}
         ${zx.ench ? `<label class="ed-check ancho2"><input type="checkbox" data-k="zocalo_enchape_a"${m.zocalo_enchape_a ? ' checked' : ''}> Enchapar también el extremo del lado 1</label><label class="ed-check ancho2"><input type="checkbox" data-k="zocalo_enchape_b"${m.zocalo_enchape_b ? ' checked' : ''}> Enchapar también el extremo del lado 2</label>` : ''}
         <p class="ed-ayuda ancho2" style="margin:0">Extremo = la punta de cada lado (junto al lateral). 2 cm por defecto; 0 lo deja a ras, por ejemplo en la punta de una península. ${zx.ench ? 'Con melamina en el zócalo, marca los extremos que quedan a la vista.' : 'Suelta una melamina sobre el zócalo para enchaparlo (un color básico solo lo pinta).'}</p>`; })() : ''}
-      ${(() => { const he = hojasEditables(m, g); if (!he) return ''; if (he.iguales) return num('esq_hoja_a', 'Hojas de la puerta en L (iguales)', cm(Math.max(he.a, he.b)).replace(',', '.')) + num('esq_diametro', 'Diámetro de las bandejas', cm(2 * bandejaGiratoria(g).r).replace(',', '.')); const t = g.sol === '3' ? 'Puerta lateral' : 'Hoja'; return num('esq_hoja_a', `${t} del lado 1`, cm(he.a).replace(',', '.')) + num('esq_hoja_b', `${t} del lado 2`, cm(he.b).replace(',', '.')); })()}
+      ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; if (he.iguales) return num('esq_hoja_a', 'Hojas de la puerta en L (iguales)', cm(Math.max(he.a, he.b)).replace(',', '.')) + num('esq_diametro', 'Diámetro de las bandejas', cm(2 * bandejaGiratoria(g).r).replace(',', '.')); const t = g.sol === '3' ? 'Puerta lateral' : 'Hoja'; return num('esq_hoja_a', `${t} del lado 1`, cm(he.a).replace(',', '.')) + num('esq_hoja_b', `${t} del lado 2`, cm(he.b).replace(',', '.')); })()}
       ${g.sol === '1' ? num('soporte_alto', 'Alto de la barra delantera', g.sop) : ''}
       ${g.sol === '2a' ? `<div class="ed-repisas ancho2"><span>Repisas en L</span><button data-a="esq-rep-" title="Quitar una repisa">−</button><b>${repisasL(m)}</b><button data-a="esq-rep+" title="Agregar una repisa">+</button></div>` : ''}
       ${S?.niveles ? opciones('niveles', 'Cajones por lado', String(g.niveles), { 2: '2 cajones', 3: '3 cajones' }, 'ancho2') : ''}
@@ -2798,9 +2810,9 @@ function panelEsquinero(m) {
     <div class="ed-botones"><button data-a="esq-sugerido">Medidas sugeridas (${sug.ancho} × ${sug.profundidad})</button><button data-a="girar-" title="Girar 90° a la izquierda (R)">⟲ 90°</button><button data-a="girar+" title="Girar 90° a la derecha">⟳ 90°</button><button data-a="borrar-modulo" class="peligro">Eliminar</button></div>
     ${S && !['1', '3'].includes(g.sol) || g.sol === '1' ? `<p class="ed-ayuda">Línea de aire en el rincón entre las dos hojas: ${cm(luzRincon(g) * 10)} mm (mínimo 3 mm; crece si el ancho de la hoja no la deja girar).</p>` : ''}
     ${g.sol === '1' ? '<p class="ed-ayuda">La puerta pasa bajo la barra delantera (7 cm por defecto) y sobre la base, con 3 mm de aire arriba, abajo y a los lados: si cambias la barra, la puerta se ajusta sola.</p>' : ''}
-    ${g.sol === '1' ? (() => { const b = bandejaGiratoria(g), hz = holgurasBandeja(g, b); return `<p class="ed-ayuda">Bandejas: Ø ${cm(2 * b.r)} cm (se piden cuadradas de ${cm(2 * b.r)} × ${cm(2 * b.r)}). De su borde a los costados: ${cm(hz.latA)} y ${cm(hz.latB)} cm; a las traseras: ${cm(hz.trasA)} y ${cm(hz.trasB)} cm. Las puertas mandan: al cambiar el diámetro o la hoja, cambian las 2 hojas, el esquinero y el basal de al lado. En Planta, toca la bandeja para ver sus cotas.${(() => { const he = hojasEditables(m, g); return he && Math.abs(he.a - he.b) > .5 ? ` Ojo: las 2 hojas deben ser iguales (hoy ${cm(he.a)} y ${cm(he.b)}); escribe la hoja para igualarlas.` : ''; })()}</p>`; })() : ''}
+    ${g.sol === '1' ? (() => { const b = bandejaGiratoria(g), hz = holgurasBandeja(g, b); return `<p class="ed-ayuda">Bandejas: Ø ${cm(2 * b.r)} cm (se piden cuadradas de ${cm(2 * b.r)} × ${cm(2 * b.r)}). De su borde a los costados: ${cm(hz.latA)} y ${cm(hz.latB)} cm; a las traseras: ${cm(hz.trasA)} y ${cm(hz.trasB)} cm. Las puertas mandan: al cambiar el diámetro o la hoja, cambian las 2 hojas, el esquinero y el basal de al lado. En Planta, toca la bandeja para ver sus cotas.${(() => { const he = hojasEditables(cuerpoDe(m).m); return he && Math.abs(he.a - he.b) > .5 ? ` Ojo: las 2 hojas deben ser iguales (hoy ${cm(he.a)} y ${cm(he.b)}); escribe la hoja para igualarlas.` : ''; })()}</p>`; })() : ''}
     ${g.sol === '3' ? (() => { const k = cajonSpaceCorner(g), c = CORREDERAS_LARGOS.filter((l) => l <= Math.min(k.latA, k.latB)).pop(); return `<p class="ed-ayuda">Cajón en diagonal: caja de ${cm(Math.min(k.latA, k.latB))} cm de largo, pasillo de ${cm(k.pasillo)} cm. Corredera: ${c ? `${c} cm` : 'ninguna cabe'}${c && Math.min(k.latA, k.latB) - c > 10 ? ' (la caja es bastante más larga: si quieres, busca una corredera más larga en Imperial)' : ''}.</p>`; })() : ''}
-    ${(() => { const he = hojasEditables(m, g); if (!he) return ''; const fuera = [he.a, he.b].some((w) => w < he.rango[0] - .15 || w > he.rango[1] + .15); return `<p class="ed-ayuda${fuera ? ' ed-error' : ''}">${g.sol === '3' ? 'Puertas laterales' : 'Hojas'}: de ${he.rango[0]} a ${he.rango[1]} cm cada una${fuera ? ' · alguna está fuera de ese rango' : ''}. Al cambiar una, el lado se alarga o se acorta y el rincón queda en su lugar.</p>`; })()}
+    ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; const fuera = [he.a, he.b].some((w) => w < he.rango[0] - .15 || w > he.rango[1] + .15); return `<p class="ed-ayuda${fuera ? ' ed-error' : ''}">${g.sol === '3' ? 'Puertas laterales' : 'Hojas'}: de ${he.rango[0]} a ${he.rango[1]} cm cada una${fuera ? ' · alguna está fuera de ese rango' : ''}. Al cambiar una, el lado se alarga o se acorta y el rincón queda en su lugar.</p>`; })()}
     ${bloqueAislar(m)}${bloqueGrupo(m)}
     <p class="ed-ayuda">Lado 1 = el que va junto al muro de atrás; lado 2 = el que sale hacia adelante junto al muro del costado. El fondo de cada lado es el del cuerpo, como la profundidad de un basal. Al cambiar un largo, el rincón queda en su lugar.</p>
     <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 40 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : 'todo el basal (puerta lateral)'}`).join(' · ')}.</p>` : ''}</div>`;
@@ -2920,18 +2932,20 @@ function aplicarCampo(m, k, v, s = {}) {
       if (c) { t.modelo = modeloCatalogo(c); t.color = c.color || t.color; t.nombre = c.nombre; }
     } else { t[k.slice(2)] = v; if (k === 't.modelo') delete t.nombre; }
   } else if ((k === 'esq_hoja_a' || k === 'esq_hoja_b') && m.tipo === 'esquinero') { // ancho de una hoja: cambia el largo de ese lado
-    const he = hojasEditables(m); if (!he) return;
+    const cu = cuerpoDe(m).m, he = hojasEditables(cu); if (!he) return;
+    const ea = +m.ancho - +cu.ancho, ep = +m.profundidad - +cu.profundidad; // lo que ocupan las placas en cada lado
     if (v < he.rango[0] || v > he.rango[1]) return aviso(`Cada ${geoEsquinero(m).sol === '3' ? 'puerta lateral' : 'hoja'} va de ${he.rango[0]} a ${he.rango[1]} cm.`);
     // las puertas mandan (dueño, 2026-11-26): el lado cambia y el basal de al lado se achica o crece
     let A = +m.ancho, P = +m.profundidad;
-    if (he.iguales) { A = r1(he.anchoPara(v)); P = r1(he.profundidadPara(v)); } // puerta giratoria: las 2 hojas iguales
-    else if (k === 'esq_hoja_a') A = r1(he.anchoPara(v)); else P = r1(he.profundidadPara(v));
+    if (he.iguales) { A = r1(he.anchoPara(v) + ea); P = r1(he.profundidadPara(v) + ep); } // puerta giratoria: las 2 hojas iguales
+    else if (k === 'esq_hoja_a') A = r1(he.anchoPara(v) + ea); else P = r1(he.profundidadPara(v) + ep);
     const av = ajustarEsquineroConVecinos(modelo, m, { ancho: A, profundidad: P }); if (av.length) setTimeout(() => aviso(av.join('; ') + '.'), 0);
   } else if (k === 'esq_diametro' && m.tipo === 'esquinero') { // diámetro de las bandejas (puerta giratoria): las hojas lo siguen
-    const he = hojasEditables(m); if (!he?.iguales) return;
+    const cu = cuerpoDe(m).m, he = hojasEditables(cu); if (!he?.iguales) return;
+    const ea = +m.ancho - +cu.ancho, ep = +m.profundidad - +cu.profundidad;
     const h = Math.round((v / 2 + .5) * 10) / 10; // la bandeja queda a 1 cm de los costados: hoja = radio + 0,5
     if (h < he.rango[0] || h > he.rango[1]) return aviso(`El diámetro va de ${cm(2 * (he.rango[0] - .5))} a ${cm(2 * (he.rango[1] - .5))} cm (hojas de ${he.rango[0]} a ${he.rango[1]}).`);
-    const av = ajustarEsquineroConVecinos(modelo, m, { ancho: r1(he.anchoPara(h)), profundidad: r1(he.profundidadPara(h)) }); if (av.length) setTimeout(() => aviso(av.join('; ') + '.'), 0);
+    const av = ajustarEsquineroConVecinos(modelo, m, { ancho: r1(he.anchoPara(h) + ea), profundidad: r1(he.profundidadPara(h) + ep) }); if (av.length) setTimeout(() => aviso(av.join('; ') + '.'), 0);
   } else if (k === 'ancho' && m.tipo === 'esquinero') {
     if (v < 30) return aviso('Largo mínimo del lado: 30 cm.');
     const av = ajustarEsquineroConVecinos(modelo, m, { ancho: v, profundidad: +m.profundidad }); if (av.length) setTimeout(() => aviso(av.join('; ') + '.'), 0);

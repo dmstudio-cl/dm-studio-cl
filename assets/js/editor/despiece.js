@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado, claveDePieza, cuerpoDe, cajasPlacas, NOMBRE_PLACA } from './modelo.js';
+import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca } from './modelo.js';
 import { despieceEsquinero } from './esquinero.js';
 
 export const BLANCA = 'blanco-softwood'; // Masisa Blanco
@@ -196,21 +196,21 @@ export function despiece(modelo) {
     };
     const pino = (nombre, largo, k = 'pino') => { if (largo <= 0) return; pinos.push(largo); piezas.push({ m: m.id, k, mueble: m.nombre, nombre, material: 'pino-1x4', tipo: 'pino', ancho: r1(largo), alto: SOPORTE, area: 0, espesor: PINO.espesor * 10 }); };
     for (const c of cajasPlacas(orig)) { // placas de 15 mm agregadas por fuera (dueño, 2026-11-28)
-      const l = c.p.lado, k = `placa|${c.p.id}`, costado = l === 'izq' || l === 'der', plana = l === 'sup' || l === 'inf';
-      add(k, `Placa de 15 mm agregada, ${NOMBRE_PLACA[l]}`, mat(k, mat('frentes', 'frente')), r1(costado ? c.z1 - c.z0 : c.x1 - c.x0), r1(plana ? c.z1 - c.z0 : c.y1 - c.y0),
+      const l = c.p.lado, k = `placa|${c.p.id}`, plana = l === 'sup' || l === 'inf', costado = !plana && c.x1 - c.x0 < c.z1 - c.z0; // delgada en x: se mide a lo largo del fondo
+      add(k, `Placa de 15 mm agregada, ${nombrePlaca(orig, l)}`, mat(k, mat('frentes', 'frente')), r1(costado ? c.z1 - c.z0 : c.x1 - c.x0), r1(plana ? c.z1 - c.z0 : c.y1 - c.y0),
         costado ? { ancho: 0, alto: 1 } : plana ? { ancho: 1, alto: 0 } : { ancho: 0, alto: 0 }, 'tablero', plana ? { acostada: true } : {});
     }
     if (m.tipo === 'esquinero') { // módulo esquinero: sus propias piezas (esquinero.js)
       esquineros.push(despieceEsquinero(m, { add, pino, herrajes, mat, cuerpoDef, frente: 'frente', BLANCA, cajones }));
-      if (m.cubierta) { // cubierta en L como 2 rectángulos: el lado 1 completo y el resto del lado 2
-        const T2 = tablero(m), fa = Math.min(+m.fondo_a || 58, +m.profundidad - T2 - 5), fb = Math.min(+m.fondo_b || 58, +m.ancho - T2 - 5);
-        const artE = Array.isArray(m.artefactos) ? m.artefactos.filter(Boolean) : [], bajoE = artE.filter((x) => String(x.tipo).startsWith('lavaplatos') && x.montaje === 'bajo').length; // sacados (lavaplatos y encimeras sobre la L): van en la primera pieza
+      if (orig.cubierta) { // cubierta en L como 2 rectángulos: el lado 1 completo y el resto del lado 2
+        const T2 = tablero(m), fa = Math.min(+orig.fondo_a || 58, +orig.profundidad - T2 - 5), fb = Math.min(+orig.fondo_b || 58, +orig.ancho - T2 - 5);
+        const artE = Array.isArray(orig.artefactos) ? orig.artefactos.filter(Boolean) : [], bajoE = artE.filter((x) => String(x.tipo).startsWith('lavaplatos') && x.montaje === 'bajo').length; // sacados (lavaplatos y encimeras sobre la L): van en la primera pieza
         // los 2 brazos de la L como tramos de cubierta, cada uno en su muro (se juntan con los basales vecinos en una
         // sola tira por muro; dueño, 2026-11-26). El brazo 1 lleva la unión del rincón (90° o 45°).
-        const r = +m.rotacion || 0, izq = m.esquina === 'izq', W = +m.ancho, Lb = +m.profundidad, f = fa + T2 + 6, xw = izq ? 0 : W;
-        const P = (lx, lz) => { const [dx, dz] = girar(lx, lz, r); return [+m.x + dx, +m.z + dz]; }, alto = (+m.elevacion || 0) + +m.alto;
-        segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(0, 0), b: P(W, 0), alto, ancho: r1(fa + T2 + 6), sobrepuestos: artE.length - bajoE, bajo: bajoE, encimeras: artE.filter((x) => !String(x.tipo).startsWith('lavaplatos')).length, respaldo: !!m.cubierta_respaldo, vuelo_max: 6, union_esquina: m.id });
-        segCub.push({ m: m.id, mueble: m.nombre, rot: r + (izq ? 90 : 270), a: P(xw, f), b: P(xw, Lb), alto, ancho: r1(fb + T2 + 6), sobrepuestos: 0, bajo: 0, encimeras: 0, respaldo: !!m.cubierta_respaldo, vuelo_max: 6, esquina: m.id });
+        const r = +orig.rotacion || 0, izq = orig.esquina === 'izq', W = +orig.ancho, Lb = +orig.profundidad, f = fa + T2 + 6, xw = izq ? 0 : W;
+        const P = (lx, lz) => { const [dx, dz] = girar(lx, lz, r); return [+orig.x + dx, +orig.z + dz]; }, alto = (+orig.elevacion || 0) + +orig.alto;
+        segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(0, 0), b: P(W, 0), alto, ancho: r1(fa + T2 + 6), sobrepuestos: artE.length - bajoE, bajo: bajoE, encimeras: artE.filter((x) => !String(x.tipo).startsWith('lavaplatos')).length, respaldo: !!orig.cubierta_respaldo, vuelo_max: 6, union_esquina: m.id });
+        segCub.push({ m: m.id, mueble: m.nombre, rot: r + (izq ? 90 : 270), a: P(xw, f), b: P(xw, Lb), alto, ancho: r1(fb + T2 + 6), sobrepuestos: 0, bajo: 0, encimeras: 0, respaldo: !!orig.cubierta_respaldo, vuelo_max: 6, esquina: m.id });
       }
       const corE = {}; for (const [l, n] of Object.entries(herrajes.correderas)) { const d = n - (h0.c[l] || 0); if (d) corE[l] = d; }
       porModulo[m.id] = { bisagras: herrajes.bisagras - h0.b, bisagras_rectas: herrajes.bisagras_rectas - h0.r, bisagras_semicurvas: herrajes.bisagras_semicurvas - h0.s, correderas: corE };
