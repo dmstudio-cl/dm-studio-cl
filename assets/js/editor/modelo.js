@@ -1072,7 +1072,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         const y0 = bo.piso ? Z + (quitada('piso') ? 0 : T) : bo.y0, y1 = bo.tope && !quitada('techo') && (m.techo === 'si' || m.techo !== 'no' && !(fab && esBasal)) ? H - T : bo.y1, kb = `f|${bo.col}|${bo.fila}`;
         if (y1 - y0 < 2) continue;
         B({ w: T, h: y1 - y0, d: tm ? D - T : D, x: bo.x, y: (y0 + y1) / 2, z: tm ? T + (D - T) / 2 : D / 2 }, propio(`${kb}|bolsillo`, 'cuerpo') || M.cuerpo, `${id}|${kb}|bolsillo`);
-        B({ w: T, h: y1 - y0 - 1, d: bo.tira, x: bo.cara + (bo.lado === 'izq' ? 1 : -1) * (T / 2 + .3), y: (y0 + y1) / 2, z: D - bo.tira / 2 - .3 }, propio(`${kb}|tira`, 'cuerpo') || M.cuerpo, `${id}|${kb}|tira`);
+        B({ w: T, h: y1 - y0 - 1, d: bo.tira + .2, x: bo.cara + (bo.lado === 'izq' ? 1 : -1) * (T / 2 + .3), y: (y0 + y1) / 2, z: D - bo.tira / 2 - .3 }, propio(`${kb}|tira`, 'cuerpo') || M.cuerpo, `${id}|${kb}|tira`);
       }
       if (ver('cuerpo')) for (const dv of divisionesV(m)) { // divisiones verticales cortas (secciones dentro de secciones)
         const y0 = dv.piso ? Z + (quitada('piso') ? 0 : T) : dv.y0, y1 = dv.tope && !quitada('techo') && (m.techo === 'si' || m.techo !== 'no' && !(fab && esBasal)) ? H - T : dv.y1, k = `div|${dv.code}`;

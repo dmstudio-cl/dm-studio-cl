@@ -356,7 +356,8 @@ export function despiece(modelo) {
     for (const bo of bols) { // por puerta: la división del bolsillo, la tira de las bisagras y un juego de correderas (arriba y abajo)
       const k = `f|${bo.col}|${bo.fila}`, y0 = bo.piso ? Z + (conBase ? T : 0) : bo.y0, y1 = bo.tope ? H - (conTecho ? T : 0) : bo.y1, rebaje = bo.tope && E.clase === 'basal';
       add(`${k}|bolsillo`, 'Puerta escondida: división del bolsillo', mat(`${k}|bolsillo`, mat('cuerpo', cuerpoDef)), Dk, r1(y1 - y0), { ancho: 0, alto: 1 }, 'tablero', { eje_z: true, ...(rebaje ? { nota: 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás' } : {}) });
-      add(`${k}|tira`, 'Puerta escondida: tira de las bisagras (va sobre las correderas)', mat(`${k}|tira`, mat('cuerpo', cuerpoDef)), bo.tira, r1(y1 - y0 - 1), { ancho: 0, alto: 1 }, 'tablero', { eje_z: true });
+      // tapacanto en sus 4 cantos (dueño, 2026-11-29); «tira» es el ancho de corte que pide Imperial, así que la medida final suma los 2 cantos
+      add(`${k}|tira`, 'Puerta escondida: tira de las bisagras (va sobre las correderas)', mat(`${k}|tira`, mat('cuerpo', cuerpoDef)), r1(bo.tira + 2 * TAPACANTO), r1(y1 - y0 - 1), { ancho: 2, alto: 2 }, 'tablero', { eje_z: true });
       const corr = CORREDERAS.filter((l) => l <= Dk - 2).pop() || CORREDERAS[0];
       herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + 1;
     }
