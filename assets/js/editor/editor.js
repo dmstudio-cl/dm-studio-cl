@@ -2,7 +2,8 @@
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { createStage } from '../css3d/engine.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
-import { nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
+import { divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
+import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
@@ -131,7 +132,11 @@ function validarSel() {
   else if (sel?.tipo === 'pieza') { if (!modulo(sel.m)) sel = null; }
   else if (sel?.tipo === 'objeto') { if (!objeto(sel.o)) sel = null; }
   else if (sel?.tipo === 'artefacto') { if (!modulo(sel.m)?.artefactos?.some((a) => a.id === sel.a)) sel = sel.m && modulo(sel.m) ? { tipo: 'modulo', m: sel.m } : null; }
-  else if (sel?.tipo === 'div') { const m = modulo(sel.m); if (!m || (sel.dir === 'v' ? sel.col >= m.columnas.length - 1 : !m.columnas[sel.col] || sel.fila >= m.columnas[sel.col].frentes.length - 1)) sel = m ? { tipo: 'modulo', m: m.id } : null; }
+  else if (sel?.tipo === 'div') {
+    const m = modulo(sel.m), u = m && sel.dir === 'h' && ubicar(m, sel.col, sel.fila);
+    const sigue = m && (sel.dir === 's' ? divisionesV(m).some((d) => d.code === sel.col) : sel.dir === 'v' ? sel.col < m.columnas.length - 1 : u && u.i < u.frentes.length - 1);
+    if (!sigue) sel = m ? { tipo: 'modulo', m: m.id } : null;
+  }
   else if (sel && !modulo(sel.m)) sel = null;
 }
 // Termina un gesto de arrastre: si cambió algo, queda un paso en el historial.
@@ -153,20 +158,19 @@ function normalizar(m) {
   m.columnas.forEach((c) => {
     c.ancho = Math.round(+c.ancho * W / sw * 1000) / 1000; // 3 decimales: «Repartir en puertas iguales» necesita columnas exactas
     if (!c.frentes?.length) c.frentes = [{ tipo: 'puerta', alto: HU }];
-    const sh = c.frentes.reduce((a, f) => a + +f.alto, 0) || 1;
-    c.frentes.forEach((f) => { f.alto = r1(+f.alto * HU / sh); });
+    ajustarFilas(c.frentes, HU, c.ancho);
   });
   const b = m === cu ? m : cuerpoDe(m).m;
   igualarPuertas(b); // todas las hojas del mueble iguales, salvo que se haya puesto una medida a mano
   const cambios = limitarPuertas(b);
   if (cambios.length) aviso(`Una hoja de puerta no pasa de ${MAX_HOJA} cm (bisagras): ${cambios.join('; ')}.`);
-  m.tiradores = (m.tiradores || []).filter((t) => m.columnas[t.col]?.frentes[t.fila] && m.columnas[t.col].frentes[t.fila].tipo !== 'abierto');
+  m.tiradores = (m.tiradores || []).filter((t) => { const f = frenteDe(m, t.col, t.fila); return f && !esSub(f) && f.tipo !== 'abierto'; });
   // Cada tirador se mantiene dentro de su frente (si el frente se achica, el tirador lo acompaña)
   const cs = celdas(m);
   // Puerta alta (sobre 140 cm del piso): el tirador que estaba en su lugar de siempre (arriba) pasa abajo, como en los
   // aéreos; uno movido a mano se respeta (dueño, 2026-11-25)
   for (const t of m.tiradores) {
-    const c = cs.find((k) => k.col === t.col && k.fila === t.fila), def = tiradorDef(t.modelo), f = m.columnas[t.col]?.frentes?.[t.fila];
+    const c = cs.find((k) => k.col === t.col && k.fila === t.fila), def = tiradorDef(t.modelo), f = frenteDe(m, t.col, t.fila);
     if (!c || !def || !f || (f.tipo !== 'puerta' && f.tipo !== 'puerta_doble') || !puertaAlta(m, c)) continue;
     const arriba = snap(c.h / 2 - (/barra/.test(t.modelo) ? def.largo / 2 : 0) - 6, .5);
     if (arriba > 0 && Math.abs((+t.dy || 0) - arriba) < .6) t.dy = -arriba;
@@ -179,6 +183,22 @@ function normalizar(m) {
     const mx = Math.max(0, c.w / 2 - ex), my = Math.max(0, c.h / 2 - ey);
     t.dx = r1(Math.max(-mx, Math.min(mx, +t.dx || 0)));
     t.dy = r1(Math.max(-my, Math.min(my, +t.dy || 0)));
+  }
+}
+
+// Las filas de una lista suman su alto; las partes de una fila dividida, su ancho
+function ajustarFilas(frentes, alto, ancho) {
+  const sh = frentes.reduce((a, f) => a + +f.alto, 0) || 1;
+  for (const f of frentes) {
+    f.alto = r1(+f.alto * alto / sh);
+    if (f.tipo !== 'sub') continue;
+    if (!f.columnas?.length) { f.tipo = 'abierto'; delete f.columnas; continue; }
+    const sw = f.columnas.reduce((a, c) => a + +c.ancho, 0) || 1;
+    for (const c of f.columnas) {
+      c.ancho = Math.round(+c.ancho * ancho / sw * 1000) / 1000;
+      if (!c.frentes?.length) c.frentes = [{ tipo: 'puerta', alto: f.alto }];
+      ajustarFilas(c.frentes, f.alto, c.ancho);
+    }
   }
 }
 
@@ -250,9 +270,10 @@ function tiradoresPuertas(m, t0) {
 // pueden borrar divisiones y repartir las puertas como se quiera.
 function limitarPuertas(m) {
   const out = [];
-  for (const c of m.columnas) {
-    const w = +c.ancho, min = hojasMin(w);
-    for (const f of c.frentes) {
+  const revisar = (frentes, w) => {
+    const min = hojasMin(w);
+    for (const f of frentes) {
+      if (esSub(f)) { for (const c of f.columnas) revisar(c.frentes, +c.ancho); continue; }
       // la puerta mide la columna menos hasta 3 mm de luz: se pasa a varias hojas solo si la puerta supera los 45 cm
       if (f.tipo === 'puerta' && w > MAX_HOJA + .35) { f.tipo = 'puerta_doble'; f.hojas = min; out.push(`la puerta de ${cm(w)} cm pasó a ${min} hojas`); }
       else if (f.tipo === 'puerta_doble') {
@@ -261,7 +282,8 @@ function limitarPuertas(m) {
         else if (n > Math.max(min, Math.floor(w / 15))) f.hojas = Math.max(min, Math.floor(w / 15)); // hojas de al menos 15 cm
       }
     }
-  }
+  };
+  for (const c of m.columnas) revisar(c.frentes, +c.ancho);
   return out;
 }
 
@@ -600,7 +622,7 @@ function bloqueRepisas(m) {
   if (!cs.length) return '<p class="ed-ayuda" style="margin-top:10px">Este mueble solo tiene cajones: no lleva repisas.</p>';
   const nom = { puerta: 'Puerta', puerta_doble: 'Puertas', panel: 'Panel', abierto: 'Abierta' };
   return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Repisas</p>
-    ${cs.map((c) => `<div class="ed-repisas"><span>${nom[c.tipo] || 'Sección'} · c${c.col + 1}·f${c.fila + 1}</span><button data-a="rep-@${c.col}@${c.fila}" title="Quitar una repisa">−</button><b>${c.repisas}</b><button data-a="rep+@${c.col}@${c.fila}" title="Agregar una repisa">+</button></div>`).join('')}
+    ${cs.map((c) => `<div class="ed-repisas"><span>${nom[c.tipo] || 'Sección'} · c${c.col + 1}·f${cortoFila(c.fila)}</span><button data-a="rep-@${c.col}@${c.fila}" title="Quitar una repisa">−</button><b>${c.repisas}</b><button data-a="rep+@${c.col}@${c.fila}" title="Agregar una repisa">+</button></div>`).join('')}
     <p class="ed-ayuda">Detrás de puertas se ven punteadas con Capas → Repisas.</p></div>`;
 }
 function nombreClave(k) {
@@ -614,14 +636,14 @@ function nombreClave(k) {
   if (k === 'esq|bandeja') return 'las bandejas de la puerta giratoria';
   if (/^f\|\d+\|\d+\|caja$/.test(k)) return 'la caja del cajón'; if (/^f\|\d+\|\d+\|fondo$/.test(k)) return 'el fondo del cajón';
   if (k.endsWith('|canto')) return `el canto de ${nombreClave(k.slice(0, -6))}`;
-  if (/^div\|\d+$/.test(k)) return `la división vertical ${+k.slice(4) + 1}`;
+  if (/^div\|\d+$/.test(k)) return leerDivision(+k.slice(4)) ? 'la división vertical corta' : `la división vertical ${+k.slice(4) + 1}`;
   if (/\|dh\d+$/.test(k)) return 'la división entre puertas';
   if (k === 'esq|repisa') return 'las repisas del esquinero'; if (k === 'esq|div') return 'las divisiones del esquinero';
   const p = k.split('|');
   if (k.includes('|canto:')) { const [base, lado] = k.split('|canto:'); return `el canto ${NOMBRE_CANTO[lado] || lado} de ${nombreClave(claveDePieza(base))}`; }
   if (p[0] === 'placa') return 'la placa agregada';
   if (p[0] === 'cuerpo') return (NOMBRE_PIEZA[p[1]] || p[1]).toLowerCase();
-  if (p[0] === 'f') return p[3] === 'rep' ? `la repisa ${+p[4] + 1} (c${+p[1] + 1}·f${+p[2] + 1})` : p[3] === 'div' ? 'las divisiones de la sección' : `el frente c${+p[1] + 1}·f${+p[2] + 1}`;
+  if (p[0] === 'f') return p[3] === 'rep' ? `la repisa ${+p[4] + 1} (c${+p[1] + 1}·f${cortoFila(+p[2])})` : p[3] === 'div' ? 'las divisiones de la sección' : `el frente c${+p[1] + 1}·f${cortoFila(+p[2])}`;
   return k;
 }
 // Registro guardado de una ventana o puerta (para leer o cambiar su material)
@@ -1667,17 +1689,20 @@ function dibujarPlano() {
     const cs = celdas(m);
     m.columnas.forEach((col, ci) => {
       if (ci < m.columnas.length - 1) {
-        const x = bx + cs.find((c) => c.col === ci).x1;
+        const x = bx + Math.max(...cs.filter((c) => c.col === ci).map((c) => c.x1));
         const sd = sel?.tipo === 'div' && sel.m === m.id && sel.dir === 'v' && sel.col === ci;
         el('line', { x1: M.X(x), y1: M.Y(by + cuerpoDe(m).m.alto), x2: M.X(x), y2: M.Y(by + Z), class: `divisor${sd ? ' sel' : ''}`, 'data-tipo': 'div-v', 'data-m': m.id, 'data-col': ci }, plano);
       }
-      col.frentes.forEach((f, fi) => {
-        if (fi === col.frentes.length - 1) return;
-        const c = cs.find((k) => k.col === ci && k.fila === fi);
-        const sd = sel?.tipo === 'div' && sel.m === m.id && sel.dir === 'h' && sel.col === ci && sel.fila === fi;
-        el('line', { x1: M.X(bx + c.x0), y1: M.Y(by + c.y0), x2: M.X(bx + c.x1), y2: M.Y(by + c.y0), class: `divisor h${sd ? ' sel' : ''}`, 'data-tipo': 'div-h', 'data-m': m.id, 'data-col': ci, 'data-fila': fi }, plano);
-      });
     });
+    for (const n of filasDe(m)) { // entre filas
+      if (n.ultima) continue;
+      const sd = sel?.tipo === 'div' && sel.m === m.id && sel.dir === 'h' && sel.col === n.col && sel.fila === n.fila;
+      el('line', { x1: M.X(bx + n.x0), y1: M.Y(by + n.y0), x2: M.X(bx + n.x0 + n.w), y2: M.Y(by + n.y0), class: `divisor h${sd ? ' sel' : ''}`, 'data-tipo': 'div-h', 'data-m': m.id, 'data-col': n.col, 'data-fila': n.fila }, plano);
+    }
+    for (const d of divisionesV(m)) { // entre las partes de una fila dividida
+      const sd = sel?.tipo === 'div' && sel.m === m.id && sel.dir === 's' && sel.col === d.code;
+      el('line', { x1: M.X(bx + d.x), y1: M.Y(by + d.y1), x2: M.X(bx + d.x), y2: M.Y(by + d.y0), class: `divisor${sd ? ' sel' : ''}`, 'data-tipo': 'div-v', 'data-m': m.id, 'data-col': d.col, 'data-code': d.code }, plano);
+    }
     // tiradores (zona para arrastrar)
     for (const t of m.tiradores || []) {
       const c = cs.find((k) => k.col === t.col && k.fila === t.fila); const def = tiradorDef(t.modelo);
@@ -1817,7 +1842,7 @@ function cotasLaterales(m, M) {
 // bisagras. Una sección de varias hojas abre hacia afuera desde el centro (la primera mitad con bisagra a la izquierda).
 function aperturaFrente(m, c, M, ox, oy) {
   if (c.tipo !== 'puerta' && c.tipo !== 'puerta_doble') return;
-  const f = m.columnas?.[c.col]?.frentes?.[c.fila] || {};
+  const f = frenteDe(m, c.col, c.fila) || {};
   const hoja = (x0, x1, lado) => {
     const y0 = oy + c.y0 + 2, y1 = oy + c.y1 - 2, a = x0 + 1.5, b = x1 - 1.5, ym = (y0 + y1) / 2, xm = (a + b) / 2;
     const p = lado === 'derecha' ? [[a, y1], [b, ym], [a, y0]] : lado === 'arriba' ? [[a, y0], [xm, y1], [b, y0]] : lado === 'abajo' ? [[a, y1], [xm, y0], [b, y1]] : [[b, y1], [a, ym], [b, y0]];
@@ -1828,6 +1853,7 @@ function aperturaFrente(m, c, M, ox, oy) {
   for (let i = 0; i < n; i++) hoja(c.x0 + i * (lw + GAP), c.x0 + i * (lw + GAP) + lw, esAbatible(f) ? f.bisagra : i <= (n - 1) / 2 ? 'izquierda' : 'derecha');
 }
 
+const cortoFila = (fila) => rutaDe(fila).map((n) => n + 1).join('.'); // «2» o «1.2.1»
 // Frente de más abajo de una columna (el que define la cota de abajo)
 const frenteAbajo = (cs, ci) => cs.filter((k) => k.col === ci).sort((a, b) => a.y0 - b.y0)[0];
 // Ancho de columna para que su puerta (o cada hoja) mida «puerta» cm: + 3 mm entre hojas y 1,5 mm hacia cada vecino
@@ -1855,13 +1881,16 @@ function cotas(m, M) {
   if (Z > 0) linea(der + 54, M.Y(oy + Z), der + 54, M.Y(oy), `zócalo ${cm(Z)}`, true, { k: 'zocalo' });
   if (oy > 0) linea(M.X(ox) - 22, M.Y(oy), M.X(ox) - 22, M.Y(0), `↑ ${cm(oy)} del piso`, true, { k: 'elevacion' }); // altura desde el piso
   const cs = celdas(m);
-  if (m.columnas.length > 1 || cs.some((k) => k.hojas > 1)) {
+  if (m.columnas.length > 1 || cs.some((k) => k.hojas > 1 || k.fila >= 1000)) {
     const yb = M.Y(oy) + 20;
     // medida de las puertas (lo que se corta), una por hoja; se escribe el ancho de la puerta y la columna se ajusta
     // (la división queda siempre al centro de la luz de 3 mm entre dos puertas). Sin frente: el ancho del hueco.
     m.columnas.forEach((_, ci) => {
       const c = frenteAbajo(cs, ci);
-      if (c.tipo === 'abierto') return linea(M.X(ox + cuerpoDe(m).dx + c.x0), yb, M.X(ox + cuerpoDe(m).dx + c.x1), yb, cm(c.w), false, { k: 'col', col: ci });
+      if (c.tipo === 'abierto' || c.fila >= 1000) { // hueco, o fila de abajo dividida en partes: el ancho de la columna
+        const suyas = cs.filter((k) => k.col === ci), a = Math.min(...suyas.map((k) => k.x0)), b = Math.max(...suyas.map((k) => k.x1));
+        return linea(M.X(ox + cuerpoDe(m).dx + a), yb, M.X(ox + cuerpoDe(m).dx + b), yb, cm(b - a), false, { k: 'col', col: ci });
+      }
       const F = medidaFrente(m, c);
       for (let i = 0; i < F.hojas; i++) {
         const a = F.x0 + i * (F.hoja + GAP);
@@ -1956,13 +1985,14 @@ plano.addEventListener('pointerdown', (e) => {
   }
   if (d.tipo === 'celda' && (herr === 'div-v' || herr === 'div-h')) {
     const L = local(m, p);
-    cambiar(() => (herr === 'div-v' ? dividirV(m, +d.col, L.x) : dividirH(m, +d.col, +d.fila, L.y)));
-    sel = { tipo: 'frente', m: m.id, col: +d.col, fila: +d.fila }; render();
+    cambiar(() => (herr === 'div-v' ? dividirV(m, +d.col, +d.fila, L.x) : dividirH(m, +d.col, +d.fila, L.y)));
+    sel = trasCortar(m, +d.col, +d.fila); render();
     return;
   }
   if (d.tipo === 'div-v' || d.tipo === 'div-h') {
-    sel = { tipo: 'div', m: m.id, dir: d.tipo === 'div-v' ? 'v' : 'h', col: +d.col, fila: d.tipo === 'div-h' ? +d.fila : 0 }; render();
-    gesto = { tipo: d.tipo, m: m.id, col: +d.col, fila: +d.fila, p0: p, antes: JSON.stringify(modelo), base: JSON.parse(JSON.stringify(m.columnas)) };
+    const corta = d.tipo === 'div-v' && d.code ? +d.code : null; // división vertical corta
+    sel = { tipo: 'div', m: m.id, dir: corta ? 's' : d.tipo === 'div-v' ? 'v' : 'h', col: corta ?? +d.col, fila: d.tipo === 'div-h' ? +d.fila : 0 }; render();
+    gesto = { tipo: d.tipo, code: corta, m: m.id, col: +d.col, fila: +d.fila, p0: p, antes: JSON.stringify(modelo), base: JSON.parse(JSON.stringify(m.columnas)) };
     return;
   }
   if (d.tipo === 'tirador') {
@@ -2076,6 +2106,14 @@ plano.addEventListener('pointermove', (e) => {
   }
   const m = modulo(gesto.m);
   if (gesto.tipo === 'div-v') {
+    if (gesto.code) { // división vertical corta: reparte el ancho entre sus 2 partes
+      const dv = leerDivision(gesto.code), base = ubicar({ columnas: gesto.base }, dv.col, dv.fila), nodo = frenteDe(m, dv.col, dv.fila); if (!base || !nodo) return;
+      const d = snap(p.x - gesto.p0.x, .5), x = +base.frente.columnas[dv.i].ancho + d, y = +base.frente.columnas[dv.i + 1].ancho - d;
+      if (x < 5 || y < 5) return;
+      medidaManual(m);
+      nodo.columnas[dv.i].ancho = x; nodo.columnas[dv.i + 1].ancho = y;
+      render({ panel: false }); return;
+    }
     const cols = gesto.base, i = gesto.col;
     const d = snap(p.x - gesto.p0.x, .5);
     const a = +cols[i].ancho + d, b = +cols[i + 1].ancho - d;
@@ -2083,11 +2121,12 @@ plano.addEventListener('pointermove', (e) => {
     if (!m.puertas_manual && m.tipo !== 'esquinero') { m.puertas_manual = true; aviso(`Medida a mano en «${m.nombre}»: sus puertas ya no se igualan solas. En el panel del mueble puedes volver a igualarlas.`); }
     m.columnas[i].ancho = a; m.columnas[i + 1].ancho = b;
   } else if (gesto.tipo === 'div-h') {
-    const fr = gesto.base[gesto.col].frentes, j = gesto.fila;
+    const base = ubicar({ columnas: gesto.base }, gesto.col, gesto.fila), ahora = ubicar(m, gesto.col, gesto.fila); if (!base || !ahora) return;
+    const fr = base.frentes, j = base.i;
     const d = snap(gesto.p0.y - p.y, .5); // bajar el divisor agranda el frente de arriba
     const a = +fr[j].alto + d, b = +fr[j + 1].alto - d;
     if (a < 5 || b < 5) return;
-    m.columnas[gesto.col].frentes[j].alto = a; m.columnas[gesto.col].frentes[j + 1].alto = b;
+    ahora.frentes[j].alto = a; ahora.frentes[j + 1].alto = b;
   } else if (gesto.tipo === 'tirador') {
     const tt = m.tiradores.find((k) => k.id === gesto.t);
     let dx = snap(gesto.dx + p.x - gesto.p0.x, .5), dy = snap(gesto.dy + p.y - gesto.p0.y, .5);
@@ -2179,11 +2218,11 @@ function editarCota(t) {
       }
       else if (k === 'cel') {
         // "40 × 37" → ancho de columna y alto del frente; un solo número → alto del frente
-        if (nums.length > 1 && Math.abs(nums[0] - c.w) > .05) aplicarCampo(m, 'c.ancho', nums[0], { col });
+        if (nums.length > 1 && Math.abs(nums[0] - c.w) > .05) aplicarCampo(m, 'c.ancho', nums[0], { col, fila });
         const alto = nums.length > 1 ? nums[1] : nums[0];
         if (Math.abs(alto - c.h) > .05) aplicarCampo(m, 'f.alto', alto, { col, fila });
       } else if (k === 'col') aplicarCampo(m, 'c.ancho', nums[0], { col });
-      else if (k === 'col-puerta') aplicarCampo(m, 'c.ancho', Math.round(anchoColumnaPara(m, c, nums[0]) * 1000) / 1000, { col });
+      else if (k === 'col-puerta') aplicarCampo(m, 'c.ancho', Math.round(anchoColumnaPara(m, c, nums[0]) * 1000) / 1000, { col, fila });
       else aplicarCampo(m, k, nums[0]);
     });
   };
@@ -2194,58 +2233,91 @@ function editarCota(t) {
   inp.addEventListener('blur', () => cerrar(true));
 }
 
-// ----- divisiones
-function dividirV(m, ci, xLocal) {
-  const cs = celdas(m), c = cs.find((k) => k.col === ci);
+// ----- divisiones (dueño, 2026-11-29): «Dividir |» corta solo la sección que se toca
+function dividirV(m, ci, fi, xLocal) {
+  const c = celdas(m).find((k) => k.col === ci && k.fila === fi), u = c && ubicar(m, ci, fi); if (!u) return;
   let a = snap(xLocal - c.x0, .5);
   if (Math.abs(a - c.w / 2) < 2) a = c.w / 2; // imán a la mitad
   const b = c.w - a; if (a < 5 || b < 5) return;
-  const col = m.columnas[ci];
-  const nueva = { ancho: b, frentes: JSON.parse(JSON.stringify(col.frentes)) };
-  col.ancho = a;
-  m.columnas.splice(ci + 1, 0, nueva);
-  for (const t of m.tiradores) {
-    if (t.col > ci) t.col++;
-    else if (t.col === ci) { // el tirador queda en la columna donde cae su posición, en el mismo lugar del mueble
-      const x = c.x + +t.dx;
-      if (x > c.x0 + a) { t.col = ci + 1; t.dx = r1(x - (c.x0 + a + b / 2)); } else t.dx = r1(x - (c.x0 + a / 2));
+  const sola = u.frentes.length === 1;
+  if (sola && u.padre && u.padre.columnas.length >= MAX_PARTES) { aviso(`Una fila lleva hasta ${MAX_PARTES} partes.`); return; }
+  let primera = fi, segunda = null; // la parte izquierda y la derecha: [columna, fila]
+  if (sola && !u.padre) { // la sección es toda la columna: se parte la columna del mueble
+    reindexar(m, (copiar) => { const col = m.columnas[ci]; col.ancho = a; m.columnas.splice(ci + 1, 0, { ancho: b, frentes: col.frentes.map(copiar) }); });
+    segunda = [ci + 1, fi];
+  } else if (sola) { // la sección es toda una parte: se agrega otra parte a su lado
+    reindexar(m, (copiar) => { u.columna.ancho = a; u.padre.columnas.splice(u.parte + 1, 0, { ancho: b, frentes: u.frentes.map(copiar) }); });
+    primera = idParte(u.idPadre, u.parte, 0); segunda = [ci, idParte(u.idPadre, u.parte + 1, 0)];
+  } else { // hay otras filas arriba o abajo: esta fila pasa a tener 2 partes, entre divisiones fijas
+    const f = u.frente, division = f.division;
+    reindexar(m, (copiar) => {
+      const otra = copiar(f), nodo = { tipo: 'sub', alto: f.alto, columnas: [{ ancho: a, frentes: [f] }, { ancho: b, frentes: [otra] }] };
+      delete f.division; delete otra.division; if (division != null) nodo.division = division;
+      u.frentes[u.i] = nodo;
+    });
+    primera = idParte(fi, 0, 0); segunda = [ci, idParte(fi, 1, 0)];
+    for (const k of Object.keys(m.materiales || {})) { // el color de la división de abajo queda en la fila completa
+      const pre = `f|${ci}|${primera}|div`; if (k !== pre && !k.startsWith(`${pre}|`)) continue;
+      m.materiales[`f|${ci}|${fi}|div${k.slice(pre.length)}`] = m.materiales[k]; delete m.materiales[k];
     }
   }
+  const suyos = (m.tiradores || []).filter((t) => t.col === ci && t.fila === primera);
+  for (const t of suyos) { // cada tirador queda en la parte donde cae su posición, en el mismo lugar del mueble
+    const x = c.x + +t.dx, der = x > c.x0 + a;
+    if (der) { [t.col, t.fila] = segunda; t.dx = r1(x - (c.x0 + a + b / 2)); } else t.dx = r1(x - (c.x0 + a / 2));
+    if (Math.abs(t.dx) > Math.max(0, (der ? b : a) / 2 - 4)) m.tiradores = m.tiradores.filter((o) => o !== t); // quedó contra el corte: se ubica de nuevo
+  }
+  completarTiradores(m, [[ci, primera], segunda], suyos[0]);
+}
+// Al dividir una sección que tenía tirador, la parte que quedó sin uno recibe el suyo, en su lugar de siempre
+function completarTiradores(m, secciones, base) {
+  if (!base) return;
+  for (const [col, fila] of secciones) if (!m.tiradores.some((t) => t.col === col && t.fila === fila)) rehacerTiradores(m, col, fila, base);
 }
 function dividirH(m, ci, fi, yLocal) {
-  const c = celdas(m).find((k) => k.col === ci && k.fila === fi);
+  const c = celdas(m).find((k) => k.col === ci && k.fila === fi), u = c && ubicar(m, ci, fi); if (!u) return;
   let arriba = snap(c.y1 - yLocal, .5);
   if (Math.abs(arriba - c.h / 2) < 2) arriba = c.h / 2;
-  const abajo = c.h - arriba; if (arriba < 5 || abajo < 5) return;
-  const fr = m.columnas[ci].frentes, f = fr[fi];
-  fr.splice(fi, 1, { ...f, alto: arriba }, { ...f, alto: abajo });
-  for (const t of m.tiradores) {
-    if (t.col !== ci) continue;
-    if (t.fila > fi) t.fila++;
-    else if (t.fila === fi) { // el tirador queda en el frente donde cae su posición
-      const y = c.y + +t.dy;
-      if (y < c.y1 - arriba) { t.fila = fi + 1; t.dy = r1(y - (c.y0 + abajo / 2)); } else t.dy = r1(y - (c.y1 - arriba / 2));
-    }
+  const abajo = c.h - arriba; if (arriba < 5 || abajo < 5 || u.frentes.length >= 99) return;
+  reindexar(m, (copiar) => { const f = u.frente, otra = copiar(f); f.alto = arriba; otra.alto = abajo; delete f.division; u.frentes.splice(u.i + 1, 0, otra); }); // la división de abajo queda con la fila de abajo
+  const nueva = u.base + u.i + 1, suyos = (m.tiradores || []).filter((t) => t.col === ci && t.fila === fi);
+  for (const t of suyos) { // el tirador queda en el frente donde cae su posición
+    const y = c.y + +t.dy, bajo = y < c.y1 - arriba;
+    if (bajo) { t.fila = nueva; t.dy = r1(y - (c.y0 + abajo / 2)); } else t.dy = r1(y - (c.y1 - arriba / 2));
+    if (Math.abs(t.dy) > Math.max(0, (bajo ? abajo : arriba) / 2 - 2)) m.tiradores = m.tiradores.filter((o) => o !== t);
   }
+  completarTiradores(m, [[ci, fi], [ci, nueva]], suyos[0]);
 }
 function unirAbajo(m, ci, fi) {
-  const fr = m.columnas[ci].frentes; if (fi >= fr.length - 1) return;
-  fr[fi].alto = +fr[fi].alto + +fr[fi + 1].alto; fr.splice(fi + 1, 1);
-  m.tiradores = m.tiradores.filter((t) => !(t.col === ci && t.fila === fi + 1));
-  for (const t of m.tiradores) if (t.col === ci && t.fila > fi + 1) t.fila--;
+  const u = ubicar(m, ci, fi); if (!u || u.i >= u.frentes.length - 1) return;
+  reindexar(m, () => {
+    const a = u.frente, b = u.frentes[u.i + 1], queda = !esSub(a) && esSub(b) ? b : a; // si una está dividida en partes, queda esa
+    queda.alto = +a.alto + +b.alto;
+    if (b.division != null) queda.division = b.division; else delete queda.division;
+    u.frentes.splice(u.i, 2, queda);
+  });
 }
 function unirDerecha(m, ci) {
   if (ci >= m.columnas.length - 1) return;
-  m.columnas[ci].ancho = +m.columnas[ci].ancho + +m.columnas[ci + 1].ancho; m.columnas.splice(ci + 1, 1);
-  m.tiradores = m.tiradores.filter((t) => t.col !== ci + 1);
-  for (const t of m.tiradores) if (t.col > ci + 1) t.col--;
+  reindexar(m, () => { m.columnas[ci].ancho = +m.columnas[ci].ancho + +m.columnas[ci + 1].ancho; m.columnas.splice(ci + 1, 1); });
+}
+// Une la parte i de una fila dividida con la de su derecha; si queda una sola parte, la fila deja de estar dividida
+function unirPartes(m, ci, fi, i) {
+  const u = ubicar(m, ci, fi), nodo = u?.frente; if (!esSub(nodo) || i >= nodo.columnas.length - 1) return;
+  reindexar(m, () => {
+    nodo.columnas[i].ancho = +nodo.columnas[i].ancho + +nodo.columnas[i + 1].ancho; nodo.columnas.splice(i + 1, 1);
+    if (nodo.columnas.length > 1) return;
+    const filas = nodo.columnas[0].frentes;
+    if (nodo.division != null) filas[filas.length - 1].division = nodo.division;
+    u.frentes.splice(u.i, 1, ...filas);
+  });
 }
 
 // ----- tiradores: ubicación por defecto según el tipo de frente
 function ubicarTirador(m, ci, fi, modeloT, punto = null) {
   const c = celdas(m).find((k) => k.col === ci && k.fila === fi);
   const def = tiradorDef(modeloT);
-  const f = m.columnas[ci].frentes[fi];
+  const f = frenteDe(m, ci, fi);
   const t = { id: uid('t'), modelo: modeloT, color: 'negro', col: ci, fila: fi, dx: 0, dy: 0, rot: 0 };
   const largo = /barra/.test(modeloT);
   if (punto) { t.dx = snap(punto.x - c.x, .5); t.dy = snap(punto.y - c.y, .5); }
@@ -2347,6 +2419,8 @@ escena.addEventListener('pointerup', (e) => {
   render();
   if (sel?.tipo === 'cubierta' && sel.cara) { orientarHacia(caraCubierta(modulo(sel.m), sel.cara).n); aviso(`Cara ${LADOS_CUB[sel.cara]} de la cubierta: arrastra la manija ⇆ (o la cara) para extruirla.`); }
 });
+// Después de un corte queda elegida la sección tocada (si pasó a tener partes, la primera)
+const trasCortar = (m, col, fila) => ({ tipo: 'frente', m: m.id, col, fila: esSub(frenteDe(m, col, fila)) ? idParte(fila, 0, 0) : fila });
 // Dividir una sección en el 3D de «Ver solo este mueble» (dueño, 2026-11-28): el punto tocado se pasa a medidas del
 // mueble (x desde su costado izquierdo mirando el frente, y desde el piso de su elevación), igual que en Frente.
 function dividir3d(e, s) {
@@ -2356,8 +2430,8 @@ function dividir3d(e, s) {
   const p = st.pick(e.clientX, e.clientY); if (!p) return;
   const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0));
   const cu = cuerpoDe(m), ly = p.y - (+m.elevacion || 0) - cu.dy;
-  cambiar(() => (herr === 'div-v' ? dividirV(m, s.col, lx - cu.dx) : dividirH(m, s.col, s.fila, ly)));
-  sel = { tipo: 'frente', m: m.id, col: s.col, fila: s.fila }; render();
+  cambiar(() => (herr === 'div-v' ? dividirV(m, s.col, s.fila, lx - cu.dx) : dividirH(m, s.col, s.fila, ly)));
+  sel = trasCortar(m, s.col, s.fila); render();
 }
 // Dividir | sobre una hoja del esquinero (dueño, 2026-11-28): desde donde se toca hasta el extremo de afuera queda una
 // sección (como «+ Sección en el lado», se edita como un basal) y la hoja se achica; el largo del lado no cambia.
@@ -2406,7 +2480,8 @@ function destinoSet(ev) {
   const p = st.pick(ev.clientX, ev.clientY), partes = p?.ref?.split('|'), m = partes && modulo(partes[0]);
   if (!m || !grupoAislado().some((x) => x.id === m.id)) return null;
   if (m.tipo === 'esquinero' || m.artefacto) return { m: m.id };
-  if (partes[1] === 'f' && m.columnas[+partes[2]]?.frentes[+partes[3]]) return { m: m.id, col: +partes[2], fila: +partes[3] };
+  const tocada = partes[1] === 'f' ? frenteDe(m, +partes[2], +partes[3]) : null;
+  if (tocada && !esSub(tocada)) return { m: m.id, col: +partes[2], fila: +partes[3] };
   const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), cu = cuerpoDe(m), x = lx - cu.dx, y = p.y - (+m.elevacion || 0) - cu.dy;
   const c = celdas(m).find((k) => x >= k.x0 - .5 && x <= k.x1 + .5 && y >= k.y0 - .5 && y <= k.y1 + .5);
   return c ? { m: m.id, col: c.col, fila: c.fila } : null;
@@ -2416,16 +2491,6 @@ function marcarSet(d) {
   if (!d || d.col == null) return;
   const q = vista === '3d' ? `.c3-f[data-ref="${d.m}|f|${d.col}|${d.fila}"]` : `[data-tipo="celda"][data-m="${d.m}"][data-col="${d.col}"][data-fila="${d.fila}"]`;
   for (const n of lienzo.querySelectorAll(q)) n.classList.add('ed-set-destino');
-}
-// Al cambiar una sección por varias filas, lo guardado por sección (colores, medidas propias, luces) se corre con ellas
-function correrFilas(m, col, fila, n) {
-  const mover = (k) => { const p = String(k).split('|'); if (p[0] !== 'f' || +p[1] !== col || +p[2] < fila) return k; if (+p[2] === fila) return null; p[2] = +p[2] + n - 1; return p.join('|'); };
-  const correr = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [mover(k), v]).filter(([k]) => k != null));
-  const color = m.materiales?.[`f|${col}|${fila}`];
-  if (m.materiales) { m.materiales = correr(m.materiales); if (color) for (let i = 0; i < n; i++) m.materiales[`f|${col}|${fila + i}`] = color; }
-  if (m.recortes) m.recortes = correr(m.recortes);
-  if (m.fondos_melamina) m.fondos_melamina = m.fondos_melamina.map(mover).filter(Boolean);
-  if (m.luces) m.luces = m.luces.flatMap((L) => { const k = mover(L.en); return k ? [{ ...L, en: k }] : []; });
 }
 // Tiradores de una sección con las reglas automáticas, con el modelo y color que ya usa el mueble
 function rehacerTiradores(m, col, fila, base = (m.tiradores || []).find((t) => t.col === col && t.fila === fila) || m.tiradores?.[0]) {
@@ -2439,16 +2504,16 @@ function rehacerTiradores(m, col, fila, base = (m.tiradores || []).find((t) => t
 function aplicarSet(set, d) {
   const m = modulo(d.m); if (!m) return;
   if (m.tipo === 'esquinero' || m.artefacto) { aviso('Los sets van en las secciones de un mueble recto. En el esquinero, crea una sección con «+ Sección en el lado» y suelta el set ahí.'); return; }
-  const viejo = m.columnas?.[d.col]?.frentes?.[d.fila]; if (!viejo) return;
+  const u = ubicar(m, d.col, d.fila), viejo = u?.frente; if (!viejo || esSub(viejo)) return;
   const filas = filasDeSet(set, +viejo.alto);
   if (!filas) { aviso(`La sección mide ${cm(+viejo.alto)} cm de alto: «${set.nombre}» necesita al menos ${cm(altoMinimo(set))} cm.`); return; }
   const base = m.tiradores?.find((t) => t.col === d.col && t.fila === d.fila) || m.tiradores?.[0];
+  if (u.frentes.length + filas.length > 99) return;
   if (viejo.repisas != null && viejo.tipo !== 'cajon') for (const f of filas) if (f.tipo === 'puerta' || f.tipo === 'puerta_doble') f.repisas = viejo.repisas;
   cambiar(() => {
-    correrFilas(m, d.col, d.fila, filas.length);
-    m.tiradores = (m.tiradores || []).filter((t) => !(t.col === d.col && t.fila === d.fila));
-    for (const t of m.tiradores) if (t.col === d.col && t.fila > d.fila) t.fila += filas.length - 1;
-    m.columnas[d.col].frentes.splice(d.fila, 1, ...filas);
+    const color = m.materiales?.[`f|${d.col}|${d.fila}`]; // el color de la sección pasa a sus filas nuevas
+    reindexar(m, () => u.frentes.splice(u.i, 1, ...filas)); // lo de las filas de abajo se corre con ellas
+    if (color) filas.forEach((_, i) => { m.materiales = { ...(m.materiales || {}), [`f|${d.col}|${d.fila + i}`]: color }; });
     normalizar(m); // primero las reglas (hojas de máximo 45 cm) y sobre eso los tiradores
     if (base) filas.forEach((_, i) => rehacerTiradores(m, d.col, d.fila + i, base));
   });
@@ -2472,7 +2537,7 @@ panelSets.addEventListener('pointerdown', (e) => {
     if (!fantasma) return;
     fantasma.style.left = `${ev.clientX}px`; fantasma.style.top = `${ev.clientY}px`;
     const d = destinoSet(ev); marcarSet(d);
-    estadoEl.textContent = !d ? 'Suelta el set sobre una puerta, un cajón o un hueco del mueble' : d.col == null ? 'En el esquinero, crea una sección en un lado y suelta el set ahí' : `Soltar «${set.nombre}» en columna ${d.col + 1} · fila ${d.fila + 1} de «${modulo(d.m).nombre}»`;
+    estadoEl.textContent = !d ? 'Suelta el set sobre una puerta, un cajón o un hueco del mueble' : d.col == null ? 'En el esquinero, crea una sección en un lado y suelta el set ahí' : `Soltar «${set.nombre}» en columna ${d.col + 1} · ${nombreFila(d.fila)} de «${modulo(d.m).nombre}»`;
   };
   const fin = (ev) => {
     window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', fin); window.removeEventListener('pointercancel', fin);
@@ -2490,11 +2555,12 @@ function cotasSeccion() {
   const m = modulo(sel.m); if (!m || m.tipo === 'esquinero' || m.artefacto || !m.columnas?.[sel.col] || !grupoAislado().some((x) => x.id === m.id)) return null;
   const cu = cuerpoDe(m), D = fondoTotal(cu.m) + .3, col = sel.col;
   const mundo = (x, y) => { const [dx, dz] = girar(cu.dx + x, (cu.dz || 0) + D, +m.rotacion || 0); return { x: +m.x + dx, y: (+m.elevacion || 0) + cu.dy + y, z: +m.z + dz }; };
-  const filas = celdas(m).filter((c) => c.col === col), caras = (c) => [mundo(c.x0, c.y1), mundo(c.x1, c.y1), mundo(c.x0, c.y0)];
+  const lista = ubicar(m, col, sel.fila)?.frentes; if (!lista) return null;
+  const filas = celdas(m).filter((c) => c.col === col && ubicar(m, col, c.fila).frentes === lista), caras = (c) => [mundo(c.x0, c.y1), mundo(c.x1, c.y1), mundo(c.x0, c.y0)];
   const abajo = filas.reduce((a, c) => (c.y0 < a.y0 ? c : a), filas[0]);
   const cambia = (k, fila) => (v) => cambiar(() => aplicarCampo(m, k, v, { col, fila }));
   return [
-    ...filas.map((c) => ({ cara: caras(c), en: mundo(c.x, c.y), texto: `↕ ${cm(c.h)}`, titulo: `Alto de la fila ${c.fila + 1} (cm)`, valor: c.h, elegida: c.fila === sel.fila, escribir: cambia('f.alto', c.fila) })),
+    ...filas.map((c) => ({ cara: caras(c), en: mundo(c.x, c.y), texto: `↕ ${cm(c.h)}`, titulo: `Alto de esta sección (${nombreFila(c.fila)}), en cm`, valor: c.h, elegida: c.fila === sel.fila, escribir: cambia('f.alto', c.fila) })),
     { cara: caras(abajo), en: mundo(abajo.x, abajo.y0 - 4), texto: `↔ ${cm(abajo.w)}`, titulo: 'Ancho de la columna (cm)', valor: abajo.w, escribir: cambia('c.ancho', abajo.fila) },
   ];
 }
@@ -2516,7 +2582,7 @@ function alternar(id) {
 function desdeRef(ref) {
   const [m, k, a, b, e, i] = ref.split('|');
   if (k === 'placa') return { tipo: 'placa', m, id: a };
-  if (k === 'cuerpo' && /^dv\d+$/.test(a || '')) return { tipo: 'div', m, dir: 'v', col: +a.slice(2), fila: 0 }; // división vertical
+  if (k === 'cuerpo' && /^dv\d+$/.test(a || '')) return { tipo: 'div', m, dir: leerDivision(+a.slice(2)) ? 's' : 'v', col: +a.slice(2), fila: 0 }; // división vertical (entre columnas, o corta)
   if (k === 'f' && e === 'div') return { tipo: 'div', m, dir: 'h', col: +a, fila: +b }; // división entre dos secciones
   if (k === 'f' && /^dh\d+$/.test(e || '')) return { tipo: 'divhoja', m, col: +a, fila: +b, i: +e.slice(2) }; // isla: división entre hojas
   if (k === 'cuerpo' && a) return /^p\d+$/.test(b || '') ? { tipo: 'pieza', m, p: a, parte: +b.slice(1) } : { tipo: 'pieza', m, p: a };
@@ -2627,15 +2693,15 @@ function arbol() {
     if (Z > 0) h += btn({ tipo: 'zocalo', m: m.id }, 'n1', `Zócalo <small>${cm(Z)}</small>`);
     h += btn({ tipo: 'cuerpo', m: m.id }, 'n1', 'Cuerpo');
     const csA = celdas(m); // cada frente con su medida final (la del corte); las puertas dobles, por hoja
-    m.columnas.forEach((c, ci) => {
+    m.columnas.forEach((_, ci) => {
       h += `<div class="n2" style="padding:4px 0 2px 30px;font-size:.72rem">Columna ${ci + 1}</div>`;
-      c.frentes.forEach((f, fi) => {
-        const k = csA.find((x) => x.col === ci && x.fila === fi), F = k && k.tipo !== 'abierto' ? medidaFrente(m, k) : null;
-        const med = F ? `${F.hojas > 1 ? `${F.hojas} × ` : ''}${cm(F.hoja)}×${cm(F.h)}` : k ? `${cm(k.w)}×${cm(k.h)}` : cm(f.alto);
-        h += btn({ tipo: 'frente', m: m.id, col: ci, fila: fi }, 'n3', `${tipoN(f)} <small>${med}</small>`);
-      });
+      for (const k of csA.filter((x) => x.col === ci)) { // de arriba abajo; las de adentro de una fila dividida, marcadas
+        const f = frenteDe(m, ci, k.fila) || { tipo: k.tipo }, F = k.tipo !== 'abierto' ? medidaFrente(m, k) : null;
+        const med = F ? `${F.hojas > 1 ? `${F.hojas} × ` : ''}${cm(F.hoja)}×${cm(F.h)}` : `${cm(k.w)}×${cm(k.h)}`;
+        h += btn({ tipo: 'frente', m: m.id, col: ci, fila: k.fila }, 'n3', `${k.fila >= 1000 ? '↳ ' : ''}${tipoN(f)} <small>${med}</small>`);
+      }
     });
-    (m.tiradores || []).filter((t) => !t.esq).forEach((t) => { h += btn({ tipo: 'tirador', m: m.id, t: t.id }, 'n1', `↳ ${esc(t.nombre || tiradorDef(t.modelo)?.nombre || t.modelo)} <small>c${t.col + 1}·f${t.fila + 1}</small>`); });
+    (m.tiradores || []).filter((t) => !t.esq).forEach((t) => { h += btn({ tipo: 'tirador', m: m.id, t: t.id }, 'n1', `↳ ${esc(t.nombre || tiradorDef(t.modelo)?.nombre || t.modelo)} <small>c${t.col + 1}·f${cortoFila(t.fila)}</small>`); });
     if (m.cubierta) h += btn({ tipo: 'cubierta', m: m.id }, 'n1', 'Cubierta');
     for (const a of artefactosDe(m)) h += btn({ tipo: 'artefacto', m: m.id, a: a.id }, 'n3', `${ARTEFACTOS[a.tipo].nombre} <small>${cm(a.ancho)}×${cm(a.fondo)}</small>`);
     return h;
@@ -2716,15 +2782,15 @@ function props() {
   }
   if (sel.tipo === 'divhoja') { // isla: división entre dos hojas de una sección
     const m = modulo(sel.m); if (!m) { sel = null; return props(); }
-    P.innerHTML = `<div class="ed-props"><p class="tit">División entre puertas</p><p class="sub">${esc(m.nombre)} · columna ${sel.col + 1}, fila ${sel.fila + 1}, entre las hojas ${sel.i} y ${sel.i + 1}</p>
+    P.innerHTML = `<div class="ed-props"><p class="tit">División entre puertas</p><p class="sub">${esc(m.nombre)} · columna ${sel.col + 1}, ${nombreFila(sel.fila)}, entre las hojas ${sel.i} y ${sel.i + 1}</p>
       <div class="ed-botones"><button data-a="quitar-divhoja" class="peligro">Quitar esta división (Supr)</button></div>
       <p class="ed-ayuda">Va fija a la base, a la trasera y al soporte delantero. Si la quitas, las dos hojas quedan con 3 mm de aire entre ellas. Para cambiar el color de su canto, suelta un material sobre el canto.</p>${bloqueMaterial()}</div>`;
     return;
   }
   if (sel.tipo === 'div') {
     const m = modulo(sel.m); if (!m) { sel = null; return props(); }
-    P.innerHTML = `<div class="ed-props"><p class="tit">División ${sel.dir === 'v' ? 'vertical' : 'horizontal'}</p>
-      <p class="sub">${esc(m.nombre)} · ${sel.dir === 'v' ? `entre las columnas ${sel.col + 1} y ${sel.col + 2}` : `columna ${sel.col + 1}, entre las filas ${sel.fila + 1} y ${sel.fila + 2}`}</p>
+    P.innerHTML = `<div class="ed-props"><p class="tit">División ${sel.dir === 'h' ? 'horizontal' : sel.dir === 's' ? 'vertical corta' : 'vertical'}</p>
+      <p class="sub">${esc(m.nombre)} · ${sel.dir === 'v' ? `entre las columnas ${sel.col + 1} y ${sel.col + 2}` : sel.dir === 's' ? (() => { const d = leerDivision(sel.col); return `columna ${d.col + 1}, ${nombreFila(d.fila)}, entre las partes ${d.i + 1} y ${d.i + 2}`; })() : `columna ${sel.col + 1}, bajo la ${nombreFila(sel.fila)}`}</p>
       ${sel.dir === 'h' ? (() => { const on = divisionesH(m).some((d) => d.col === sel.col && d.fila === sel.fila);
         return `<p class="sub" style="margin-top:10px">Tablero de división</p>
       <div class="ed-botones"><button data-a="div-tablero:1"${on ? ' class="ed-primario"' : ''}>Lleva división fija</button><button data-a="div-tablero:0"${on ? '' : ' class="ed-primario"'}>Sin tablero</button></div>
@@ -2852,16 +2918,16 @@ function props() {
       <div class="ed-botones">${vista !== 'inferior' ? '<button data-a="ver-abajo" class="ed-primario">Ver desde abajo</button>' : ''}<button data-a="zocalo-centrar">Centrar a los lados</button></div>
       <p class="ed-ayuda">Cada retiro es cuánto entra el zócalo desde ese borde del mueble. Desde abajo puedes arrastrar cada lado o el marco completo.</p>`;
   } else if (sel.tipo === 'frente') {
-    const col = m.columnas[sel.col], f = col?.frentes[sel.fila];
-    if (!f) { sel = { tipo: 'modulo', m: m.id }; return props(); }
+    const u = ubicar(m, sel.col, sel.fila), col = u?.columna, f = u?.frente;
+    if (!f || esSub(f)) { sel = { tipo: 'modulo', m: m.id }; return props(); }
     const tieneBis = f.tipo === 'puerta' || f.tipo === 'puerta_doble', ab = esAbatible(f);
-    h = `<p class="tit">${esc(TIPOS_FRENTE[f.tipo] || f.tipo)}</p><p class="sub">Columna ${sel.col + 1} · fila ${sel.fila + 1}</p>
+    h = `<p class="tit">${esc(TIPOS_FRENTE[f.tipo] || f.tipo)}</p><p class="sub">Columna ${sel.col + 1} · ${nombreFila(sel.fila)}</p>
       <div class="ed-campos">
         ${opciones('f.tipo', 'Tipo', f.tipo, TIPOS_FRENTE, 'ancho2')}
         ${tieneBis ? opciones('f.bisagra', 'Bisagra', f.tipo === 'puerta_doble' && !ab ? 'izquierda' : f.bisagra || 'izquierda', f.tipo === 'puerta_doble' ? { izquierda: 'A los lados (abren desde el centro)', arriba: 'Arriba (abatibles)', abajo: 'Abajo (abatibles)' } : { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo (abatible)' }, 'ancho2') : ''}
         ${ab && f.bisagra === 'arriba' ? opciones('f.pistones', 'Pistones a gas por hoja', String(f.pistones == null ? 2 : f.pistones), { 2: '2 (uno a cada lado)', 1: '1', 0: 'Sin pistón' }, 'ancho2') : ''}
         ${f.tipo === 'cajon' ? opciones('f.montaje', 'Frente del cajón', f.montaje || 'sobre', { sobre: 'Sobre los cantos (como una puerta)', dentro: 'Dentro de las separaciones' }, 'ancho2') : ''}
-        ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', 'Ancho de columna', col.ancho)}
+        ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', u.padre ? 'Ancho de esta parte' : 'Ancho de columna', col.ancho)}
       </div>
       ${tieneBis ? `<p class="ed-ayuda">${ab ? (f.bisagra === 'arriba' ? 'Bisagras arriba: se levanta, con pistones a gas.' : 'Bisagras abajo: se abre hacia abajo.') + ' Cada hoja mide máximo 45 cm de ancho: si la sección es más ancha lleva varias, una al lado de otra.' : f.tipo === 'puerta_doble' ? 'Las hojas abren hacia los lados desde el centro. En Planta se ve el arco de apertura.' : `Bisagra = el lado donde van las bisagras: la puerta abre hacia el otro lado (${f.bisagra === 'derecha' ? 'esta abre hacia la izquierda' : 'esta abre hacia la derecha'}). En Planta se ve el arco de apertura y se puede tocar.`}</p>` : ''}
       ${f.tipo !== 'cajon' ? (() => {
@@ -2878,8 +2944,8 @@ function props() {
       <div class="ed-botones">
         ${m.tipo === 'isla' && f.sin_div?.length ? '<button data-a="poner-divhojas">Volver a poner las divisiones entre hojas</button>' : ''}
         <button data-a="div-h">Dividir en 2 filas</button><button data-a="div-v">Dividir en 2 columnas</button>
-        ${sel.fila < col.frentes.length - 1 ? '<button data-a="unir-abajo">Unir con el de abajo</button>' : ''}
-        ${sel.col < m.columnas.length - 1 ? '<button data-a="unir-der">Unir columna con la derecha</button>' : ''}
+        ${u.i < u.frentes.length - 1 ? '<button data-a="unir-abajo">Unir con el de abajo</button>' : ''}
+        ${u.padre ? (u.parte < u.padre.columnas.length - 1 ? '<button data-a="unir-der">Unir con la parte de la derecha</button>' : '') : sel.col < m.columnas.length - 1 ? '<button data-a="unir-der">Unir columna con la derecha</button>' : ''}
         <button data-a="tirador">+ Tirador</button>
       </div>`;
   } else if (sel.tipo === 'tirador') {
@@ -2891,7 +2957,7 @@ function props() {
     if (enCat < 0 && !modelos[t.modelo]) modelos[t.modelo] = tiradorDef(t.modelo)?.nombre || t.modelo;
     const colores = { negro: 'Negro mate', acero: 'Acero', dorado: 'Dorado', blanco: 'Blanco' };
     if (!colores[t.color]) colores[t.color] = t.color;
-    h = `<p class="tit">${esc(t.nombre || tiradorDef(t.modelo)?.nombre || t.modelo)}</p><p class="sub">Tirador · columna ${t.col + 1} · fila ${t.fila + 1}${tiradorDef(t.modelo) ? ` · ${cm(tiradorDef(t.modelo).largo)} cm de largo` : ''}</p>
+    h = `<p class="tit">${esc(t.nombre || tiradorDef(t.modelo)?.nombre || t.modelo)}</p><p class="sub">Tirador · columna ${t.col + 1} · ${nombreFila(t.fila)}${tiradorDef(t.modelo) ? ` · ${cm(tiradorDef(t.modelo).largo)} cm de largo` : ''}</p>
       <div class="ed-campos">
         ${opciones('t.modelo', 'Modelo', enCat >= 0 ? `cat|${enCat}` : t.modelo, modelos, 'ancho2')}
         ${opciones('t.color', 'Color', t.color, colores, 'ancho2')}
@@ -2908,7 +2974,7 @@ function props() {
       ${sel.p === 'izq' || sel.p === 'der' ? bloquePartes(m, sel) : quitable ? '<div class="ed-botones"><button data-a="quitar-pieza" class="peligro">Quitar esta pieza (Supr)</button></div>' : ''}${bloqueMaterial()}`;
   } else if (sel.tipo === 'repisa') {
     const c = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila);
-    h = `<p class="tit">Repisa ${sel.i + 1} de ${c.repisas}</p><p class="sub">${esc(m.nombre)} · columna ${sel.col + 1}, fila ${sel.fila + 1}</p>
+    h = `<p class="tit">Repisa ${sel.i + 1} de ${c.repisas}</p><p class="sub">${esc(m.nombre)} · columna ${sel.col + 1}, ${nombreFila(sel.fila)}</p>
       ${(() => { const fija = repisaFija(m, c, sel.i); return `<p class="sub" style="margin-top:10px">¿Cómo va?</p>
       <div class="ed-botones"><button data-a="rep-tipo:fija"${fija ? ' class="ed-primario"' : ''}>Fija (justa, atornillada)</button><button data-a="rep-tipo:movil"${fija ? '' : ' class="ed-primario"'}>Móvil (más corta)</button></div>
       <p class="ed-ayuda">Fija: ancho interior exacto y fondo completo, se atornilla. Móvil: 2 mm más corta de ancho y 1 cm menos de fondo, para correrla por dentro sobre soportes; en 3D lleva una raya roja en el canto.</p>`; })()}
@@ -3197,30 +3263,30 @@ function agregarEsquinero(aereo = false) {
 // Lo usan el panel derecho y la edición directa en las cotas.
 function aplicarCampo(m, k, v, s = {}) {
   if (k.startsWith('f.') || k.startsWith('c.')) {
-    const col = m.columnas[s.col], fr = col.frentes;
-    if (k === 'f.tipo') { fr[s.fila].tipo = v; if (v === 'abierto') m.tiradores = m.tiradores.filter((t) => !(t.col === s.col && t.fila === s.fila)); }
-    if (k === 'f.pistones') { if (+v === 2) delete fr[s.fila].pistones; else fr[s.fila].pistones = +v; }
+    const col = m.columnas[s.col], u = s.fila != null ? ubicar(m, s.col, s.fila) : null, fr = u ? u.frentes : col.frentes, i = u ? u.i : s.fila; // también secciones dentro de secciones
+    if (k === 'f.tipo') { fr[i].tipo = v; if (v === 'abierto') m.tiradores = m.tiradores.filter((t) => !(t.col === s.col && t.fila === s.fila)); }
+    if (k === 'f.pistones') { if (+v === 2) delete fr[i].pistones; else fr[i].pistones = +v; }
     if (k === 'f.bisagra') { // el tirador se pasa al canto que abre (el contrario a las bisagras)
-      const antes = esAbatible(fr[s.fila]);
-      fr[s.fila].bisagra = v;
-      if ((antes || esAbatible(fr[s.fila])) && (m.tiradores || []).some((t) => t.col === s.col && t.fila === s.fila)) rehacerTiradores(m, s.col, s.fila); // abatible: tirador horizontal
+      const antes = esAbatible(fr[i]);
+      fr[i].bisagra = v;
+      if ((antes || esAbatible(fr[i])) && (m.tiradores || []).some((t) => t.col === s.col && t.fila === s.fila)) rehacerTiradores(m, s.col, s.fila); // abatible: tirador horizontal
       for (const t of m.tiradores || []) if (t.col === s.col && t.fila === s.fila && ((v === 'izquierda' && +t.dx < 0) || (v === 'derecha' && +t.dx > 0))) t.dx = -t.dx;
     }
-    if (k === 'f.montaje') { if (v === 'dentro') fr[s.fila].montaje = 'dentro'; else delete fr[s.fila].montaje; }
+    if (k === 'f.montaje') { if (v === 'dentro') fr[i].montaje = 'dentro'; else delete fr[i].montaje; }
     if (k === 'f.alto') { // el vecino de abajo (o de arriba si es el último) absorbe la diferencia
-      const j = s.fila < fr.length - 1 ? s.fila + 1 : s.fila - 1;
-      if (j < 0) return aviso('Este frente ocupa todo el alto: cambia el alto del módulo.');
-      const d = v - +fr[s.fila].alto;
+      const j = i < fr.length - 1 ? i + 1 : i - 1;
+      if (j < 0) return aviso(u?.padre ? 'Esta sección ocupa todo el alto de su parte: cambia el alto de la fila completa.' : 'Este frente ocupa todo el alto: cambia el alto del módulo.');
+      const d = v - +fr[i].alto;
       if (+fr[j].alto - d < 5 || v < 5) return aviso('No cabe: el frente vecino quedaría con menos de 5 cm.');
-      fr[s.fila].alto = v; fr[j].alto = +fr[j].alto - d;
+      fr[i].alto = v; fr[j].alto = +fr[j].alto - d;
     }
     if (k === 'c.ancho') { // la columna vecina absorbe la diferencia
       medidaManual(m); // medida a mano: el mueble ya no iguala sus puertas solo
-      const cols = m.columnas, j = s.col < cols.length - 1 ? s.col + 1 : s.col - 1;
+      const cols = u?.padre ? u.padre.columnas : m.columnas, n = u?.padre ? u.parte : s.col, j = n < cols.length - 1 ? n + 1 : n - 1;
       if (j < 0) return aviso('Esta columna ocupa todo el ancho: cambia el ancho del módulo.');
-      const d = v - +col.ancho;
+      const d = v - +cols[n].ancho;
       if (+cols[j].ancho - d < 5 || v < 5) return aviso('No cabe: la columna vecina quedaría con menos de 5 cm.');
-      col.ancho = v; cols[j].ancho = +cols[j].ancho - d;
+      cols[n].ancho = v; cols[j].ancho = +cols[j].ancho - d;
     }
   } else if (k.startsWith('t.')) {
     const t = m.tiradores.find((x) => x.id === s.t);
@@ -3404,10 +3470,11 @@ $('#props').addEventListener('click', (e) => {
   if (b.dataset.a.startsWith('art-pos:')) { posicionEnL(b.dataset.a.slice(8)); return; }
   if (b.dataset.a === 'centrar-art') { cambiarArtefacto((a, m, { W }) => { a.desde = r1((W - Math.min(+a.ancho, W)) / 2); }); return; }
   if (b.dataset.a === 'borrar-div' || b.dataset.a === 'quitar-divhoja') { borrarSel(); return; }
-  if (b.dataset.a === 'poner-divhojas') { const s = { ...sel }, fr = modulo(s.m)?.columnas?.[s.col]?.frentes?.[s.fila]; if (!fr) return; cambiar(() => { delete fr.sin_div; }); return; }
+  if (b.dataset.a === 'poner-divhojas') { const s = { ...sel }, fr = frenteDe(modulo(s.m), s.col, s.fila); if (!fr) return; cambiar(() => { delete fr.sin_div; }); return; }
   if (b.dataset.a.startsWith('div-tablero:')) { // poner o quitar el tablero de la división entre dos secciones
-    const s = { ...sel }, m = modulo(s.m), fr = m?.columnas?.[s.col]?.frentes?.[s.fila]; if (!fr) return;
-    const v = b.dataset.a.endsWith('1'), def = divisionesH({ ...m, columnas: m.columnas.map((c, i) => (i === s.col ? { ...c, frentes: c.frentes.map((f, j) => (j === s.fila ? { ...f, division: undefined } : f)) } : c)) }).some((d) => d.col === s.col && d.fila === s.fila);
+    const s = { ...sel }, m = modulo(s.m), fr = frenteDe(m, s.col, s.fila); if (!fr) return;
+    const sinMarca = JSON.parse(JSON.stringify(m)); delete frenteDe(sinMarca, s.col, s.fila).division;
+    const v = b.dataset.a.endsWith('1'), def = divisionesH(sinMarca).some((d) => d.col === s.col && d.fila === s.fila);
     cambiar(() => { if (v === def) delete fr.division; else fr.division = v; });
     aviso(v ? 'División fija agregada: se suma a Materiales (justa, atornillada).' : 'Tablero de división quitado.'); return;
   }
@@ -3494,24 +3561,24 @@ $('#props').addEventListener('click', (e) => {
   if (a === 'esq-sugerido') { const s1 = medidasSugeridas(m); let av = []; cambiar(() => { av = ajustarEsquineroConVecinos(modelo, m, s1); }); if (av.length) aviso(av.join('; ') + '.'); return; }
   if (a === 'borrar-modulo') { cambiar((d) => { d.modulos = d.modulos.filter((x) => x.id !== m.id); }); sel = null; render(); return; }
   if (a === 'div-h') { const c = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila); cambiar(() => dividirH(m, sel.col, sel.fila, c.y)); return; }
-  if (a === 'div-v') { const c = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila); cambiar(() => dividirV(m, sel.col, c.x)); return; }
+  if (a === 'div-v') { const c = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila); const s = { ...sel }; cambiar(() => dividirV(m, s.col, s.fila, c.x)); sel = trasCortar(m, s.col, s.fila); render(); return; }
   if (a === 'unir-abajo') { cambiar(() => unirAbajo(m, sel.col, sel.fila)); return; }
-  if (a === 'unir-der') { cambiar(() => unirDerecha(m, sel.col)); return; }
+  if (a === 'unir-der') { const u = ubicar(m, sel.col, sel.fila); cambiar(() => (u?.padre ? unirPartes(m, sel.col, u.idPadre, u.parte) : unirDerecha(m, sel.col))); sel = { tipo: 'modulo', m: m.id }; render(); return; }
   if (/^rep[+-]/.test(a)) { // 'rep+' / 'rep-' en la sección elegida, o 'rep+@col@fila' desde el panel del mueble
     const [, signo, cc, ff] = /^rep([+-])(?:@(\d+)@(\d+))?$/.exec(a) || [];
     if (!signo) return;
     const col = cc != null ? +cc : sel.col, fila = ff != null ? +ff : sel.fila;
-    if (!m.columnas?.[col]?.frentes?.[fila]) return;
+    const fr = frenteDe(m, col, fila); if (!fr) return;
     const n = celdas(m).find((k) => k.col === col && k.fila === fila)?.repisas || 0;
-    cambiar(() => { m.columnas[col].frentes[fila].repisas = Math.max(0, Math.min(12, n + (signo === '+' ? 1 : -1))); });
-    if (signo === '+' && !capas.repisas && m.columnas[col].frentes[fila].tipo !== 'abierto') aviso('Repisa agregada detrás de la puerta. Activa Capas → Repisas para verla punteada.');
+    cambiar(() => { fr.repisas = Math.max(0, Math.min(12, n + (signo === '+' ? 1 : -1))); });
+    if (signo === '+' && !capas.repisas && fr.tipo !== 'abierto') aviso('Repisa agregada detrás de la puerta. Activa Capas → Repisas para verla punteada.');
     return;
   }
   if (a === 'quitar-soporte') { cambiar(() => { m.quitar = [...new Set([...(m.quitar || []), 'soporte'])]; }); sel = { tipo: 'modulo', m: m.id }; render(); aviso(`Se quitó el soporte delantero de «${m.nombre}». Se restaura desde el panel del mueble o con Ctrl+Z.`); return; }
   if (a === 'quitar-pieza') { sel = { tipo: 'pieza', m: m.id, p: sel.p }; borrarSel(); return; }
   if (a === 'quitar-repisa') { borrarSel(); return; }
   if (a.startsWith('rep-tipo:')) { // repisa fija o móvil (dueño, 2026-11-25)
-    const s = { ...sel }, fr = m.columnas?.[s.col]?.frentes?.[s.fila]; if (!fr) return;
+    const s = { ...sel }, fr = frenteDe(m, s.col, s.fila); if (!fr) return;
     cambiar(() => { fr.repisas_tipo = { ...(fr.repisas_tipo || {}), [s.i]: a.slice(9) }; });
     sel = s; render(); return;
   }
@@ -3555,7 +3622,7 @@ $('#props').addEventListener('click', (e) => {
   if (a === 'quitar-material') { const d = claveDeSel(); if (d) cambiar(() => { delete m.materiales[d.k]; }); return; }
   if (a === 'ver-materiales') { $('.ed-tabs [data-tab="mat"]').click(); return; }
   if (a === 'hoja+' || a === 'hoja-') {
-    const f = m.columnas[sel.col].frentes[sel.fila], w = +m.columnas[sel.col].ancho;
+    const f = frenteDe(m, sel.col, sel.fila), w = +ubicar(m, sel.col, sel.fila).columna.ancho;
     const n = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.hojas || 2, min = hojasMin(w);
     const nuevo = n + (a === 'hoja+' ? 1 : -1);
     if (nuevo < min) { aviso(nuevo < 2 ? 'Para una sola puerta cambia el tipo a «Puerta» (hasta 45 cm).' : `Con ${cm(w)} cm no puede tener menos de ${min} hojas: quedarían de más de ${MAX_HOJA} cm.`); return; }
@@ -3581,7 +3648,7 @@ $('#props').addEventListener('click', (e) => {
     aviso(`${n} puertas iguales de ${cm(w)} × ${cm(F[0].h)} cm (medida final, con 3 mm de luz entre hojas). Cambia hacia dónde abre cada una con «Bisagra» al seleccionarla.`);
     return;
   }
-  if (a === 'poner-puerta') { cambiar(() => aplicarCampo(m, 'f.tipo', +m.columnas[sel.col].ancho > MAX_HOJA ? 'puerta_doble' : 'puerta', sel)); return; }
+  if (a === 'poner-puerta') { cambiar(() => aplicarCampo(m, 'f.tipo', +ubicar(m, sel.col, sel.fila).columna.ancho > MAX_HOJA ? 'puerta_doble' : 'puerta', sel)); return; }
   if (a === 'tirador') { const t = ubicarTirador(m, sel.col, sel.fila, 'barra-128'); cambiar(() => m.tiradores.push(t)); sel = { tipo: 'tirador', m: m.id, t: t.id }; render(); return; }
   if (a === 'quitar-cubierta') { cambiar(() => { m.cubierta = false; }); sel = { tipo: 'modulo', m: m.id }; render(); return; }
   const t = m.tiradores.find((x) => x.id === sel.t);
@@ -3590,6 +3657,14 @@ $('#props').addEventListener('click', (e) => {
   if (a === 'borrar-tirador') { cambiar(() => { m.tiradores = m.tiradores.filter((x) => x.id !== t.id); }); sel = null; render(); }
 });
 
+// Supr sobre una sección: se une con la de abajo (o la de arriba); si está sola en su parte, con la parte de al lado
+function borrarSeccion(m, col, fila) {
+  const u = ubicar(m, col, fila); if (!u) return;
+  if (u.i < u.frentes.length - 1) unirAbajo(m, col, fila);
+  else if (u.i > 0) unirAbajo(m, col, u.base + u.i - 1);
+  else if (u.padre) unirPartes(m, col, u.idPadre, Math.min(u.parte, u.padre.columnas.length - 2));
+  else unirDerecha(m, Math.max(0, col - (col === m.columnas.length - 1 ? 1 : 0)));
+}
 function borrarSel() {
   if (!sel) return;
   if (sel.tipo === 'placa') { quitarPlaca(sel.m, sel.id); return; }
@@ -3614,18 +3689,19 @@ function borrarSel() {
   }
   if (sel.tipo === 'repisa') { // Supr sobre una repisa: una menos en esa sección
     const s = { ...sel }, m = modulo(s.m), c = celdas(m).find((k) => k.col === s.col && k.fila === s.fila);
-    cambiar(() => { m.columnas[s.col].frentes[s.fila].repisas = Math.max(0, (c?.repisas || 1) - 1); });
+    cambiar(() => { frenteDe(m, s.col, s.fila).repisas = Math.max(0, (c?.repisas || 1) - 1); });
     sel = { tipo: 'frente', m: m.id, col: s.col, fila: s.fila }; render(); return;
   }
   if (sel.tipo === 'divhoja') { // Supr sobre la división entre hojas de una isla: se quita (3 mm de aire entre las hojas)
-    const s = { ...sel }, m = modulo(s.m), fr = m?.columnas?.[s.col]?.frentes?.[s.fila]; if (!fr) return;
+    const s = { ...sel }, m = modulo(s.m), fr = frenteDe(m, s.col, s.fila); if (!fr) return;
     cambiar(() => { fr.sin_div = [...new Set([...(fr.sin_div || []), s.i])].sort((a, b) => a - b); });
     sel = { tipo: 'frente', m: m.id, col: s.col, fila: s.fila }; render(); aviso('División quitada: las hojas quedan con 3 mm de aire. Ctrl+Z la trae de vuelta.'); return;
   }
   if (sel.tipo === 'div') { // Supr sobre una división: las dos secciones quedan en una
     const s = { ...sel }, m = modulo(s.m);
-    cambiar(() => (s.dir === 'v' ? unirDerecha(m, s.col) : unirAbajo(m, s.col, s.fila)));
-    sel = { tipo: 'frente', m: m.id, col: s.col, fila: s.dir === 'v' ? 0 : s.fila }; render(); return;
+    const corta = s.dir === 's' && leerDivision(s.col);
+    cambiar(() => (corta ? unirPartes(m, corta.col, corta.fila, corta.i) : s.dir === 'v' ? unirDerecha(m, s.col) : unirAbajo(m, s.col, s.fila)));
+    sel = { tipo: 'modulo', m: m.id }; render(); return;
   }
   if (sel.tipo === 'suelo' || (sel.tipo === 'muro' && sel.z != null)) { const s = alcanceSel(); cambiar((d) => quitarAcabado(s, d)); aviso(`Material quitado de ${nombreAlcance(s)}. Ctrl+Z lo trae.`); return; }
   if (sel.tipo === 'muro') { // Supr sobre un muro: se elimina solo ese muro (del contorno se puede restaurar; el suelto se borra)
@@ -3637,7 +3713,7 @@ function borrarSel() {
   const m = modulo(sel.m);
   if (sel.tipo === 'tirador') cambiar(() => { m.tiradores = m.tiradores.filter((x) => x.id !== sel.t); });
   else if (sel.tipo === 'modulo' || sel.tipo === 'cuerpo') cambiar((d) => { d.modulos = d.modulos.filter((x) => x.id !== m.id); });
-  else if (sel.tipo === 'frente') cambiar(() => (sel.fila < m.columnas[sel.col].frentes.length - 1 ? unirAbajo(m, sel.col, sel.fila) : sel.fila > 0 ? unirAbajo(m, sel.col, sel.fila - 1) : unirDerecha(m, Math.max(0, sel.col - (sel.col === m.columnas.length - 1 ? 1 : 0)))));
+  else if (sel.tipo === 'frente') cambiar(() => borrarSeccion(m, sel.col, sel.fila));
   else if (sel.tipo === 'cubierta') cambiar(() => { m.cubierta = false; });
   else if (sel.tipo === 'zocalo') { if (sel.cara && materialCaraZocalo(zocaloDe(m).m, sel.cara)) quitarDelZocalo(m, sel.cara); else cambiar(() => { m.zocalo = 0; }); } // Supr: primero la placa elegida
   sel = null; render();

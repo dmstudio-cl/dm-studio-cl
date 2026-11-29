@@ -1,6 +1,6 @@
 // Plano técnico para mandar a fabricar: vista en planta general (ubicación de los muebles) y vista frontal de
 // cada mueble con sus cotas. Genera SVG desde las medidas del modelo (1 unidad = 1 cm), pensado para imprimir.
-import { celdas, tablero, huella, muros, marcoZocalo, TIPOS_FRENTE, fondoTotal } from './modelo.js';
+import { celdas, divisionesV, tablero, huella, muros, marcoZocalo, TIPOS_FRENTE, fondoTotal } from './modelo.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const cm = (v) => `${r1(v)}`.replace('.', ',');
@@ -24,13 +24,17 @@ export function svgFrente(m) {
   const cs = celdas(m);
   const mL = 46, mR = 30, mT = 30, mB = 34; // márgenes para las cotas
   const X = (x) => mL + x, Y = (y) => mT + (H - y); // y del modelo (desde el piso) → y de pantalla
-  const cols = [...new Set(cs.map((c) => c.col))].map((ci) => { const cc = cs.filter((c) => c.col === ci).sort((a, b) => b.y0 - a.y0); return { ci, x0: cc[0].x0, x1: cc[0].x1, cc }; }).sort((a, b) => a.x0 - b.x0);
+  const cols = [...new Set(cs.map((c) => c.col))].map((ci) => {
+    const cc = cs.filter((c) => c.col === ci).sort((a, b) => b.y0 - a.y0), x0 = Math.min(...cc.map((c) => c.x0)), x1 = Math.max(...cc.map((c) => c.x1));
+    return { ci, x0, x1, cc };
+  }).sort((a, b) => a.x0 - b.x0);
   let s = '';
   // cuerpo y zócalo
   s += `<rect class="pieza" x="${X(0)}" y="${Y(H)}" width="${W}" height="${H - Z}"/>`;
   if (Z > 0) s += `<rect class="zocalo" x="${X(0)}" y="${Y(Z)}" width="${W}" height="${Z}"/>`;
   // divisiones verticales entre columnas
   for (let i = 0; i < cols.length - 1; i++) s += `<line class="div" x1="${X(cols[i].x1)}" y1="${Y(H)}" x2="${X(cols[i].x1)}" y2="${Y(Z)}"/>`;
+  for (const d of divisionesV(m)) s += `<line class="div" x1="${X(d.x)}" y1="${Y(d.y1)}" x2="${X(d.x)}" y2="${Y(d.y0)}"/>`; // divisiones cortas
   // frentes: contorno, división horizontal y etiqueta
   for (const c of cs) {
     s += `<rect class="frente" x="${X(c.x0)}" y="${Y(c.y1)}" width="${c.x1 - c.x0}" height="${c.y1 - c.y0}"/>`;
@@ -42,7 +46,7 @@ export function svgFrente(m) {
   s += cota(X(W) + 14, Y(H), X(W) + 14, Y(0), `${cm(H)} cm`, { lado: 'der' });
   for (const col of cols) s += cota(X(col.x0), Y(0) + 16, X(col.x1), Y(0) + 16, cm(col.x1 - col.x0), { lado: 'abajo' });
   const col0 = cols[0];
-  for (const c of col0.cc) s += cota(mL - 14, Y(c.y1), mL - 14, Y(c.y0), cm(c.y1 - c.y0), { lado: 'izq' });
+  for (const c of col0.cc.filter((k) => Math.abs(k.x0 - col0.x0) < .05)) s += cota(mL - 14, Y(c.y1), mL - 14, Y(c.y0), cm(c.y1 - c.y0), { lado: 'izq' });
   if (Z > 0) s += cota(mL - 14, Y(Z), mL - 14, Y(0), cm(Z), { lado: 'izq' });
   return `<svg class="plano-svg" viewBox="0 0 ${W + mL + mR} ${H + mT + mB}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
 }

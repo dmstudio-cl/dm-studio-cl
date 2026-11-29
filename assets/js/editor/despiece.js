@@ -16,7 +16,8 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
+import { celdas, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
+import { frenteDe } from './secciones.js';
 import { despieceEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 
@@ -90,7 +91,7 @@ export function medidaFrente(m, c) {
   const x0 = c.x0 + (c.x0 > .05 ? LUZ / 2 : 0), x1 = c.x1 - (c.x1 < W - .05 ? LUZ / 2 : 0);
   const y0 = c.y0 <= Z + .05 ? yBase : c.y0 + LUZ / 2, y1 = c.y1 >= H - .05 ? H - arriba : c.y1 - LUZ / 2;
   const w = mmAbajo(x1 - x0), h = mmAbajo(y1 - y0);
-  const n = c.tipo === 'puerta_doble' ? hojasDe(m.columnas?.[c.col]?.frentes?.[c.fila], c.w) : 1;
+  const n = c.tipo === 'puerta_doble' ? hojasDe(frenteDe(m, c.col, c.fila), c.w) : 1;
   return { x0, x1, y0, y1, w, h, hojas: n, hoja: n > 1 ? mmAbajo((w - (n - 1) * LUZ) / n) : w };
 }
 export function estructura(m) {
@@ -322,6 +323,12 @@ export function despiece(modelo) {
       : E.clase === 'aereo' ? 'Rebajes de 10 cm: adelante arriba 1,5 cm; atrás arriba y abajo 2 cm' : '';
     const cs = celdas(m), nCol = (m.columnas || []).length;
     for (let i = 0; i < nCol - 1; i++) add(`div|${i}`, conCanto(`División vertical ${i + 1}`, `div|${i}`), mat(`div|${i}`, mat('cuerpo', cuerpoDef)), Dk, hs, { ancho: 0, alto: 1 }, 'tablero', { ...(rebaje ? { nota: rebaje } : {}), ...(isla ? { canto_color: 1 } : {}), ...cantoDe(`div|${i}`) });
+    // divisiones verticales cortas (secciones dentro de secciones): entre la base o la división de abajo y la de arriba
+    for (const dv of divisionesV(m)) {
+      const k = `div|${dv.code}`, y0 = dv.piso ? Z + (conBase ? T : 0) : dv.y0, y1 = dv.tope ? H - (conTecho ? T : 0) : dv.y1;
+      add(k, conCanto('División vertical corta (entre 2 partes de una sección)', k), mat(k, mat('cuerpo', cuerpoDef)), Dk, r1(y1 - y0), { ancho: 0, alto: 1 }, 'tablero',
+        { ...(dv.tope && rebaje ? { nota: rebaje } : {}), ...(isla ? { canto_color: 1 } : {}), ...cantoDe(k) });
+    }
 
     // ---- frentes, divisiones horizontales, repisas y cajones
     const arriba = m.cubierta ? 7 : 1; // descuento superior de los frentes
@@ -361,20 +368,20 @@ export function despiece(modelo) {
       const c4 = { ancho: 2, alto: 2 };
       if (c.tipo === 'puerta') {
         add(k, 'Puerta', frente, fw, fh, c4);
-        const f = m.columnas?.[c.col]?.frentes?.[c.fila] || {};
+        const f = frenteDe(m, c.col, c.fila) || {};
         if (esAbatible(f)) abatibles(c, f, 1); else bisagras(c, f.bisagra === 'derecha' ? c.x1 : c.x0);
       }
       if (c.tipo === 'puerta_doble') {
         const { hojas: n, hoja: hw } = medidaFrente(m, c);
         for (let i = 0; i < n; i++) {
           add(k, `Puerta (hoja ${i + 1} de ${n})`, frente, hw, fh, c4, 'tablero', { hoja: i });
-          const sinDiv = new Set(((m.columnas?.[c.col]?.frentes?.[c.fila] || {}).sin_div || []).map(Number)); // las que se quitaron: 3 mm entre hojas
+          const sinDiv = new Set(((frenteDe(m, c.col, c.fila) || {}).sin_div || []).map(Number)); // las que se quitaron: 3 mm entre hojas
           if (isla && i > 0 && !sinDiv.has(i)) add(`${k}|dh${i}`, conCanto('División entre puertas (fija a la base, la trasera y el soporte)', `${k}|dh${i}`), mat(`${k}|dh${i}`, mat(`${k}|div`, mat('cuerpo', cuerpoDef))), Dk, r1(fh + 2 * LUZ), { ancho: 0, alto: 1 }, 'tablero', { canto_color: 1, ...cantoDe(`${k}|dh${i}`) });
-          if (esAbatible(m.columnas?.[c.col]?.frentes?.[c.fila])) continue; // sus bisagras van arriba o abajo (abajo)
+          if (esAbatible(frenteDe(m, c.col, c.fila))) continue; // sus bisagras van arriba o abajo (abajo)
           if (i === 0) bisagras(c, c.x0); else if (i === n - 1) bisagras(c, c.x1);
           else { herrajes.bisagras += 2; herrajes.bisagras_semicurvas += 2; } // hoja del medio: abre hacia otra puerta
         }
-        const fd = m.columnas?.[c.col]?.frentes?.[c.fila];
+        const fd = frenteDe(m, c.col, c.fila);
         if (esAbatible(fd)) abatibles(c, fd, n);
       }
       if (c.tipo === 'panel') add(k, 'Panel fijo', frente, fw, fh, c4);
@@ -382,7 +389,7 @@ export function despiece(modelo) {
         // hueco del cajón: sobre la base (fila de abajo) y bajo el soporte o el techo (fila de arriba)
         const y0i = c.y0 <= Z + .05 ? yBase + (conBase ? T : 0) : c.y0;
         const y1i = c.y1 >= H - .05 ? H - (E.clase === 'basal' ? SOPORTE : E.clase === 'aereo' ? SOPORTE + T : conTecho ? T : 0) : c.y1;
-        const f = m.columnas?.[c.col]?.frentes?.[c.fila] || {};
+        const f = frenteDe(m, c.col, c.fila) || {};
         let frenteY0 = fy0, frenteY1 = fy1;
         const dentro = isla || f.montaje === 'dentro'; // la isla lleva todos sus frentes empotrados
         if (isla) { // isla: frente empotrado con la misma medida que el 3D (descuenta las divisiones de arriba y abajo)
@@ -394,7 +401,9 @@ export function despiece(modelo) {
         } else add(k, 'Frente de cajón', frente, fw, fh, c4, 'tablero', { cajon: k }); // sobre los cantos: igual que una puerta
         // caja: 12,5 mm por lado para las correderas y 2 cm menos que el fondo del cuerpo. Alto: sus costados quedan
         // 2 cm bajo el soporte de 10 cm (o el techo) en el cajón de arriba, y 2 cm bajo el canto superior del frente en los demás.
-        const tope = (c.y1 >= H - .05 ? y1i : frenteY1) - 2, piso = Math.max(frenteY0, y0i);
+        // sobre una división fija, la caja parte desde su cara de arriba
+        const sobreDiv = divsH.some((d) => divideEn(d, c, c.y0)) ? c.y0 + T / 2 : 0;
+        const tope = (c.y1 >= H - .05 ? y1i : frenteY1) - 2, piso = Math.max(frenteY0, y0i, sobreDiv);
         const ac = r1(Math.max(6, tope - piso)), ic = r1(wi - 2 * 1.25), lc = r1(Dk - 2 - (dentro ? T : 0)); // largo de la caja (laterales)
         const corr = CORREDERAS.filter((l) => l <= lc).pop() || CORREDERAS[0]; // la más cercana sin pasarse de la caja
         herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + 1; // un par por cajón
@@ -414,6 +423,10 @@ export function despiece(modelo) {
         else add(`${k}|fondo`, 'Fondo de cajón (cholguán, entra en la ranura)', `cholguan:${colorCholguan(limpio(fF))}`, r1(ic - 2 * T + 1), lc, undefined, 'cholguan', cj);
         cajones.push({ m: m.id, k, corredera: corr });
       }
+    }
+    for (const d of divsH) if (!cs.some((c) => c.col === d.col && c.fila === d.fila)) { // división bajo una fila dividida en partes
+      const k = `f|${d.col}|${d.fila}|div`, ancho = (d.x1 - d.x0) - (d.x0 < .05 ? G : T / 2) - (d.x1 > W - .05 ? G : T / 2);
+      add(k, conCanto('División horizontal (fija, justa)', k), mat(k, mat('cuerpo', cuerpoDef)), ancho, Dk, { ancho: 1, alto: 0 }, 'tablero', { ...(isla ? { canto_color: 1 } : {}), ...cantoDe(k) });
     }
     // ---- cubierta: largo × ancho (con vuelos), sacados de encimeras y lavaplatos, y si lleva zócalo (respaldo)
     if (m.cubierta) {

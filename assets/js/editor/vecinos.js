@@ -3,6 +3,7 @@
 // para el portal) y la elección del cliente (el editor la aplica sola). Funciones puras sobre el modelo que reciben.
 import { girar, nuevoModulo, uid, cuerpoDe } from './modelo.js';
 import { geoEsquinero, medidasSugeridas, ORDEN_SOLUCIONES, ORDEN_AEREO, solucionesQueCalzan } from './esquinero.js';
+import { frentesFinales } from './secciones.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const cm = (v) => `${r1(v)}`.replace('.', ',');
@@ -52,7 +53,7 @@ export function pegarAlEsquinero(mods) {
 // columnas, puertas o cajones, como «anexo» dentro del esquinero) si cabe con sus mínimos; si no cabe, la puerta
 // lateral ocupa todo y sobre 60 cm se divide en 2 hojas. Al volver a un tipo más chico, el basal reaparece y crece.
 const MIN_PUERTA_VECINO = 25, MIN_CAJON_VECINO = 30;
-const conPuerta = (c) => (c?.frentes || []).some((f) => f.tipo === 'puerta' || f.tipo === 'puerta_doble');
+const conPuerta = (c) => frentesFinales(c?.frentes).some((f) => f.tipo === 'puerta' || f.tipo === 'puerta_doble');
 const minColumna = (c) => (conPuerta(c) ? MIN_PUERTA_VECINO : MIN_CAJON_VECINO);
 function ladoDelEsquinero(e, b) {
   const dr = ((((+b.rotacion || 0) - (+e.rotacion || 0)) % 360) + 360) % 360;
