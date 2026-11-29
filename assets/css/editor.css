@@ -564,3 +564,6 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .c3-f.ed-set-destino { outline: 2px solid var(--red-accent, #b4322e); outline-offset: -2px; box-shadow: inset 0 0 0 100px rgba(180, 50, 46, .35); }
 .ed-plano .ed-set-destino { fill: rgba(180, 50, 46, .35) !important; stroke: #b4322e; stroke-width: 2; }
 @media (max-width: 1000px) { .ed-main.con-sets, .ed-main.con-sets.izq-cerrado { grid-template-columns: 1fr; } }
+.ed-banda { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; overflow: hidden; }
+.ed-banda polygon { fill: rgba(180, 50, 46, .45); stroke: var(--red-accent, #b4322e); stroke-width: 2; stroke-dasharray: 6 4; }
+.ed-set svg .resto, .ed-fantasma-set .resto { fill: none; stroke: rgba(236, 231, 221, .35); stroke-width: 1; stroke-dasharray: 3 3; }

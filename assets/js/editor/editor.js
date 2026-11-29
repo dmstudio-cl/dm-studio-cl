@@ -2458,7 +2458,7 @@ function dividirHojaEsq(e, m) {
 // sección y la reemplaza por sus filas, con medidas estándar. Después se ajusta con las cotas y se sigue dividiendo.
 const panelSets = $('#sets'), botonSets = $('#sets-mas');
 panelSets.innerHTML = `<div class="ed-sets-cab"><b>Sets</b><button type="button" data-sets-cerrar title="Ocultar los sets">‹ Ocultar</button></div>
-  <p class="ed-ayuda">Arrastra un set sobre una puerta, un cajón o un hueco. Después ajusta sus medidas con las cotas.</p>`
+  <p class="ed-ayuda">Arrastra un set sobre una puerta, un cajón o un hueco: la reemplaza. Los <b>largos</b> ocupan todo el alto, al lado de la columna donde los sueltes. Después ajusta las medidas con las cotas.</p>`
   + [...new Set(SETS.map((s) => s.grupo))].map((g) => `<p class="ed-sets-grupo">${g}</p><div class="ed-sets-lista">${SETS.filter((s) => s.grupo === g)
     .map((s) => `<button type="button" class="ed-set" data-set="${s.id}" title="${s.nombre}">${silueta(s)}<span>${s.nombre}</span></button>`).join('')}</div>`).join('');
 function ponerSets(abierto) {
@@ -2475,20 +2475,70 @@ botonSets.addEventListener('click', (e) => { e.stopPropagation(); mostrarSets(pa
 function destinoSet(ev) {
   const bajo = document.elementFromPoint(ev.clientX, ev.clientY); if (!bajo || !lienzo.contains(bajo)) return null;
   const celda = bajo.closest('[data-tipo="celda"]');
-  if (celda) return { m: celda.dataset.m, col: +celda.dataset.col, fila: +celda.dataset.fila };
+  if (celda) {
+    const m = modulo(celda.dataset.m), r = plano.getBoundingClientRect();
+    return { m: m.id, col: +celda.dataset.col, fila: +celda.dataset.fila, x: mapa().x(ev.clientX - r.left) - xF(m) - cuerpoDe(m).dx };
+  }
   if (vista !== '3d') return null;
   const p = st.pick(ev.clientX, ev.clientY), partes = p?.ref?.split('|'), m = partes && modulo(partes[0]);
   if (!m || !grupoAislado().some((x) => x.id === m.id)) return null;
-  if (m.tipo === 'esquinero' || m.artefacto) return { m: m.id };
-  const tocada = partes[1] === 'f' ? frenteDe(m, +partes[2], +partes[3]) : null;
-  if (tocada && !esSub(tocada)) return { m: m.id, col: +partes[2], fila: +partes[3] };
+  if (m.tipo === 'esquinero' || m.artefacto) return { m: m.id, esq: true };
   const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), cu = cuerpoDe(m), x = lx - cu.dx, y = p.y - (+m.elevacion || 0) - cu.dy;
+  const tocada = partes[1] === 'f' ? frenteDe(m, +partes[2], +partes[3]) : null;
+  if (tocada && !esSub(tocada)) return { m: m.id, col: +partes[2], fila: +partes[3], x };
   const c = celdas(m).find((k) => x >= k.x0 - .5 && x <= k.x1 + .5 && y >= k.y0 - .5 && y <= k.y1 + .5);
-  return c ? { m: m.id, col: c.col, fila: c.fila } : null;
+  return { m: m.id, col: c?.col, fila: c?.fila, x };
 }
-function marcarSet(d) {
+// ----- sets largos (dueño, 2026-11-29): deciden su alto. Se vuelven una columna nueva de todo el alto, al lado más
+// cercano de la columna donde se sueltan; la división se crea sola y lo demás de esa columna se angosta.
+function largoEn(set, d) {
+  const m = modulo(d.m); if (!m || d.esq || m.tipo === 'esquinero' || m.artefacto) return { error: 'Los sets largos van en un mueble recto (en el esquinero, en sus secciones).' };
+  const filas = filasDe(m), cols = [...new Set(filas.map((f) => f.col))].map((col) => { const s = filas.filter((f) => f.col === col && f.fila < 1000); return { col, a: s[0].x0, b: s[0].x0 + s[0].w }; });
+  const c = d.x == null ? cols[d.col] : cols.find((k) => d.x <= k.b + .01) || cols[cols.length - 1]; if (!c) return null;
+  const x = d.x ?? (c.a + c.b) / 2, lado = x > (c.a + c.b) / 2 + .01 ? 'der' : 'izq', w = c.b - c.a, queda = w - set.ancho;
+  const angosta = Math.min(w, ...filas.filter((f) => f.col === c.col && f.fila >= 1000).map((f) => f.w)); // la parte más angosta que ya tiene
+  if (queda < 15 || angosta * queda / w < 10) return { error: `La columna mide ${cm(w)} cm: muy angosta para sumarle «${set.nombre}» de ${cm(set.ancho)} cm.` };
+  const x0 = lado === 'izq' ? c.a : c.b - set.ancho;
+  return { m, col: c.col, lado, x0, x1: x0 + set.ancho };
+}
+function aplicarSetLargo(set, d) {
+  const l = largoEn(set, d); if (!l) return; if (l.error) { aviso(l.error); return; }
+  const { m, col, lado } = l, nueva = lado === 'izq' ? col : col + 1, cu = cuerpoDe(m).m;
+  const filas = filasDeSet(set, +cu.alto - Zde(m));
+  if (!filas) { aviso(`«${set.nombre}» necesita al menos ${cm(altoMinimo(set))} cm de alto.`); return; }
+  for (const f of filas) if (f.tipo === 'puerta') f.bisagra = lado === 'izq' ? 'izquierda' : 'derecha'; // bisagras hacia afuera de las demás
+  const base = m.tiradores?.[0];
+  cambiar(() => {
+    reindexar(m, () => { m.columnas[col].ancho = +m.columnas[col].ancho - set.ancho; m.columnas.splice(nueva, 0, { ancho: set.ancho, frentes: filas }); });
+    m.puertas_manual = true; // su ancho es el pedido: las puertas no se vuelven a igualar solas
+    normalizar(m);
+    if (base) filas.forEach((_, i) => rehacerTiradores(m, nueva, i, base));
+  });
+  sel = { tipo: 'frente', m: m.id, col: nueva, fila: 0 }; render();
+  aviso(`«${set.nombre}» de ${cm(set.ancho)} cm a la ${lado === 'izq' ? 'izquierda' : 'derecha'}, con su división. Cambia el ancho con la cota; Ctrl+Z deshace.`);
+}
+// Franja que muestra dónde quedará un set largo, sobre el 3D o sobre el plano
+const banda = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); banda.setAttribute('class', 'ed-banda'); lienzo.append(banda);
+function marcarBanda(l) {
+  banda.textContent = ''; if (!l || l.error) return;
+  const m = l.m, cu = cuerpoDe(m), y0 = Zde(m), y1 = +cu.m.alto, base = lienzo.getBoundingClientRect();
+  let puntos;
+  if (vista === '3d') {
+    const D = fondoTotal(cu.m) + .4, r = st.el.getBoundingClientRect();
+    puntos = [[l.x0, y1], [l.x1, y1], [l.x1, y0], [l.x0, y0]].map(([x, y]) => {
+      const [dx, dz] = girar(cu.dx + x, (cu.dz || 0) + D, +m.rotacion || 0), p = st.punto(+m.x + dx, (+m.elevacion || 0) + cu.dy + y, +m.z + dz);
+      return [p.x + r.left - base.left, p.y + r.top - base.top];
+    });
+  } else {
+    const M = mapa(), r = plano.getBoundingClientRect();
+    puntos = [[l.x0, y1], [l.x1, y1], [l.x1, y0], [l.x0, y0]].map(([x, y]) => [M.X(xF(m) + cu.dx + x) + r.left - base.left, M.Y((+m.elevacion || 0) + cu.dy + y) + r.top - base.top]);
+  }
+  const f = document.createElementNS('http://www.w3.org/2000/svg', 'polygon'); f.setAttribute('points', puntos.map((p) => p.join(',')).join(' ')); banda.append(f);
+}
+function marcarSet(d, set) {
   for (const n of lienzo.querySelectorAll('.ed-set-destino')) n.classList.remove('ed-set-destino');
-  if (!d || d.col == null) return;
+  marcarBanda(d && set?.largo ? largoEn(set, d) : null);
+  if (!d || d.col == null || set?.largo) return;
   const q = vista === '3d' ? `.c3-f[data-ref="${d.m}|f|${d.col}|${d.fila}"]` : `[data-tipo="celda"][data-m="${d.m}"][data-col="${d.col}"][data-fila="${d.fila}"]`;
   for (const n of lienzo.querySelectorAll(q)) n.classList.add('ed-set-destino');
 }
@@ -2502,6 +2552,7 @@ function rehacerTiradores(m, col, fila, base = (m.tiradores || []).find((t) => t
   }
 }
 function aplicarSet(set, d) {
+  if (set.largo) { aplicarSetLargo(set, d); return; }
   const m = modulo(d.m); if (!m) return;
   if (m.tipo === 'esquinero' || m.artefacto) { aviso('Los sets van en las secciones de un mueble recto. En el esquinero, crea una sección con «+ Sección en el lado» y suelta el set ahí.'); return; }
   const u = ubicar(m, d.col, d.fila), viejo = u?.frente; if (!viejo || esSub(viejo)) return;
@@ -2524,6 +2575,13 @@ panelSets.addEventListener('click', (e) => {
   if (e.target.closest('[data-sets-cerrar]')) return mostrarSets(false);
   const b = e.target.closest('[data-set]'); if (b && e.detail === 0) setEnElegida(SETS.find((s) => s.id === b.dataset.set)); // con el teclado
 });
+// Lo que pasará al soltar el set ahí
+function textoDestino(set, d) {
+  if (!d) return set.largo ? 'Suelta el set sobre el mueble: ocupará todo el alto' : 'Suelta el set sobre una puerta, un cajón o un hueco del mueble';
+  if (d.esq) return 'En el esquinero, crea una sección en un lado y suelta el set ahí';
+  if (set.largo) { const l = largoEn(set, d); return !l ? '' : l.error || `Soltar «${set.nombre}»: todo el alto, ${cm(set.ancho)} cm a la ${l.lado === 'izq' ? 'izquierda' : 'derecha'} de la columna ${l.col + 1}`; }
+  return d.col == null ? 'Suelta el set sobre una puerta, un cajón o un hueco' : `Soltar «${set.nombre}» en columna ${d.col + 1} · ${nombreFila(d.fila)} de «${modulo(d.m).nombre}»`;
+}
 function setEnElegida(set) {
   if (sel?.tipo === 'frente' && grupoAislado().some((x) => x.id === sel.m)) aplicarSet(set, { m: sel.m, col: sel.col, fila: sel.fila });
   else aviso('Toca primero una puerta, un cajón o un hueco del mueble; o arrastra el set sobre él.');
@@ -2536,8 +2594,8 @@ panelSets.addEventListener('pointerdown', (e) => {
     if (!fantasma && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 5) { fantasma = document.createElement('div'); fantasma.className = 'ed-fantasma-set'; fantasma.innerHTML = silueta(set); document.body.append(fantasma); }
     if (!fantasma) return;
     fantasma.style.left = `${ev.clientX}px`; fantasma.style.top = `${ev.clientY}px`;
-    const d = destinoSet(ev); marcarSet(d);
-    estadoEl.textContent = !d ? 'Suelta el set sobre una puerta, un cajón o un hueco del mueble' : d.col == null ? 'En el esquinero, crea una sección en un lado y suelta el set ahí' : `Soltar «${set.nombre}» en columna ${d.col + 1} · ${nombreFila(d.fila)} de «${modulo(d.m).nombre}»`;
+    const d = destinoSet(ev); marcarSet(d, set);
+    estadoEl.textContent = textoDestino(set, d);
   };
   const fin = (ev) => {
     window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', fin); window.removeEventListener('pointercancel', fin);
@@ -2545,7 +2603,7 @@ panelSets.addEventListener('pointerdown', (e) => {
     if (!fantasma) { if (ev.type === 'pointerup') setEnElegida(set); return; } // un toque: en la sección elegida
     fantasma.remove();
     const d = ev.type === 'pointerup' && destinoSet(ev);
-    if (d) aplicarSet(set, d); else aviso('No se soltó sobre una sección: no cambió nada.');
+    if (d && (set.largo || d.col != null || d.esq)) aplicarSet(set, d); else aviso('No se soltó sobre una sección: no cambió nada.');
   };
   window.addEventListener('pointermove', mover); window.addEventListener('pointerup', fin); window.addEventListener('pointercancel', fin);
 });

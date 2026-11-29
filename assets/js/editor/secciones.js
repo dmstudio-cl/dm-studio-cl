@@ -64,7 +64,7 @@ function indice(m) {
 // pierda ni salte a otra: sigue a su sección aunque cambie de número. cambio(copiar): copiar(fila) devuelve una copia
 // que hereda sus colores.
 export function reindexar(m, cambio) {
-  const antes = indice(m), origen = new Map();
+  const antes = indice(m), origen = new Map(), columnas = [...(m.columnas || [])];
   const enlazar = (copia, de) => { origen.set(copia, de); if (esSub(de)) de.columnas.forEach((c, p) => (c.frentes || []).forEach((f, i) => enlazar(copia.columnas[p].frentes[i], f))); };
   const copiar = (f) => { const c = JSON.parse(JSON.stringify(f)); enlazar(c, f); return c; };
   cambio(copiar);
@@ -80,6 +80,10 @@ export function reindexar(m, cambio) {
     if (r) return existia.has(r[1]) ? (nuevas.get(r[1]) || []).map((n) => `f|${n}${r[2] || ''}`) : [k];
     r = /^div\|(\d+)(\|.*)?$/.exec(k);
     const d = r && leerDivision(+r[1]);
+    if (r && !d) { // división entre columnas: va con la columna que tiene a su derecha
+      const derecha = columnas[+r[1] + 1]; if (!derecha) return [k];
+      const i = m.columnas.indexOf(derecha); return i > 0 ? [`div|${i - 1}${r[2] || ''}`] : [];
+    }
     if (!d || !existia.has(`${d.col}|${d.fila}`)) return [k];
     return (nuevas.get(`${d.col}|${d.fila}`) || []).map((n) => { const [col, fila] = n.split('|').map(Number); return `div|${codigoDivision(col, fila, d.i)}${r[2] || ''}`; });
   };

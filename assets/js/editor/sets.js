@@ -1,6 +1,7 @@
 // Sets prehechos de una sección (dueño, 2026-11-29): en «Ver solo este mueble», el + abre este catálogo; un set se
 // arrastra sobre una sección (puerta, cajón o abierta) y la reemplaza por sus filas, con medidas estándar que después
 // se ajustan con las cotas. Cada fila es un frente normal: se corta, se cotiza y se divide como cualquiera.
+// Los sets largos (largo: true) deciden su alto: se vuelven una columna nueva de todo el alto, con su ancho de partida.
 export const MIN_FILA = 10; // alto mínimo de cada fila de un set (cm)
 const CHICO = 18; // alto estándar del cajón chico de arriba (cm)
 
@@ -20,6 +21,8 @@ export const SETS = [ // filas de arriba hacia abajo; la que no trae alto se rep
   { id: 'abatible-abajo', grupo: 'Puertas', nombre: 'Abatible hacia abajo', filas: [puerta('abajo')] },
   { id: 'abierto-1', grupo: 'Abiertos', nombre: 'Abierto con 1 repisa', filas: [{ tipo: 'abierto', repisas: 1 }] },
   { id: 'abierto-2', grupo: 'Abiertos', nombre: 'Abierto con 2 repisas', filas: [{ tipo: 'abierto', repisas: 2 }] },
+  { id: 'largo-puerta', grupo: 'Largos (todo el alto)', nombre: 'Puerta larga', largo: true, ancho: 15, filas: [puerta('izquierda')] },
+  { id: 'largo-hueco', grupo: 'Largos (todo el alto)', nombre: 'Hueco largo', largo: true, ancho: 15, filas: [{ tipo: 'abierto', repisas: 2 }] },
 ];
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -35,7 +38,7 @@ export const altoMinimo = (set) => set.filas.reduce((s, f) => s + (f.alto || MIN
 
 // Silueta de frente (SVG): lo que se ve del set. Las líneas punteadas se juntan en el lado de las bisagras.
 export function silueta(set) {
-  const W = 56, H = 70, filas = filasDeSet(set, H) || set.filas.map((f) => ({ ...f, alto: H / set.filas.length }));
+  const A = 56, W = set.largo ? 19 : A, H = 70, filas = filasDeSet(set, H) || set.filas.map((f) => ({ ...f, alto: H / set.filas.length }));
   const l = (x1, y1, x2, y2, c = 'tirador') => `<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
   const apertura = (p) => `<polyline class="apertura" points="${p.map((q) => q.join(',')).join(' ')}"/>`;
   let y = 0, s = '';
@@ -55,5 +58,6 @@ export function silueta(set) {
     else { s += `<rect class="hueco" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>`; for (let i = 1; i <= f.repisas; i++) s += l(1, a + ((b - a) * i) / (f.repisas + 1), W - 1, a + ((b - a) * i) / (f.repisas + 1), 'repisa'); }
     y += f.alto;
   }
-  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>`;
+  if (set.largo) s += `<rect class="resto" x="${W + 1}" y="1" width="${A - W - 2}" height="${H - 2}"/>`; // lo demás se angosta
+  return `<svg viewBox="0 0 ${A} ${H}" aria-hidden="true">${s}</svg>`;
 }
