@@ -2466,6 +2466,11 @@ function dividirHojaEsq(e, m) {
   const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]'), i = /\|esq\|(\d+)$/.exec(f?.dataset.ref || '');
   const cu = cuerpoDe(m), g = geoEsquinero(cu.m), fr = i ? frentesEsquinero(cu.m, g)[+i[1]] : null;
   if (!fr) { aviso('Toca una hoja del esquinero para cortarla en una sección.'); return; }
+  if (fr.central && herr !== 'div-h') { // puerta compartida: Dividir | la parte en 2 puertas iguales (dueño, 2026-11-29)
+    if (String(m.union_hojas) === '2') { aviso('La puerta compartida ya son 2 puertas iguales: para volver a una, elige «1 puerta» en el panel.'); return; }
+    cambiar(() => { m.union_hojas = '2'; });
+    sel = { tipo: 'modulo', m: m.id }; render(); aviso(`Puerta compartida en 2 puertas iguales de ${cm(frentesEsquinero(m).find((f) => f.central).corte)} cm, cada una colgada de su diagonal. En el panel puedes volver a 1.`); return;
+  }
   if (herr === 'div-h') { aviso('Las hojas del esquinero van enteras de alto. Para cajones o repisas, usa Dividir | sobre la hoja: lo que queda hacia afuera pasa a ser una sección y ahí se divide en filas.'); return; }
   const p = st.pick(e.clientX, e.clientY); if (!p) return;
   const [ox, oz] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), lx = ox - cu.dx, lz = oz - cu.dz, xn = g.X(lx);
@@ -3295,10 +3300,11 @@ function bloqueUnion(m) {
   if (m.aereo || m.solucion !== '3') return '';
   const u = m.union, titulo = '<p class="ed-ayuda" style="margin:6px 0 4px"><b>Compartimento compartido</b>';
   if (u) {
-    const w = anchoPuertaCentral(m), fuera = w < 35 - .15 || w > 60 + .15;
-    return `<div class="ancho2">${titulo} por el lado ${nombreLado(u.lado)} con «${esc(u.nombre)}»: sin los 2 costados del centro, una sola puerta de ${cm(w)} cm, repisa en trapecio isósceles de una pieza y soportes de lado a lado. Las diagonales de los cajones quedan.</p></div>
-      ${u.dueno ? opciones('union_bisagra', 'La puerta cuelga de la diagonal de', m.union_bisagra === 'otro' ? 'otro' : '', { '': 'Este esquinero', otro: `El otro («${u.nombre}»)` }, 'ancho2') + num('bis_diagonal', 'Bisagras de 45°', m.bis_diagonal ?? 2, { u: 'un', step: 1 }) : ''}
-      <div class="ancho2">${fuera ? `<p class="ed-ayuda ed-error">La puerta compartida mide ${cm(w)} cm: fuera del rango de 35 a 60. Cambia el «Frente del cajón» de alguno de los 2.</p>` : ''}<div class="ed-botones"><button data-a="union-ir">${u.dueno ? 'Ir al otro esquinero' : 'Ir al que lleva la puerta'}</button><button data-a="union-separar">Separar compartimentos</button></div></div>`;
+    const w = anchoPuertaCentral(m), una = String((u.dueno ? m : modulo(u.con))?.union_hojas) !== '2', fuera = una ? w < 35 - .15 || w > 60 + .15 : w / 2 > 60 + .15;
+    const d = u.dueno ? m : modulo(u.con), dos = String(d?.union_hojas) === '2';
+    return `<div class="ancho2">${titulo} por el lado ${nombreLado(u.lado)} con «${esc(u.nombre)}»: sin los 2 costados del centro, ${dos ? `2 puertas iguales de ${cm((w - .3) / 2 + .15)} cm` : `una sola puerta de ${cm(w)} cm`}, repisa en trapecio isósceles de una pieza y soportes de lado a lado. Las diagonales de los cajones quedan.</p></div>
+      ${u.dueno ? opciones('union_hojas', 'Puerta compartida', dos ? '2' : '', { '': '1 puerta', 2: '2 puertas iguales' }, 'ancho2') + (dos ? '' : opciones('union_bisagra', 'La puerta cuelga de la diagonal de', m.union_bisagra === 'otro' ? 'otro' : '', { '': 'Este esquinero', otro: `El otro («${u.nombre}»)` }, 'ancho2')) + num('bis_diagonal', 'Bisagras de 45° por puerta', m.bis_diagonal ?? 2, { u: 'un', step: 1 }) : ''}
+      <div class="ancho2">${fuera ? `<p class="ed-ayuda ed-error">${una ? `La puerta compartida mide ${cm(w)} cm: fuera del rango de 35 a 60.` : `Cada puerta compartida mide más de 60 cm.`} Cambia el «Frente del cajón» de alguno de los 2.</p>` : ''}<div class="ed-botones"><button data-a="union-ir">${u.dueno ? 'Ir al otro esquinero' : 'Ir al que lleva la puerta'}</button><button data-a="union-separar">Separar compartimentos</button></div></div>`;
   }
   const cs = ['a', 'b'].flatMap((l) => candidatosUnion(modelo, m, l).map((c) => ({ ...c, l })));
   return `<div class="ancho2">${titulo}</p>${cs.length ? `<div class="ed-botones">${cs.map((c) => `<button data-a="union:${c.l}:${c.id}:${c.lado}">Unir con «${esc(c.nombre)}» (mi lado ${nombreLado(c.l)}): una sola puerta</button>`).join('')}</div>` : ''}<p class="ed-ayuda" style="margin:0">Une 2 space corner que estén frente a frente en el mismo muro (tocándose o a menos de 30 cm), con el mismo fondo, alto y zócalo.</p></div>`;

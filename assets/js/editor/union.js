@@ -83,6 +83,23 @@ export function separarCompartimentos(modelo, m) {
   if (p?.union?.con === m.id) soltar(p);
   soltar(m);
 }
+// Para agrandar el frente del cajón de uno más allá de lo que deja su lado del encuentro, el encuentro se corre: ese
+// lado crece y el otro se acorta (dueño, 2026-11-29). Devuelve el aviso si no se puede, o nada si quedó hecho.
+export function frenteCajonEnUnion(modelo, m, v) {
+  const antes = m.frente_cajon, g = geoEsquinero(m), l = m.union?.lado, p = l && modelo.modulos.find((x) => x.id === m.union.con);
+  const pedido = r1(v), deshacer = () => { if (antes == null) delete m.frente_cajon; else m.frente_cajon = antes; };
+  if (pedido < 20) return 'El frente del cajón mide al menos 20 cm.';
+  m.frente_cajon = pedido;
+  const topeEncuentro = p ? (l === 'a' ? g.W - g.fb : g.L - g.fa) - g.T - 5 : Infinity, falta = r3(pedido - topeEncuentro);
+  if (p && falta > .001) {
+    const q = p.union.lado, gp = geoEsquinero(p), topeOtro = (q === 'a' ? gp.W - gp.fb : gp.L - gp.fa) - gp.T - 5;
+    if (topeOtro - falta < gp.ld - .05) { deshacer(); return `No alcanza: al correr el encuentro, el frente del cajón de «${p.nombre}» tendría que achicarse. Primero redúcelo o alarga el muro.`; }
+    alargar(m, l, falta);
+  }
+  const real = geoEsquinero(m).ld;
+  if (Math.abs(real - pedido) > .05) { if (p && falta > .001) alargar(m, l, -falta); deshacer(); return `El frente del cajón de «${m.nombre}» llega hasta ${cm(real)} cm con esos largos: alarga su otro lado.`; }
+  return undefined;
+}
 // Ancho de la puerta compartida (medida final), visto desde cualquiera de los 2
 export function anchoPuertaCentral(m) {
   if (!m.union) return 0;

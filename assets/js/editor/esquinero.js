@@ -204,7 +204,12 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
         const x0 = lado === 'A' ? -(+u.ext || 0) + LUZ / 2 : s0, x1 = lado === 'B' ? L + (+u.ext || 0) - LUZ / 2 : s1;
         const propia = lado === 'A' ? 's1' : 's0', ajena = lado === 'A' ? 's0' : 's1'; // extremo de la diagonal propia y de la otra
         const bis = m.union_bisagra === 'otro' ? ajena : propia;
-        hoja(lado, [x0, x1], 'puerta', 'Puerta del compartimento compartido (cuelga de una división diagonal, bisagras de 45°)', { en: bis === 's0' ? 's1' : 's0' }, { central: true, bisagra: bis });
+        const pieza = (de, a, b, nombre) => hoja(lado, [de, a], 'puerta', nombre, { en: b === 's0' ? 's1' : 's0' }, { central: true, bisagra: b });
+        if (String(m.union_hojas) === '2') { // 2 puertas iguales (dueño, 2026-11-29): cada una cuelga de la diagonal de su lado
+          const xm = (x0 + x1) / 2;
+          pieza(x0, xm, 's0', 'Puerta del compartimento compartido, hoja 1 de 2 (cuelga de su división diagonal, bisagras de 45°)');
+          pieza(xm, x1, 's1', 'Puerta del compartimento compartido, hoja 2 de 2 (cuelga de su división diagonal, bisagras de 45°)');
+        } else pieza(x0, x1, bis, 'Puerta del compartimento compartido (cuelga de una división diagonal, bisagras de 45°)');
         return;
       }
       const w = s1 - s0, n = fijas || Math.max(1, Math.ceil((w - .5) / 60)), h = w / n;
@@ -685,7 +690,7 @@ export function despieceEsquinero(m, ctx) {
     }
     if (pl) for (let i = 0; i < repisasTrap(m); i++) add('esq|repisa', pl.n === 2 ? `Placa para las 2 repisas en trapecio, intercaladas (corte en diagonal con 1 cm de sierra, en el taller): ${r1(rt.A.corto)}/${r1(rt.A.largo)} y ${r1(rt.B.corto)}/${r1(rt.B.largo)} × ${r1(Math.max(rt.A.prof, rt.B.prof))}` : 'Repisa en trapecio del compartimento (rectángulo; diagonal en el taller)',
       mat('esq|repisa', cuerpo), r1(pl.ancho), r1(pl.prof), undefined, 'tablero', { tapacanto_taller: r1((rt.A?.corto || 0) + (rt.B?.corto || 0)) });
-    if (u?.dueno) ficha.bisagras_diagonal = m.bis_diagonal == null || m.bis_diagonal === '' ? 2 : Math.max(0, Math.round(+m.bis_diagonal) || 0); // la compartida cuelga de una diagonal
+    if (u?.dueno) ficha.bisagras_diagonal = (m.bis_diagonal == null || m.bis_diagonal === '' ? 2 : Math.max(0, Math.round(+m.bis_diagonal) || 0)) * frs.filter((fr) => fr.central).length; // cada puerta compartida cuelga de una diagonal
     semicurvas(2 * frs.filter((fr) => fr.clase === 'puerta' && !fr.central).length); // puertas laterales (dueño, 2026-11-24): 2 bisagras semicurvas cada una (cada hoja si se dividió)
     // cajas: alto como un cajón normal (2 cm bajo el soporte en el de arriba; 2 cm bajo el canto de su frente en los demás)
     const hF = frs.filter((fr) => fr.cajon != null && fr.lado === 'A');
