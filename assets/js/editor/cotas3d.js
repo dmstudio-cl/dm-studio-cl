@@ -49,7 +49,7 @@ export function iniciarCotas3d({ st, lienzo, leer, escribir }) {
     // distancia quitada por cada lado, justo afuera del borde
     [[0, 3, bordes[0]], [1, 2, bordes[1]], [0, 1, bordes[2]], [3, 2, bordes[3]]].forEach(([a, b, lado]) => {
       const p = medio(a, b), vx = p.x - centro.x, vy = p.y - centro.y, n = Math.hypot(vx, vy) || 1, v = +rec[lado] || 0;
-      poner({ x: p.x + vx / n * 20, y: p.y + vy / n * 20 }, v < 0 ? `${FLECHA[lado]} baja ${cm(-v)}` : `${FLECHA[lado]} ${cm(v)}`, `Espacio ${NOMBRE_LADO_COTA[lado]} (cm)`, v, lado, v ? 'con' : '');
+      poner({ x: p.x + vx / n * 20, y: p.y + vy / n * 20 }, `${FLECHA[lado]} ${v < 0 ? '−' : ''}${cm(Math.abs(v))}`, `Espacio ${NOMBRE_LADO_COTA[lado]} (cm)`, v, lado, v ? 'con' : '');
     });
     // medida de la placa (ancho × alto), al centro
     const la = LADO_LIBRE(bordes.slice(0, 2)), lh = LADO_LIBRE(bordes.slice(2));

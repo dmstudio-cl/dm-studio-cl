@@ -294,12 +294,54 @@ export const admiteRecorte = (k) => /^cuerpo\|fondo(_b)?$|^placa\|[^|]+$|^f\|\d+
 export const puedeBajarTrasera = (m) => traseraMelamina(m) && m.tipo !== 'esquinero' && !m.anexo && !esIsla(m);
 export const bajaMaxima = (m) => (puedeBajarTrasera(m) ? (m.tipo === 'aereo' ? 0 : +m.zocalo || 0) + tablero(m) : 0);
 export const traseraBaja = (m) => Math.min(bajaMaxima(m), Math.max(0, -(+m.recortes?.['cuerpo|fondo']?.inf || 0)));
+// Caja de una placa sin medidas propias, en coordenadas del mueble (x ancho, y alto desde su base, z fondo desde atrás)
+export function cajaPieza(m, k) {
+  if (k.startsWith('placa|')) { const c = cajasPlacas(m).find((x) => x.p.id === k.slice(6)); return c ? { ...c } : null; }
+  const cu = cuerpoDe(m), b = cu.m, T = tablero(b), W = +b.ancho, H = +b.alto, Z = b.tipo === 'aereo' ? 0 : (+b.zocalo || 0);
+  const en = (x0, x1, y0, y1, z0, z1) => ({ x0: x0 + cu.dx, x1: x1 + cu.dx, y0: y0 + cu.dy, y1: y1 + cu.dy, z0: z0 + cu.dz, z1: z1 + cu.dz });
+  if (/^cuerpo\|fondo(_b)?$/.test(k)) {
+    if (b.tipo === 'esquinero') {
+      const g = geoEsquinero(b), lado2 = k === 'cuerpo|fondo_b', x = (a, c) => (g.izq ? [g.W - c, g.W - a] : [a, c]);
+      if (lado2) return en(...x(g.W - (g.melB ? g.T : .3), g.W), g.melB ? g.Z + g.T : g.Z, g.H, g.melB ? g.trA : g.melA ? 0 : .3, g.melB ? g.L - g.T : g.L);
+      return en(...x(g.melA ? g.T : 0, g.melA ? g.W - (g.melB ? 0 : .3) : g.W), g.melA ? g.Z + g.T : g.Z, g.H, 0, g.melA ? g.T : .3);
+    }
+    if (esIsla(b)) return en(grosorCostado(b), W - grosorCostado(b), Z + T, H, 0, T);
+    return traseraMelamina(b) ? en(T, W - T, Z + T, H, 0, T) : en(0, W, Z, H, 0, CHOLGUAN);
+  }
+  const r = /^f\|(\d+)\|(\d+)\|rep\|(\d+)$/.exec(k);
+  if (r) {
+    const c = celdas(b).find((x) => x.col === +r[1] && x.fila === +r[2]); if (!c) return null;
+    const fr = b.columnas?.[c.col]?.frentes?.[c.fila], atras = traseraMelamina(b) ? T : CHOLGUAN, fija = repisaFija(b, fr, +r[3]);
+    return en(c.x0 + (c.x0 < .05 ? T : T / 2), c.x1 - (c.x1 > W - .05 ? T : T / 2), c.y0, c.y1, atras, +b.profundidad - (fija ? 0 : 1));
+  }
+  return null;
+}
+// Cuánto puede crecer una placa por cada lado sin salirse de la medida del mueble (dueño, 2026-11-28). La trasera de
+// melamina va entre los costados: solo crece hacia abajo.
+export function margenPieza(m, k) {
+  const c = cajaPieza(m, k), cero = { izq: 0, der: 0, inf: 0, sup: 0, atras: 0, frente: 0 }; if (!c) return cero;
+  const f = (v) => Math.max(0, Math.round(v * 10) / 10);
+  const M = { izq: f(c.x0), der: f(+m.ancho - c.x1), inf: f(c.y0), sup: f(+m.alto - c.y1), atras: f(c.z0), frente: f(fondoTotal(m) - c.z1) };
+  if (k === 'cuerpo|fondo' && puedeBajarTrasera(m)) return { ...cero, inf: f(bajaMaxima(m)) };
+  if (/\|rep\|/.test(k)) return { ...cero, frente: f(cuerpoDe(m).m.profundidad + cuerpoDe(m).dz - c.z1) }; // repisa: va entre los costados y la trasera; solo crece hasta las puertas
+  return M;
+}
+// Medidas propias que se aplican: positivo = se acorta por ese lado; negativo = crece (hasta su margen)
+export function recorteDe(m, k) {
+  const r = m.recortes?.[k]; if (!r) return null;
+  let M = null; const out = {};
+  for (const l of ['izq', 'der', 'inf', 'sup', 'atras', 'frente']) {
+    let v = +r[l] || 0;
+    if (v < 0) { M ||= margenPieza(m, k); v = Math.max(v, -M[l]); }
+    out[l] = v;
+  }
+  return out;
+}
 function conRecortes(g, m) {
   const caja = (o) => {
-    const r = o.ref && m.recortes[claveDePieza(String(o.ref).split('|').slice(1).join('|'))];
+    const r = o.ref && recorteDe(m, claveDePieza(String(o.ref).split('|').slice(1).join('|')));
     if (!r) return g.box(o);
-    const baja = traseraBaja(m) && claveDePieza(String(o.ref).split('|').slice(1).join('|')) === 'cuerpo|fondo';
-    const n = (l) => (l === 'inf' && baja ? -traseraBaja(m) : Math.max(0, +r[l] || 0)), q = { ...o };
+    const n = (l) => r[l], q = { ...o };
     q.w = o.w - n('izq') - n('der'); q.x = (o.x || 0) + (n('izq') - n('der')) / 2;
     q.h = o.h - n('inf') - n('sup'); q.y = (o.y || 0) + (n('inf') - n('sup')) / 2;
     q.d = o.d - n('atras') - n('frente'); q.z = (o.z || 0) + (n('atras') - n('frente')) / 2;
@@ -867,7 +909,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     };
     let G0 = st.group({ x: +orig.x, y: +orig.elevacion, z: +orig.z, ry: +orig.rotacion || 0 });
     if (Object.keys(m.materiales || {}).some((k) => k.includes('|canto:'))) G0 = conCantos(G0, m, mats); // tapacantos por borde
-    if (m.recortes) G0 = conRecortes(G0, m); // traseras y placas con medidas propias
+    if (orig.recortes) G0 = conRecortes(G0, orig); // traseras y placas con medidas propias
     const G = m === orig ? G0 : G0.group({ x: cu.dx, y: cu.dy, z: cu.dz });
     if (ver('cuerpo')) for (const c of cajasPlacas(orig)) {
       const mid = orig.materiales?.[`placa|${c.p.id}`], bg = mid && mats.material?.(mid);
