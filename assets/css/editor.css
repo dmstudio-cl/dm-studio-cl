@@ -564,12 +564,28 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-set svg .resto, .ed-fantasma-set .resto { fill: none; stroke: rgba(236, 231, 221, .35); stroke-width: 1; stroke-dasharray: 3 3; }
 .ed-set svg .bolsillo, .ed-fantasma-set .bolsillo { stroke: var(--red-accent, #b4322e); stroke-width: 1.2; stroke-dasharray: 3 2; }
 .ed-set svg .flecha, .ed-fantasma-set .flecha { fill: none; stroke: var(--red-accent, #b4322e); stroke-width: 1.2; }
+/* panel de luces: se abre al tocar la base de un mueble aéreo y se puede plegar */
+.ed-panel.ed-luces-tab { padding: 12px 10px; }
+.ed-luces-tab[hidden] { display: none; }
+.ed-luces-tab .ed-luces { margin: 8px 0 0; }
+.ed-luces-tab .ed-luz { flex-wrap: wrap; }
+.ed-luces-tab .ed-luz select { flex: 1 1 100%; order: 3; }
+.ed-luces-tab .ed-luz input[type="range"] { flex: 1 1 100%; order: 4; }
+.ed-main.con-luces { grid-template-columns: 250px 250px minmax(0, 1fr) var(--der, 280px); }
+.ed-main.con-luces.izq-cerrado { grid-template-columns: 44px 250px minmax(0, 1fr) var(--der, 280px); }
+.ed-main.con-luces.con-sets { grid-template-columns: 250px 196px 250px minmax(0, 1fr) var(--der, 280px); }
+.ed-main.con-luces.con-sets.izq-cerrado { grid-template-columns: 44px 196px 250px minmax(0, 1fr) var(--der, 280px); }
+.ed .ed-luces-abrir { position: absolute; left: 10px; top: 10px; z-index: 7; padding: 8px 12px; font-size: .78rem; }
+.ed .ed-luces-abrir[hidden] { display: none; }
+@media (max-width: 1000px) { .ed-main.con-luces, .ed-main.con-luces.izq-cerrado, .ed-main.con-luces.con-sets, .ed-main.con-luces.con-sets.izq-cerrado { grid-template-columns: 1fr; } }
 /* flechas de extrusión (como en Shapr3D) */
+.ed-flechas svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ed-flechas svg line { stroke: #e0524d; stroke-width: 1.6; }
+.ed-flechas button svg { position: static; width: 18px; height: 18px; }
 .ed-flechas { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
 .ed-flechas button, .ed-flechas input { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; font: 500 .74rem/1 var(--mono, ui-monospace, monospace); }
 .ed-flechas button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; cursor: grab; touch-action: none; }
 .ed-flechas button i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #8a1c18; color: #fff; border: 2px solid #ece7dd; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
-.ed-flechas button svg { width: 18px; height: 18px; }
 .ed-flechas button span { padding: 4px 7px; white-space: nowrap; background: rgba(11, 11, 13, .88); color: var(--bone, #ece7dd); border: 1px solid var(--line-2); border-radius: 7px; }
 .ed-flechas button:hover i, .ed-flechas button:focus-visible i, .ed-flechas button.activa i { background: #b4322e; }
 .ed-flechas button.activa { cursor: grabbing; }

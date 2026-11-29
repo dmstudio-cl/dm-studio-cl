@@ -5,7 +5,7 @@
 // arrastrar hacia afuera sube o baja el valor), poner(mueble, valor), soloFlecha (la medida ya se ve en las cotas) }.
 import { girar, celdas, cuerpoDe, fondoTotal, cajaPieza, recorteDe, margenPieza, admiteRecorte, cubiertaDe, marcoZocalo, CT } from './modelo.js';
 import { ubicar } from './secciones.js';
-import { geoEsquinero, frentesEsquinero, hojasEditables } from './esquinero.js';
+import { geoEsquinero, frentesEsquinero, hojasEditables, vuelosEsquinero, puntaLibre } from './esquinero.js';
 import { frenteCajonEnUnion } from './union.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -18,7 +18,8 @@ export function manejadores(m, sel, ed) {
   const rot = +m.rotacion || 0, E = +m.elevacion || 0, out = [];
   const punto = (x, y, z) => { const [dx, dz] = girar(x, z, rot); return [+m.x + dx, E + y, +m.z + dz]; };
   const dir = (x, y, z) => { const [dx, dz] = girar(x, z, rot); return [dx, y, dz]; };
-  const mas = (id, c, n, nombre, valor, poner, extra = {}) => out.push({ id, m: m.id, c: punto(...c), n: dir(...n), titulo: `${nombre} (cm)`, texto: `${nombre.toLowerCase()} ${cm(valor)}`, valor: r1(valor), signo: 1, poner, ...extra });
+  // desde (opcional): punto del borde del mueble; se dibuja la cota entre ese punto y la flecha
+  const mas = (id, c, n, nombre, valor, poner, extra = {}) => out.push({ id, m: m.id, c: punto(...c), n: dir(...n), titulo: `${nombre} (cm)`, texto: `${nombre.toLowerCase()} ${cm(valor)}`, valor: r1(valor), signo: 1, poner, ...extra, ...(extra.desde ? { desde: punto(...extra.desde) } : {}) });
   const correr = (x, dxl, dzl) => { const [dx, dz] = girar(dxl, dzl, +x.rotacion || 0); x.x = r1(+x.x + dx); x.z = r1(+x.z + dz); };
 
   // ----- trasera, placa o repisa: solo esa pieza (medida propia, m.recortes)
@@ -55,8 +56,8 @@ export function manejadores(m, sel, ed) {
   if (sel.tipo === 'cubierta') {
     if (!m.cubierta) return [];
     const cb = cubiertaDe(m), xm = (cb.x0 + cb.x1) / 2, zm = (cb.z0 + cb.z1) / 2, y = H + CT / 2;
-    for (const [l, c, n, nombre] of [['frente', [xm, y, cb.z1], [0, 0, 1], 'Vuelo adelante'], ['atras', [xm, y, cb.z0], [0, 0, -1], 'Vuelo atrás'], ['izq', [cb.x0, y, zm], [-1, 0, 0], 'Vuelo izquierdo'], ['der', [cb.x1, y, zm], [1, 0, 0], 'Vuelo derecho']])
-      mas(`vuelo-${l}`, c, n, nombre, cb.v[l], (x, v) => { x[`vuelo_${l}`] = Math.max(0, Math.min(150, r1(v))); });
+    for (const [l, c, desde, n, nombre] of [['frente', [xm, y, cb.z1], [xm, y, D], [0, 0, 1], 'Vuelo adelante'], ['atras', [xm, y, cb.z0], [xm, y, 0], [0, 0, -1], 'Vuelo atrás'], ['izq', [cb.x0, y, zm], [0, y, zm], [-1, 0, 0], 'Vuelo izquierdo'], ['der', [cb.x1, y, zm], [W, y, zm], [1, 0, 0], 'Vuelo derecho']])
+      mas(`vuelo-${l}`, c, n, nombre, cb.v[l], (x, v) => { x[`vuelo_${l}`] = Math.max(0, Math.min(150, r1(v))); }, { desde, texto: `sale ${cm(cb.v[l])}` });
     return out;
   }
   // ----- zócalo: su alto y cuánto entra en cada lado
@@ -111,10 +112,23 @@ export function manejadores(m, sel, ed) {
   return out;
 }
 
+// Cubierta del esquinero: cuánto sale del frente de cada lado y de las puntas sin otro mueble pegado
+function vuelosDelEsquinero(m, mas) {
+  if (!m.cubierta || m.aereo) return;
+  const cu = cuerpoDe(m), g = geoEsquinero(cu.m), u = vuelosEsquinero(m), { T, H, W, L, fa, xb, izq } = g, y = H + CT / 2, s = izq ? 1 : -1;
+  const P = (x, z) => [cu.dx + g.X(x), cu.dy + y, (cu.dz || 0) + z];
+  const vuelo = (id, c, desde, n, nombre, valor, campo) => mas(id, c, n, nombre, valor, (x, v) => { x[campo] = Math.max(0, Math.min(150, r1(v))); }, { desde, texto: `sale ${cm(valor)}` });
+  const xa = xb * .45, zb = fa + (L - fa) * .6;
+  vuelo('vuelo-a', P(xa, fa + T + u.a), P(xa, fa + T), [0, 0, 1], 'Vuelo del frente, lado 1', u.a, 'vuelo_a');
+  vuelo('vuelo-b', P(xb - T - u.b, zb), P(xb - T, zb), [s, 0, 0], 'Vuelo del frente, lado 2', u.b, 'vuelo_b');
+  if (puntaLibre(m, 'a')) vuelo('vuelo-fin-a', P(-u.finA, fa / 2), P(0, fa / 2), [s, 0, 0], 'Vuelo de la punta, lado 1', u.finA, 'vuelo_fin_a');
+  if (puntaLibre(m, 'b')) vuelo('vuelo-fin-b', P((xb + W) / 2, L + u.finB), P((xb + W) / 2, L), [0, 0, 1], 'Vuelo de la punta, lado 2', u.finB, 'vuelo_fin_b');
+}
 // Esquinero: largo y fondo de cada lado, alto, y las puertas laterales (borde de afuera = largo del lado; borde hacia el
 // rincón en el space corner = frente del cajón)
 function delEsquinero(m, sel, ed, mas) {
-  if (!['modulo', 'cuerpo', 'esq', 'pieza', 'soporte', 'cubierta', 'zocalo', 'frente'].includes(sel.tipo)) return [];
+  if (!['modulo', 'cuerpo', 'esq', 'pieza', 'soporte', 'cubierta', 'zocalo', 'frente'].includes(sel.tipo)) return;
+  if (sel.tipo === 'cubierta') { vuelosDelEsquinero(m, mas); return; }
   const cu = cuerpoDe(m), g = geoEsquinero(cu.m), { T, H, fa, xb, L, W, izq } = g, s = izq ? 1 : -1; // s: hacia la punta del lado 1
   const P = (x, y, z) => [cu.dx + g.X(x), cu.dy + y, (cu.dz || 0) + z];
   // la hoja elegida se recuerda por su lado: al cambiar medidas una puerta puede dividirse en 2 y correr los números

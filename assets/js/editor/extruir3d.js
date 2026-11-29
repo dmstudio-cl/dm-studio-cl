@@ -17,8 +17,18 @@ export function iniciarExtrusion({ st, lienzo, aPantalla, leer, foto, mover, sol
   function pintar() {
     if (escribiendo) return;
     capa.textContent = '';
-    const base = lienzo.getBoundingClientRect(), puestas = [];
-    for (const h of leer()) {
+    const base = lienzo.getBoundingClientRect(), puestas = [], lista = leer(), cotas = lista.filter((h) => h.desde);
+    if (cotas.length) { // línea de cota entre el borde del mueble y el canto de la pieza, con sus topes
+      const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('aria-hidden', 'true'); capa.append(svg);
+      const linea = (x1, y1, x2, y2) => { const l = document.createElementNS(NS, 'line'); l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2); svg.append(l); };
+      for (const h of cotas) {
+        const p = aPantalla(h.desde), q = aPantalla(h.c), x1 = p[0] - base.left, y1 = p[1] - base.top, x2 = q[0] - base.left, y2 = q[1] - base.top, n = Math.hypot(x2 - x1, y2 - y1);
+        if (n < 3) continue;
+        const tx = -(y2 - y1) / n * 6, ty = (x2 - x1) / n * 6;
+        linea(x1, y1, x2, y2); linea(x1 - tx, y1 - ty, x1 + tx, y1 + ty); linea(x2 - tx, y2 - ty, x2 + tx, y2 + ty);
+      }
+    }
+    for (const h of lista) {
       const g = proyectar(h); if (g.deFrente && arrastre?.h.id !== h.id) continue;
       const n = Math.hypot(g.vx, g.vy) || 1, ux = g.vx / n, uy = g.vy / n;
       const fuera = h.soloFlecha ? 58 : 24; // en traseras y placas, más afuera: no tapa la cota de ese borde
