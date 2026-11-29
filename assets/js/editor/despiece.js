@@ -16,12 +16,13 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado } from './modelo.js';
+import { celdas, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, zocaloEnchapado, claveDePieza } from './modelo.js';
 import { despieceEsquinero } from './esquinero.js';
 
 export const BLANCA = 'blanco-softwood'; // Masisa Blanco
 const CUERPO = { blanco: BLANCA, gris: 'gris', negro: 'negro-natural-matt' };
 export const CORREDERAS = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm); la de 60 se sumó al stock el 2026-11-24
+const NOMBRE_LADO = { sup: 'superior', inf: 'inferior', izq: 'izquierdo', der: 'derecho', frente: 'del frente', atras: 'de atrás' };
 export const TAPACANTO = .1;  // cm que suma cada canto enchapado
 export const LUZ = .3;        // cm entre hojas y frentes
 export const SOPORTE = 10;    // alto de los soportes horizontales (cm)
@@ -163,7 +164,33 @@ export function despiece(modelo) {
         corte: { ancho: r1(a - cb * TAPACANTO), alto: r1(b - ca * TAPACANTO) }, veta: vetaDe(a, b), ...extra });
       const tt = +extra.tapacanto_taller || 0; // cantos que se enchapan en el taller (ej. el calado de la base del esquinero)
       canto += a * ca + b * cb + tt;
-      if (material === BLANCA && !extra.canto_color) cantoBlanco += a * ca + b * cb + tt; // tapacanto blanco (más barato); el resto es de color (ej. cantos a la vista de la isla)
+      const blancoPieza = material === BLANCA && !extra.canto_color;
+      if (blancoPieza) cantoBlanco += a * ca + b * cb + tt; // tapacanto blanco (más barato); el resto es de color (ej. cantos a la vista de la isla)
+      if (tipo === 'tablero') cantosPropios(piezas[piezas.length - 1], k, a, b, blancoPieza, extra.hoja);
+    };
+    // Tapacanto soltado sobre un borde (dueño, 2026-11-28; clave «pieza|canto:lado»): ese borde lleva ese color. Si no
+    // llevaba canto, se agrega (suma metros y el corte descuenta 1 mm). Se anota en el nombre de la pieza.
+    const cantosPropios = (p, k, a, b, blancoPieza, hoja) => {
+      const clave = hoja != null && m.materiales && Object.keys(m.materiales).some((x) => x.startsWith(`${k}|h${hoja}|canto:`)) ? `${k}|h${hoja}` : claveDePieza(k), pre = `${clave}|canto:`;
+      const propios = Object.entries(m.materiales || {}).filter(([x]) => x.startsWith(pre));
+      if (!propios.length) return;
+      const acostada = /^cuerpo\|(piso|techo)$|\|rep\||^f\|\d+\|\d+\|div$|^esq\|(repisa|bandeja)$/.test(clave); // pieza horizontal
+      const normal = /^soporte/.test(clave) ? 'inf' : m.tipo === 'esquinero' && clave === 'cuerpo|der' ? (m.esquina === 'izq' ? 'der' : 'izq') : 'frente'; // el borde que ya lleva canto cuando es uno solo
+      const usados = { ancho: 0, alto: 0 }, notas = [];
+      p.cantos = { ...p.cantos };
+      for (const [x, v] of propios) {
+        const lado = x.slice(pre.length), mid = limpio(v); if (!mid) continue;
+        const eje = (acostada ? ['frente', 'atras'] : ['sup', 'inf']).includes(lado) ? 'ancho' : 'alto', largo = eje === 'ancho' ? a : b;
+        if (usados[eje] >= 2) continue;
+        usados[eje]++;
+        const esBlanco = /^blanc|^color:#?(fff|ffffff)$/i.test(mid);
+        const yaTenia = p.cantos[eje] >= 2 || (p.cantos[eje] === 1 && lado === normal);
+        if (yaTenia) { if (blancoPieza && !esBlanco) cantoBlanco -= largo; else if (!blancoPieza && esBlanco) cantoBlanco += largo; }
+        else { p.cantos[eje]++; canto += largo; if (esBlanco) cantoBlanco += largo; }
+        notas.push(`${NOMBRE_LADO[lado] || lado} ${mid}`);
+      }
+      p.corte = { ancho: r1(a - p.cantos.alto * TAPACANTO), alto: r1(b - p.cantos.ancho * TAPACANTO) };
+      if (notas.length) p.nombre = `${p.nombre} · canto ${notas.join(', ')}`;
     };
     const pino = (nombre, largo, k = 'pino') => { if (largo <= 0) return; pinos.push(largo); piezas.push({ m: m.id, k, mueble: m.nombre, nombre, material: 'pino-1x4', tipo: 'pino', ancho: r1(largo), alto: SOPORTE, area: 0, espesor: PINO.espesor * 10 }); };
     if (m.tipo === 'esquinero') { // módulo esquinero: sus propias piezas (esquinero.js)
@@ -297,7 +324,7 @@ export function despiece(modelo) {
       if (c.tipo === 'puerta_doble') {
         const { hojas: n, hoja: hw } = medidaFrente(m, c);
         for (let i = 0; i < n; i++) {
-          add(k, `Puerta (hoja ${i + 1} de ${n})`, frente, hw, fh, c4);
+          add(k, `Puerta (hoja ${i + 1} de ${n})`, frente, hw, fh, c4, 'tablero', { hoja: i });
           const sinDiv = new Set(((m.columnas?.[c.col]?.frentes?.[c.fila] || {}).sin_div || []).map(Number)); // las que se quitaron: 3 mm entre hojas
           if (isla && i > 0 && !sinDiv.has(i)) add(`${k}|dh${i}`, conCanto('División entre puertas (fija a la base, la trasera y el soporte)', `${k}|dh${i}`), mat(`${k}|dh${i}`, mat(`${k}|div`, mat('cuerpo', cuerpoDef))), Dk, r1(fh + 2 * LUZ), { ancho: 0, alto: 1 }, 'tablero', { canto_color: 1, ...cantoDe(`${k}|dh${i}`) });
           if (i === 0) bisagras(c, c.x0); else if (i === n - 1) bisagras(c, c.x1);

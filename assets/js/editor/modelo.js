@@ -208,7 +208,40 @@ function dibujarLuz(G, m, L, { T, W, H, D, Z, cs }) {
 // una melamina le agrega un enchape de 15 mm que se corta y se cotiza: la cara de la melamina queda en el retiro de
 // siempre (5 cm) y el pino se corre 1,5 cm hacia adentro. Frente siempre; costados (y atrás en la isla) si se marcan.
 export const zocaloEnchapado = (m) => { const v = m?.materiales?.zocalo; return !!v && !String(v).startsWith('color:'); };
-export const carasEnchape = (m) => (zocaloEnchapado(m) ? { frente: true, izq: !!m.zocalo_enchape_izq, der: !!m.zocalo_enchape_der, atras: m.tipo === 'isla' && !!m.zocalo_enchape_atras } : null);
+export const carasEnchape = (m) => (zocaloEnchapado(m) ? { frente: true, izq: !!m.zocalo_enchape_izq, der: !!m.zocalo_enchape_der, atras: !!m.zocalo_enchape_atras } : null);
+
+// Clave de la pieza (la que leen el dibujo y el despiece en m.materiales) a partir de su ref del 3D sin el id del mueble
+export function claveDePieza(sub) {
+  let k = String(sub).replace(/\|p\d+$/, ''); // una parte de un costado: su material es el del costado
+  if (k === 'soporte|frente') k = 'soporte';
+  else if (/^soporte\|(atras|anclaje)$/.test(k)) k = `soporte_${k.slice(8)}`; // soportes traseros (pino): con una melamina pasan a melamina 15 mm
+  else if (/^esq34\|giro\|bandeja$/.test(k)) k = 'esq|bandeja'; // bandejas de la puerta giratoria
+  else if (/^cuerpo\|dv\d+$/.test(k)) k = `div|${k.match(/\d+$/)[0]}`; // división vertical entre columnas
+  else if (/^f\|\d+\|\d+\|h\d+$/.test(k)) k = k.replace(/\|h\d+$/, ''); // una hoja: el frente de su sección
+  else if (k === 'esq|int') k = 'esq|repisa'; // repisas y bandejas del esquinero
+  else if (k === 'zocalo|enchape') k = 'zocalo';
+  return k;
+}
+// ----- tapacanto por borde (dueño, 2026-11-28): al soltar un material sobre un canto, ese borde lleva ese tapacanto.
+// m.materiales['<pieza>|canto:<lado>'] con lado = sup | inf | izq | der | frente | atras (ejes del mueble).
+// Cada hoja de una puerta doble tiene su propia clave ('f|0|0|h1|canto:sup').
+export const LADO_CARA = { front: 'frente', back: 'atras', left: 'izq', right: 'der', top: 'sup', bottom: 'inf' };
+export const claveCanto = (sub) => (/^f\|\d+\|\d+\|h\d+$/.test(sub) ? sub : claveDePieza(sub));
+// Envuelve el grupo de un mueble para pintar la cara delgada (el canto) de cada pieza con su tapacanto propio
+function conCantos(g, m, mats) {
+  const caja = (o) => {
+    if (!o.ref) return g.box(o);
+    const sub = String(o.ref).split('|').slice(1).join('|'), base = o.tex;
+    const claves = o.hoja != null && !/\|h\d+$/.test(sub) ? [`${sub}|h${o.hoja}`, claveCanto(sub)] : [claveCanto(sub), claveDePieza(sub)]; // la hoja y, si no tiene, su sección
+    if (!Object.keys(m.materiales).some((x) => claves.some((k) => x.startsWith(`${k}|canto:`)))) return g.box(o);
+    const dims = { front: [o.w, o.h], back: [o.w, o.h], left: [o.d, o.h], right: [o.d, o.h], top: [o.w, o.d], bottom: [o.w, o.d] };
+    return g.box({ ...o, tex: (c, fw, fh) => {
+      const mid = Math.min(...dims[c]) <= 2.1 && claves.map((k) => m.materiales[`${k}|canto:${LADO_CARA[c]}`]).find(Boolean), bg = mid && mats.material?.(mid);
+      return bg ? { bg } : typeof base === 'function' ? base(c, fw, fh) : base;
+    } });
+  };
+  return { el: g.el, box: caja, group: (o) => conCantos(g.group(o), m, mats) };
+}
 export function marcoZocalo(m, T = tablero(m)) {
   const W = +m.ancho, D = +m.profundidad, min = 2 * T + 5;
   // Por defecto (regla del estudio): el marco de pino se retira 5 cm del frente, 4 cm de la trasera de la base y 2 cm de cada costado
@@ -750,7 +783,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       const pc = key && propio(`${key}|canto`); if (!isla && !pc) return base;
       const f = pc || M.frente; return (c) => (c === 'front' ? f : typeof base === 'function' ? base(c) : base);
     };
-    const G = st.group({ x: +m.x, y: +m.elevacion, z: +m.z, ry: +m.rotacion || 0 });
+    let G = st.group({ x: +m.x, y: +m.elevacion, z: +m.z, ry: +m.rotacion || 0 });
+    if (Object.keys(m.materiales || {}).some((k) => k.includes('|canto:'))) G = conCantos(G, m, mats); // tapacantos por borde
     const B = (o, mat, ref) => G.box({ ...o, tex: mat, ref });
     if (m.artefacto) { dibujarCocinaPiso(G, m, M.cocina); return; } // cocina de piso: no lleva cuerpo de melamina
     const propioE = (...claves) => { for (const k of claves) { const mid = m.materiales?.[k]; const bg = mid && mats.material?.(mid); if (bg) return { bg }; } return null; };
@@ -918,7 +952,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
           } else B({ w: fw, h: fh, d: T, x: c.x, y: cy, z: zf }, MF, ref);
         } else if (c.tipo === 'puerta_doble') { // n hojas iguales (máx. 45 cm cada una)
           const n = c.hojas, lw = (fw - (n - 1) * GAP) / n;
-          for (let i = 0; i < n; i++) B({ w: lw, h: fh, d: T, x: c.x - fw / 2 + lw / 2 + i * (lw + GAP), y: cy, z: zf }, MF, ref);
+          for (let i = 0; i < n; i++) B({ w: lw, h: fh, d: T, x: c.x - fw / 2 + lw / 2 + i * (lw + GAP), y: cy, z: zf, hoja: i }, MF, ref); // hoja: cuál puerta es (sus tapacantos)
         } else {
           B({ w: fw, h: fh, d: T, x: c.x, y: cy, z: zf }, MF, ref);
         }

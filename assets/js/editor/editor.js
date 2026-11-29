@@ -7,7 +7,7 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
-import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado } from './modelo.js';
+import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, zocaloEnchapado, claveDePieza, claveCanto, LADO_CARA } from './modelo.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { crearReferencias } from './referencia.js';
@@ -314,19 +314,52 @@ function esfera(mid) {
 }
 // Clave de la pieza de un ref ("id|f|0|1", "id|cuerpo|piso"…) o de la selección actual
 const claveDeRef = (ref) => {
-  const [mid, ...r] = ref.split('|'); let k = r.join('|').replace(/\|p\d+$/, ''); // una parte del costado: su material es el del costado
+  const [mid, ...r] = ref.split('|');
   // (dueño, 2026-11-25) cualquier pieza de melamina toma el material que se le suelta encima y va a la hoja de corte de ese
   // material: el ref del 3D se traduce a la clave que leen el dibujo y el despiece
-  if (k === 'soporte|frente') k = 'soporte';
-  else if (/^soporte\|(atras|anclaje)$/.test(k)) k = `soporte_${k.slice(8)}`; // soportes traseros (pino): con una melamina pasan a melamina 15 mm (dueño, 2026-11-28)
-  else if (/^esq34\|giro\|bandeja$/.test(k)) k = 'esq|bandeja'; // bandejas de la puerta giratoria
-  else if (/^cuerpo\|dv\d+$/.test(k)) k = `div|${k.match(/\d+$/)[0]}`; // división vertical entre columnas
-  else if (/^f\|\d+\|\d+\|h\d+$/.test(k)) k = k.replace(/\|h\d+$/, ''); // una hoja: el frente de su sección
-  else if (k === 'esq|int') k = 'esq|repisa'; // repisas y bandejas del esquinero
+  const k = claveDePieza(r.join('|'));
   if (mid === 'vano') return { vano: { i: +r[0], v: r[1] } }; // puerta o ventana del muro
   if (!modulo(mid) || modulo(mid).artefacto || /^(t|a)\|/.test(k) || /^esq\|giro/.test(k)) return null;
   return { m: mid, k };
 };
+// ----- soltar sobre un canto o sobre una cara del zócalo (dueño, 2026-11-28)
+const NOMBRE_CANTO = { sup: 'de arriba', inf: 'de abajo', izq: 'izquierdo', der: 'derecho', frente: 'del frente', atras: 'de atrás' };
+const BORDES = { front: ['izq', 'der', 'sup', 'inf'], back: ['der', 'izq', 'sup', 'inf'], right: ['frente', 'atras', 'sup', 'inf'], left: ['atras', 'frente', 'sup', 'inf'], top: ['izq', 'der', 'atras', 'frente'], bottom: ['izq', 'der', 'frente', 'atras'] }; // borde en u = 0, u = ancho, v = 0, v = alto de cada cara
+// Piezas que llevan tapacanto: las de melamina (no la cubierta, el cholguán, el pino ni los tiradores)
+function llevaCanto(m, k) {
+  if (/^(cubierta|zocalo|frentes)$|^(t|a)\|/.test(k)) return false;
+  if (/^cuerpo\|fondo(_b)?$/.test(k)) return !!m.anexo || traseraMelaminaEn(m, k);
+  if (/^soporte_/.test(k)) return !!m.materiales?.[k];
+  return true;
+}
+// ¿El cursor está sobre un canto? La cara delgada de la pieza, o muy cerca del borde de una cara grande.
+// Devuelve { k, lado, el (cara a marcar), borde (0-3, o null si es la cara delgada) } o null.
+function cantoBajo(ev, ref, d) {
+  if (vista !== '3d') return null;
+  const m = modulo(d.m); if (!m || !llevaCanto(m, d.k)) return null;
+  const p = st.pick(ev.clientX, ev.clientY); if (!p?.cara || p.ref !== ref) return null;
+  let k = claveCanto(ref.split('|').slice(1).join('|'));
+  const min = Math.min(p.w, p.h), max = Math.max(p.w, p.h), sec = /^f\|(\d+)\|(\d+)$/.exec(k);
+  const c = sec && celdas(m).find((x) => x.col === +sec[1] && x.fila === +sec[2]);
+  if (c?.tipo === 'puerta_doble') { // puerta doble cerrada: cuál de las hojas se toca (cada una lleva sus tapacantos)
+    const [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), n = c.hojas, paso = c.w / n;
+    k = `${k}|h${Math.max(0, Math.min(n - 1, Math.floor((lx - c.x0) / paso)))}`;
+  }
+  if (min <= 2.1 && max > 2.1) return { k, lado: LADO_CARA[p.cara], el: p.el, borde: null };
+  const tol = Math.min(Math.max(.8, 12 / st.scale), min / 5), dist = [p.u, p.w - p.u, p.v, p.h - p.v], i = dist.indexOf(Math.min(...dist));
+  return dist[i] <= tol ? { k, lado: BORDES[p.cara][i], el: p.el, borde: i } : null;
+}
+// Cara del zócalo donde se suelta: 'frente' | 'izq' | 'der' | 'atras' (en el esquinero, 'frente' | 'a' | 'b' = extremos)
+function caraZocalo(ev, ref) {
+  if (vista !== '3d') return 'frente';
+  const m = modulo(ref.split('|')[0]), p = st.pick(ev.clientX, ev.clientY); if (!m || !p?.cara) return 'frente';
+  if (m.tipo !== 'esquinero') return { left: 'izq', right: 'der', back: 'atras' }[p.cara] || 'frente';
+  const g = geoEsquinero(m), x = extremosZocaloEsq(g, m), [lx, lz] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), xn = g.X(lx);
+  if (p.cara === (g.izq ? 'right' : 'left') && xn < x.ra + g.T * 2 + 1) return 'a';
+  if (p.cara === 'front' && lz > g.L - x.rb - g.T * 2 - 1) return 'b';
+  return 'frente';
+}
+const NOMBRE_CARA_ZOC = { frente: 'el frente', izq: 'el costado izquierdo', der: 'el costado derecho', atras: 'atrás', a: 'el extremo del lado 1', b: 'el extremo del lado 2' };
 function claveDeSel() {
   if (sel?.tipo === 'vano') return { vano: { i: sel.i, v: sel.v } };
   if (!sel?.m || !modulo(sel.m) || modulo(sel.m).artefacto) return null;
@@ -381,6 +414,7 @@ function nombreClave(k) {
   if (/\|dh\d+$/.test(k)) return 'la división entre puertas';
   if (k === 'esq|repisa') return 'las repisas del esquinero'; if (k === 'esq|div') return 'las divisiones del esquinero';
   const p = k.split('|');
+  if (k.includes('|canto:')) { const [base, lado] = k.split('|canto:'); return `el canto ${NOMBRE_CANTO[lado] || lado} de ${nombreClave(claveDePieza(base))}`; }
   if (p[0] === 'cuerpo') return (NOMBRE_PIEZA[p[1]] || p[1]).toLowerCase();
   if (p[0] === 'f') return p[3] === 'rep' ? `la repisa ${+p[4] + 1} (c${+p[1] + 1}·f${+p[2] + 1})` : p[3] === 'div' ? 'las divisiones de la sección' : `el frente c${+p[1] + 1}·f${+p[2] + 1}`;
   return k;
@@ -396,6 +430,20 @@ function aplicarMaterial(dest, mid) {
     return;
   }
   const m = modulo(dest.m); if (!m) return;
+  if (dest.k.includes('|canto:')) { // tapacanto en un borde (dueño, 2026-11-28)
+    const color = mid.replace(/^liston:/, ''), lado = dest.k.split('|canto:')[1];
+    cambiar(() => { m.materiales = { ...(m.materiales || {}), [dest.k]: color }; });
+    aviso(`Tapacanto ${nombreMaterial(color)} en el canto ${NOMBRE_CANTO[lado] || lado} de «${m.nombre}». Ctrl+Z deshace.`);
+    if (!$('#tab-mat').hidden) pintarMateriales();
+    return;
+  }
+  if (dest.k === 'zocalo' && !mid.startsWith('color:')) { // melamina sobre el zócalo: se enchapa la cara donde se suelta (y siempre el frente)
+    const lado = dest.lado || 'frente', campo = { izq: 'zocalo_enchape_izq', der: 'zocalo_enchape_der', atras: 'zocalo_enchape_atras', a: 'zocalo_enchape_a', b: 'zocalo_enchape_b' }[lado];
+    cambiar(() => { m.materiales = { ...(m.materiales || {}), zocalo: mid }; if (campo) m[campo] = true; });
+    aviso(`${nombreMaterial(mid)} 15 mm sobre el zócalo de pino: ${NOMBRE_CARA_ZOC[lado]}${lado === 'frente' ? '' : ' (y el frente)'}. El pino se retrae 1,5 cm; la medida no cambia. Ctrl+Z deshace.`);
+    if (!$('#tab-mat').hidden) pintarMateriales();
+    return;
+  }
   // Trasera de cholguán (dueño, 2026-11-28: todo lo físicamente posible se aplica): si el color existe en cholguán sigue
   // siendo cholguán; si no, esa trasera pasa a melamina 15 mm (en el esquinero, solo ese lado). Ctrl+Z deshace.
   const esTr = (dest.k === 'cuerpo|fondo' || dest.k === 'cuerpo|fondo_b') && !m.anexo && !traseraMelaminaEn(m, dest.k);
@@ -413,7 +461,7 @@ function aplicarMaterial(dest, mid) {
     aviso(mel ? `${nombreMaterial(mid)} no existe en cholguán: el fondo del cajón pasa a melamina 15 mm (atornillado bajo la caja). Ctrl+Z deshace.` : `Fondo del cajón en cholguán ${nombreMaterial(mid)}. Ctrl+Z deshace.`);
     if (!$('#tab-mat').hidden) pintarMateriales(); return;
   }
-  if (dest.k === 'zocalo') { aviso(mid.startsWith('color:') ? `Zócalo pintado ${nombreMaterial(mid).toLowerCase()} (sigue de pino tapa). Ctrl+Z deshace.` : `Zócalo de pino con enchape de ${nombreMaterial(mid)} 15 mm al frente (el pino se corre 1,5 cm; el retiro a la vista sigue igual). ${modulo(dest.m)?.tipo === 'esquinero' ? 'Los extremos y sus retiros se ajustan en el panel del esquinero (sección Zócalo).' : 'Los costados se enchapan desde el panel del zócalo.'} Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
+  if (dest.k === 'zocalo') { aviso(`Zócalo pintado ${nombreMaterial(mid).toLowerCase()} (sigue de pino tapa). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   if (aMel) { aviso(`${nombreMaterial(mid)} no existe en cholguán: ${m.tipo === 'esquinero' ? `la trasera del lado ${dest.k === 'cuerpo|fondo_b' ? 2 : 1}` : 'la trasera'} de «${m.nombre}» pasa a melamina 15 mm (se cotiza en esa plancha). Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   if (conCholguan) { aviso(`Cholguán ${nombreMaterial(mid)} en la trasera de «${m.nombre}». Ctrl+Z deshace.`); if (!$('#tab-mat').hidden) pintarMateriales(); return; }
   aviso(`${nombreMaterial(mid)} aplicado en ${nombreClave(dest.k)} de «${m.nombre}». Ctrl+Z deshace.`);
@@ -428,7 +476,7 @@ function pintarMateriales() {
   const lineas = [...new Set(MEL.map((x) => x.linea || 'Melaminas'))];
   const filtra = (n) => !q || n.toLowerCase().includes(q);
   $('#materiales').innerHTML = `
-    <p class="ed-mat-ayuda"><b>Arrastra</b> un material sobre una puerta, cajón, costado, base, repisa, zócalo o cubierta (en 3D o en Frente). O selecciona la pieza y <b>haz clic</b> en el material. Lo general (melamina de frentes y colores) está en el panel izquierdo.</p>
+    <p class="ed-mat-ayuda"><b>Arrastra</b> un material y suéltalo en lo que quieras cambiar: sobre una <b>cara</b> cambia esa pieza; sobre un <b>canto</b> (se marca en rojo) pone ese tapacanto; sobre una cara del <b>zócalo</b> le agrega melamina de 15 mm. Con una pieza seleccionada también puedes hacer <b>clic</b> en el material. Lo general (melamina de frentes y colores) está en el panel izquierdo.</p>
     <div class="ed-mat-grupo">Materiales usados</div>
     <div class="ed-mat-usados">
       <div class="ed-mat-usado"><i class="ed-esfera" style="${esfera(modelo.frente || 'color:#cfc6b8')}"></i><span>${esc(nombreMaterial(modelo.frente) || 'Sin elegir')}<small>Melamina general de frentes</small></span></div>
@@ -462,6 +510,13 @@ $('#materiales').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-mat]'); if (!b) return;
   e.preventDefault();
   const mid = (matListon && !b.dataset.mat.startsWith('liston:') ? 'liston:' : '') + b.dataset.mat, x0 = e.clientX, y0 = e.clientY;
+  let marcado = null;
+  const marcar = (c) => { // resalta el canto donde caerá el tapacanto
+    if (marcado) { marcado.style.boxShadow = ''; marcado = null; }
+    if (!c) return;
+    const lado = c.borde == null ? '0 0 0 .5em' : ['.8em 0 0 0', '-.8em 0 0 0', '0 .8em 0 0', '0 -.8em 0 0'][c.borde];
+    c.el.style.boxShadow = `inset ${lado} #e0524d`; marcado = c.el;
+  };
   let fantasma = null;
   const destino = (ev) => {
     const bajo = document.elementFromPoint(ev.clientX, ev.clientY);
@@ -472,9 +527,10 @@ $('#materiales').addEventListener('pointerdown', (e) => {
     if (vano?.dataset.v) return { vano: { i: +vano.dataset.i, v: vano.dataset.v } };
     if (cara && lienzo.contains(cara)) {
       const d = claveDeRef(cara.dataset.ref);
-      // el canto a la vista de una división (su cara de adelante) toma su propio material: el tapacanto (dueño, 2026-11-25)
-      if (d?.k && cara.dataset.cara === 'front' && (/^div\|\d+$/.test(d.k) || /\|div$/.test(d.k) || /\|dh\d+$/.test(d.k))) d.k += '|canto';
-      return d;
+      if (!d?.k) return d;
+      if (d.k === 'zocalo') return { ...d, lado: caraZocalo(ev, cara.dataset.ref) };
+      const c = cantoBajo(ev, cara.dataset.ref, d); // sobre un canto: tapacanto de ese borde
+      return c ? { m: d.m, k: `${c.k}|canto:${c.lado}`, canto: c } : d;
     }
     return null;
   };
@@ -483,7 +539,8 @@ $('#materiales').addEventListener('pointerdown', (e) => {
     if (!fantasma) return;
     fantasma.style.left = ev.clientX + 'px'; fantasma.style.top = ev.clientY + 'px';
     const d = destino(ev);
-    estadoEl.textContent = d?.vano ? 'Soltar en esta puerta o ventana' : d ? `Soltar en ${nombreClave(d.k)} de «${modulo(d.m).nombre}»` : 'Suelta el material sobre una pieza del mueble, una puerta o una ventana';
+    marcar(d?.canto);
+    estadoEl.textContent = d?.vano ? 'Soltar en esta puerta o ventana' : d?.canto ? `Soltar: tapacanto en el canto ${NOMBRE_CANTO[d.canto.lado]} de «${modulo(d.m).nombre}»` : d?.k === 'zocalo' ? `Soltar: melamina 15 mm sobre el zócalo, ${NOMBRE_CARA_ZOC[d.lado || 'frente']}` : d ? `Soltar en ${nombreClave(d.k)} de «${modulo(d.m).nombre}»` : 'Suelta el material sobre una pieza, un canto, una puerta o una ventana';
   };
   const soltar = (ev) => {
     window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar);
@@ -492,8 +549,8 @@ $('#materiales').addEventListener('pointerdown', (e) => {
       if (d) aplicarMaterial(d, mid); else aviso('Selecciona una pieza (puerta, costado, base, repisa…) o arrastra el material sobre ella.');
       return;
     }
+    const d = destino(ev); marcar(null);
     fantasma.remove();
-    const d = destino(ev);
     if (d) aplicarMaterial(d, mid); else aviso('Suelta el material sobre una pieza del mueble.');
   };
   window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);

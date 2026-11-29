@@ -291,7 +291,8 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
       const det = a[0][0] * a[1][1] - a[0][1] * a[1][0]; if (Math.abs(det) < 1e-9) return null;
       const u = (b[0] * a[1][1] - a[0][1] * b[1]) / det, v = (a[0][0] * b[1] - b[0] * a[1][0]) / det;
       const p = local.transformPoint(new DOMPoint(u, v, 0, 1)), s = this.scale;
-      return { ref: face.dataset.ref, x: p.x / s, y: -p.y / s, z: p.z / s };
+      return { ref: face.dataset.ref, x: p.x / s, y: -p.y / s, z: p.z / s, // y el punto dentro de la cara (cm desde su esquina superior izquierda), para saber si se tocó un canto
+        el: face, cara: face.dataset.cara, u: u / s, v: v / s, w: parseFloat(face.style.width) || 0, h: parseFloat(face.style.height) || 0 };
     },
     get el() { return el; },
     get faceCount() { return faces.length; },
