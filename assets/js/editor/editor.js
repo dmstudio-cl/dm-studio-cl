@@ -2980,7 +2980,7 @@ function props() {
       ${bloquePuertas(m)}
       ${bloqueRepisas(m)}
       <label class="ed-check"><input type="checkbox" data-k="cubierta"${m.cubierta ? ' checked' : ''}> Lleva cubierta</label>
-      <div class="ed-botones"><button data-a="girar-" title="Girar 90° a la izquierda (R)">⟲ 90°</button><button data-a="girar+" title="Girar 90° a la derecha">⟳ 90°</button><button data-a="duplicar">Duplicar →</button><button data-a="borrar-modulo" class="peligro">Eliminar módulo</button></div>`;
+      <div class="ed-botones"><button data-a="girar-" title="Girar 90° a la izquierda (R)">⟲ 90°</button><button data-a="girar+" title="Girar 90° a la derecha">⟳ 90°</button><button data-a="duplicar">Duplicar →</button><button data-a="borrar-modulo" class="peligro">${m.anexo ? 'Quitar esta sección del esquinero' : 'Eliminar módulo'}</button></div>`;
   } else if (sel.tipo === 'soporte') {
     h = `<p class="tit">Soporte delantero</p><p class="sub">${esc(m.nombre)} · tablero horizontal de 10 cm bajo la cubierta o el techo</p>
       <p class="ed-ayuda">Elige su color abajo («Cambiar…») o arrastra un material encima.</p>
@@ -3029,6 +3029,7 @@ function props() {
         ${u.i < u.frentes.length - 1 ? '<button data-a="unir-abajo">Unir con el de abajo</button>' : ''}
         ${u.padre ? (u.parte < u.padre.columnas.length - 1 ? '<button data-a="unir-der">Unir con la parte de la derecha</button>' : '') : sel.col < m.columnas.length - 1 ? '<button data-a="unir-der">Unir columna con la derecha</button>' : ''}
         <button data-a="tirador">+ Tirador</button>
+        ${m.anexo ? `<button data-a="quitar-seccion-esq" class="peligro">Quitar toda la sección del esquinero${unaSeccion(m) ? ' (Supr)' : ''}</button>` : ''}
       </div>`;
   } else if (sel.tipo === 'tirador') {
     const t = m.tiradores.find((k) => k.id === sel.t);
@@ -3258,7 +3259,7 @@ function panelEsquinero(m) {
     ${(() => { const he = hojasEditables(cuerpoDe(m).m); if (!he) return ''; const fuera = [he.a, he.b].some((w) => w < he.rango[0] - .15 || w > he.rango[1] + .15); return `<p class="ed-ayuda${fuera ? ' ed-error' : ''}">${g.sol === '3' ? 'Puertas laterales' : 'Hojas'}: de ${he.rango[0]} a ${he.rango[1]} cm cada una${fuera ? ' · alguna está fuera de ese rango' : ''}. Al cambiar una, el lado se alarga o se acorta y el rincón queda en su lugar.</p>`; })()}
     ${bloqueAislar(m)}${bloqueGrupo(m)}
     <p class="ed-ayuda">Lado 1 = el que va junto al muro de atrás; lado 2 = el que sale hacia adelante junto al muro del costado. El fondo de cada lado es el del cuerpo, como la profundidad de un basal. Al cambiar un largo, el rincón queda en su lugar.</p>
-    <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 40 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : 'todo el basal (puerta lateral)'}`).join(' · ')}.</p>` : ''}</div>`;
+    <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 25 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : 'todo el basal (puerta lateral)'}`).join(' · ')}.</p>` : ''}</div>`;
 }
 // ----- vista fija 3/4 del interior de un esquinero (dueño, 2026-11-22/25): la cámara mira el rincón desde la
 // habitación en diagonal y no se puede girar; clic en un cajón o puerta lo abre o lo cierra (o el botón del panel).
@@ -3654,6 +3655,7 @@ $('#props').addEventListener('click', (e) => {
   if (a.startsWith('esq34:')) { alternar34.boton = true; alternar34(a.slice(6)); alternar34.boton = false; return; }
   if (a.startsWith('union-cub:')) { const v = a.slice(10) === '45' ? '45' : '90'; cambiar((d) => { d.union_cubierta = v; }); aviso(`Unión de la cubierta en el rincón: ${v}°.`); return; }
   if (a === 'esq-sugerido') { const s1 = medidasSugeridas(m); let av = []; cambiar(() => { av = ajustarEsquineroConVecinos(modelo, m, s1); }); if (av.length) aviso(av.join('; ') + '.'); return; }
+  if (a === 'quitar-seccion-esq' || (a === 'borrar-modulo' && m.anexo)) { quitarSeccionEsq(m); return; }
   if (a === 'borrar-modulo') { cambiar((d) => { d.modulos = d.modulos.filter((x) => x.id !== m.id); }); sel = null; render(); return; }
   if (a === 'div-h') { const c = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila); cambiar(() => dividirH(m, sel.col, sel.fila, c.y)); return; }
   if (a === 'div-v') { const c = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila); const s = { ...sel }; cambiar(() => dividirV(m, s.col, s.fila, c.x)); sel = trasCortar(m, s.col, s.fila); render(); return; }
@@ -3760,8 +3762,25 @@ function borrarSeccion(m, col, fila) {
   else if (u.padre) unirPartes(m, col, u.idPadre, Math.min(u.parte, u.padre.columnas.length - 2));
   else unirDerecha(m, Math.max(0, col - (col === m.columnas.length - 1 ? 1 : 0)));
 }
+// ¿El mueble tiene una sola sección? (no hay con qué unirla)
+function unaSeccion(m) { return m?.columnas?.length === 1 && m.columnas[0].frentes.length === 1 && !esSub(m.columnas[0].frentes[0]); }
+// Quita la sección de un lado del esquinero (dueño, 2026-11-29): el space corner recupera su puerta lateral y en los demás
+// tipos el lado se acorta (limpiarAnexos, dentro de cambiar). Queda elegido el esquinero y, si se veía solo, sigue así.
+function quitarSeccionEsq(m) {
+  const e = modulo(m.anexo.esq), lado = m.anexo.lado === 'b' ? 2 : 1, corner = e?.solucion === '3';
+  if (aislado === m.id) aislado = e?.id || null;
+  sel = e ? { tipo: 'modulo', m: e.id } : null;
+  cambiar((d) => { d.modulos = d.modulos.filter((x) => x.id !== m.id); });
+  aviso(`Se quitó la sección del lado ${lado}: ${corner ? 'la puerta lateral vuelve a ocupar ese espacio' : 'el lado se acorta'}. Ctrl+Z la trae de vuelta.`);
+}
 function borrarSel() {
   if (!sel) return;
+  if (sel.tipo === 'frente' && unaSeccion(modulo(sel.m))) { // Supr sobre la única sección de un mueble
+    const m = modulo(sel.m);
+    if (m.anexo) quitarSeccionEsq(m); // es toda la sección del esquinero: se quita
+    else aviso(`Es la única sección de «${m.nombre}»: no hay con qué unirla. Para dejarla sin puerta usa «Quitar puerta»; para quitar el mueble, tócalo en Capas y «Eliminar módulo».`);
+    return;
+  }
   if (sel.tipo === 'placa') { quitarPlaca(sel.m, sel.id); return; }
   if (sel.tipo === 'medida') { const id = sel.id; cambiar((d) => { d.medidas = (d.medidas || []).filter((x) => x.id !== id); }); sel = null; render(); aviso('Medida borrada (Ctrl+Z la trae de vuelta).'); return; }
   if (sel.tipo === 'objeto') { const id = sel.o; cambiar((d) => { d.objetos = (d.objetos || []).filter((o) => o.id !== id); }); sel = null; render(); return; }
@@ -3806,6 +3825,7 @@ function borrarSel() {
     return;
   }
   const m = modulo(sel.m);
+  if (m?.anexo && (sel.tipo === 'modulo' || sel.tipo === 'cuerpo')) { quitarSeccionEsq(m); return; }
   if (sel.tipo === 'tirador') cambiar(() => { m.tiradores = m.tiradores.filter((x) => x.id !== sel.t); });
   else if (sel.tipo === 'modulo' || sel.tipo === 'cuerpo') cambiar((d) => { d.modulos = d.modulos.filter((x) => x.id !== m.id); });
   else if (sel.tipo === 'frente') cambiar(() => borrarSeccion(m, sel.col, sel.fila));
