@@ -91,7 +91,8 @@ export function reindexar(m, cambio) {
   if (m.materiales) m.materiales = rehacer(m.materiales);
   if (m.recortes) m.recortes = rehacer(m.recortes);
   if (m.fondos_melamina) m.fondos_melamina = m.fondos_melamina.flatMap(mover);
-  if (m.luces) m.luces = m.luces.flatMap((L) => mover(String(L.en)).map((en, i) => (i ? { ...L, en, id: `${L.id}-${i}` } : { ...L, en })));
+  const moverLuz = (en) => (en.startsWith('p:') ? mover(en.slice(2)).map((k) => `p:${k}`) : mover(en)); // 'p:' = luz sobre una placa
+  if (m.luces) m.luces = m.luces.flatMap((L) => moverLuz(String(L.en)).map((en, i) => (i ? { ...L, en, id: `${L.id}-${i}` } : { ...L, en })));
   if (m.tiradores) m.tiradores = m.tiradores.flatMap((t) => {
     if (t.col == null || !existia.has(`${t.col}|${t.fila}`)) return [t];
     const n = nuevas.get(`${t.col}|${t.fila}`)?.[0]; if (!n) return [];

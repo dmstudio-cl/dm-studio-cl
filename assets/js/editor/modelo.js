@@ -278,6 +278,53 @@ function dibujarLuz(G, m, L, { T, W, H, D, Z, cs }) {
   if (lado === 'atras') { tira({ w: w - 2, h: .5, d: .6, x: xm, y: y1 - 1, z: 1.2 }); fondo('radial'); piso(y0 + .06, 'top'); }
 }
 
+// ----- luz sobre cualquier placa (dueño, 2026-11-29): él decide dónde integrarla -----
+// L.en = 'p:<ref de la placa sin el id del mueble>' · L.cara = cara de la placa · L.pos = dónde va la tira a lo ancho
+// de esa cara ('inicio' | 'centro' | 'fin') · L.giro = la tira a lo corto en vez de a lo largo
+export const CARAS_LUZ = { top: ['Arriba', [0, 1, 0]], bottom: ['Abajo', [0, -1, 0]], left: ['Izquierda', [-1, 0, 0]], right: ['Derecha', [1, 0, 0]], front: ['Adelante', [0, 0, 1]], back: ['Atrás', [0, 0, -1]] };
+// Ejes de la tira en una cara: u = a lo largo de la tira, v = a lo ancho de la cara (0 = x, 1 = y, 2 = z)
+export function ejesLuz(tam, cara, giro) {
+  const n = (CARAS_LUZ[cara] || CARAS_LUZ.front)[1], na = n.findIndex((v) => v), [a, b] = [0, 1, 2].filter((i) => i !== na);
+  const largo = tam[a] >= tam[b] ? a : b, u = giro ? (largo === a ? b : a) : largo;
+  return { n, na, u, v: u === a ? b : a };
+}
+export const POSICIONES_LUZ = [{ inicio: 'Borde izquierdo', centro: 'Al centro', fin: 'Borde derecho' }, { inicio: 'Borde de abajo', centro: 'Al centro', fin: 'Borde de arriba' }, { inicio: 'Borde de atrás', centro: 'Al centro', fin: 'Borde delantero' }];
+// Hacia dónde apunta, en cada cara dibujada, el eje del mundo (para que el degradado salga de la tira)
+const HACIA = { front: ['right', 'top'], back: ['left', 'top'], right: [null, 'top', 'left'], left: [null, 'top', 'right'], top: ['right', null, 'bottom'], bottom: ['right', null, 'top'] };
+const OPUESTO = { right: 'left', left: 'right', top: 'bottom', bottom: 'top' };
+const CARAS_DE_PLANO = [['left', 'right'], ['top', 'bottom'], ['front', 'back']]; // caras de una lámina delgada en ese eje
+// caja = { x, y, z, w, h, d } de la placa, en las coordenadas del grupo del mueble
+export function geometriaLuz(caja, L) {
+  const tam = [caja.w, caja.h, caja.d], centro = [caja.x || 0, caja.y || 0, caja.z || 0], cara = CARAS_LUZ[L.cara] ? L.cara : 'front';
+  const { n, na, u, v } = ejesLuz(tam, cara, L.giro), lado = n[na];
+  const enCara = centro[na] + lado * tam[na] / 2, margen = Math.min(3, tam[v] / 2);
+  const pv = L.pos === 'inicio' ? centro[v] - tam[v] / 2 + margen : L.pos === 'centro' ? centro[v] : centro[v] + tam[v] / 2 - margen;
+  const caja3 = (vals) => ({ w: vals[0], h: vals[1], d: vals[2] }), pos = (vals) => ({ x: vals[0], y: vals[1], z: vals[2] });
+  const arma = (t, c) => ({ ...caja3(t), ...pos(c) }), t = [0, 0, 0], c = [0, 0, 0];
+  const poner = (eje, medida, en) => { t[eje] = medida; c[eje] = en; };
+  poner(u, Math.max(1, tam[u] - 2), centro[u]); poner(v, Math.min(1.2, tam[v]), pv); poner(na, .5, enCara + lado * .3);
+  const tira = arma(t, c);
+  const ancho = Math.min(tam[v], 30); poner(u, tam[u], centro[u]); poner(v, ancho, Math.max(centro[v] - tam[v] / 2 + ancho / 2, Math.min(centro[v] + tam[v] / 2 - ancho / 2, pv))); poner(na, .01, enCara + lado * .15);
+  const sobre = arma(t, c);                     // resplandor sobre la misma cara
+  const salida = 45; poner(u, tam[u], centro[u]); poner(v, .01, pv); poner(na, salida, enCara + lado * salida / 2);
+  const haz = arma(t, c);                       // haz que sale de la cara
+  return { cara, na, u, v, lado, tira, sobre, haz };
+}
+function dibujarLuzPlaca(G, caja, L) {
+  const rgb = (TONOS_LUZ[L.tono] || TONOS_LUZ.calida)[1], a = Math.max(.15, Math.min(1, L.intensidad == null ? .8 : +L.intensidad));
+  const c = (k) => `rgba(${rgb}, ${Math.min(1, k * a).toFixed(2)})`, g = geometriaLuz(caja, L);
+  G.box({ ...g.tira, tex: { bg: `linear-gradient(rgb(255, 255, 255), rgb(${rgb}))` }, emisiva: true });
+  // resplandor sobre la cara: una franja simétrica a lo ancho (el degradado cruza la tira)
+  G.box({ ...g.sobre, emisiva: true, caras: [g.cara], tex: (k) => { const d = HACIA[k][g.v] || 'bottom'; return { bg: `linear-gradient(to ${d}, rgba(${rgb}, 0), ${c(.55)} 50%, rgba(${rgb}, 0))` }; } });
+  // haz perpendicular: nace en la cara y se apaga hacia afuera (se dibuja por sus 2 lados)
+  G.box({ ...g.haz, emisiva: true, caras: CARAS_DE_PLANO[g.v], tex: (k) => { let d = HACIA[k][g.na] || 'bottom'; if (g.lado < 0) d = OPUESTO[d]; return { bg: `linear-gradient(to ${d}, ${c(.75)}, ${c(.25)} 35%, rgba(${rgb}, 0) 92%)` }; } });
+}
+// Guarda la caja de cada pieza dibujada (para poner luces sobre ellas); los grupos girados no se registran
+function registrarCajas(g, cajas, dx = 0, dy = 0, dz = 0) {
+  return { el: g.el, box: (o) => { if (o.ref) cajas.push({ ref: o.ref, w: o.w, h: o.h, d: o.d, x: (o.x || 0) + dx, y: (o.y || 0) + dy, z: (o.z || 0) + dz }); return g.box(o); },
+    group: (o = {}) => (o.ry || o.rz ? g.group(o) : registrarCajas(g.group(o), cajas, dx + (o.x || 0), dy + (o.y || 0), dz + (o.z || 0))) };
+}
+
 // Marco del zócalo en coordenadas locales (x desde el costado izq., z desde la pared), con medidas válidas
 // Clave de la pieza (la que leen el dibujo y el despiece en m.materiales) a partir de su ref del 3D sin el id del mueble
 export function claveDePieza(sub) {
@@ -962,6 +1009,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
   if (ver('muros')) dibujarEspacio(st, modelo.espacio, M, { canto: ver('cantoMuro'), acab: ver('acabados'), pisoClic });
   const uniones = unionesL(modelo); // muebles en L: zócalo y trasera compartidos
 
+  const conLuz = []; // muebles con luces sobre alguna placa: se dibujan al final, ya con sus cajas
   modelo.modulos.forEach((orig) => {
     const cu = cuerpoDe(orig), m = cu.m; // con placas agregadas, el cuerpo se achica por dentro de la medida
     const W = +m.ancho, H = +m.alto, D = +m.profundidad;
@@ -976,6 +1024,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       const f = pc || M.frente; return (c) => (c === 'front' ? f : typeof base === 'function' ? base(c) : base);
     };
     let G0 = st.group({ x: +orig.x, y: +orig.elevacion, z: +orig.z, ry: +orig.rotacion || 0 });
+    const lucesPlaca = (orig.luces || []).filter((L) => String(L?.en).startsWith('p:'));
+    if (lucesPlaca.length) { const cajas = []; conLuz.push({ id, grupo: G0, cajas, luces: lucesPlaca }); G0 = registrarCajas(G0, cajas); }
     if (Object.keys(m.materiales || {}).some((k) => k.includes('|canto:'))) G0 = conCantos(G0, m, mats); // tapacantos por borde
     if (orig.recortes) G0 = conRecortes(G0, orig); // traseras y placas con medidas propias
     const G = m === orig ? G0 : G0.group({ x: cu.dx, y: cu.dy, z: cu.dz });
@@ -1187,7 +1237,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         }
       }
     }
-    if (ver('luces') && Array.isArray(m.luces)) { const cs = celdas(m); for (const L of m.luces) if (L) dibujarLuz(G, m, L, { T, W, H, D, Z, cs }); }
+    if (ver('luces') && Array.isArray(m.luces)) { const cs = celdas(m); for (const L of m.luces) if (L && !String(L.en).startsWith('p:')) dibujarLuz(G, m, L, { T, W, H, D, Z, cs }); }
     if (ver('tiradores')) {
       const cs = celdas(m);
       (m.tiradores || []).forEach((t) => {
@@ -1211,6 +1261,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M);
     }
   });
+  if (ver('luces')) for (const x of conLuz) for (const L of x.luces) for (const c of x.cajas) if (c.ref === `${x.id}|${String(L.en).slice(2)}`) dibujarLuzPlaca(x.grupo, c, L);
   // Esquinero sin solución elegida: pin rojo «?» sobre el rincón (como los pines de comentarios)
   for (const m of modelo.modulos) {
     if (m?.tipo !== 'esquinero' || geoEsquinero(m).sol) continue;

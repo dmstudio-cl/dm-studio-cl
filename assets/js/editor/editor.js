@@ -2,7 +2,7 @@
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { createStage } from '../css3d/engine.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
-import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ } from './modelo.js';
+import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
@@ -821,9 +821,12 @@ function lucesDeSel(m) {
   if (sel.tipo === 'repisa') return (m.luces || []).filter((L) => L.en === sec && +L.esp === sel.i);
   if (sec) return (m.luces || []).filter((L) => L.en === sec);
   if (sel.tipo === 'cubierta') return (m.luces || []).filter((L) => L.en === 'cubierta');
-  return (m.luces || []).filter((L) => L.en === 'modulo');
+  return (m.luces || []).filter((L) => L.en === 'modulo' || String(L.en).startsWith('p:')); // el mueble completo y sus placas
 }
+const nombrePlacaLuz = (sub) => (/^cuerpo\|izq/.test(sub) ? 'Costado izquierdo' : /^cuerpo\|der/.test(sub) ? 'Costado derecho' : /^cuerpo\|piso/.test(sub) ? 'Base' : /^cuerpo\|techo/.test(sub) ? 'Techo' : /^cuerpo\|fondo/.test(sub) ? 'Trasera'
+  : /^cuerpo\|dv|\|div$|\|dh\d+$|^esq\|div/.test(sub) ? 'División' : /\|rep\|/.test(sub) || sub === 'esq|int' ? 'Repisa' : /^placa\|/.test(sub) ? 'Placa agregada' : /^soporte/.test(sub) ? 'Soporte' : /^zocalo/.test(sub) ? 'Zócalo' : /^cubierta/.test(sub) ? 'Cubierta' : /^f\|/.test(sub) || /^esq\|\d/.test(sub) ? 'Frente' : 'Placa');
 const nombreLuz = (L, m) => {
+  if (String(L.en).startsWith('p:')) return `${nombrePlacaLuz(String(L.en).slice(2))} · cara ${(CARAS_LUZ[L.cara] || CARAS_LUZ.front)[0].toLowerCase()}`;
   if (L.en === 'modulo') return LADOS_MUEBLE[L.lado] || L.lado;
   if (L.en === 'cubierta') return `Bajo la cubierta (${LADOS_CUB[L.lado] || L.lado})`;
   const [, c, f] = L.en.split('|').map(Number), k = celdas(m).find((x) => x.col === c && x.fila === f), n = k?.repisas || 0;
@@ -852,21 +855,47 @@ function entradaLuz(e) { // intensidad y tono de una luz (sin rehacer todo el pa
   const id = e.target.dataset?.luz; if (!id || !sel?.m) return;
   const m = modulo(sel.m), L = m?.luces?.find((x) => x.id === id); if (!L) return;
   if (e.target.dataset.lk === 'intensidad') { L.intensidad = Math.round(+e.target.value) / 100; render({ panel: false }); guardar(); }
-  if (e.target.dataset.lk === 'tono') { cambiar(() => { L.tono = e.target.value; }); }
+  if (['tono', 'cara', 'pos'].includes(e.target.dataset.lk)) { cambiar(() => { L[e.target.dataset.lk] = e.target.value; }); }
 }
 $('#props').addEventListener('input', entradaLuz);
 // ----- panel de luces a la izquierda (dueño, 2026-11-29): se abre al tocar la base de un mueble aéreo y se puede plegar
 const tabLuces = $('#luces-tab'), abrirLuces = $('#luces-abrir');
 let lucesPlegado = false; try { lucesPlegado = localStorage.getItem('dm-editor-luces') === 'cerrado'; } catch (e) {}
-function baseAerea() { // el mueble aéreo cuya base está elegida (el esquinero aéreo todavía no lleva luces)
-  if ((vista !== '3d' && vista !== 'frente') || v34 || sel?.tipo !== 'pieza' || sel.p !== 'piso') return null;
-  const m = modulo(sel.m); return m && m.tipo === 'aereo' ? m : null;
+const PIEZAS_LUZ = ['pieza', 'repisa', 'placa', 'soporte', 'div', 'divhoja', 'zocalo', 'cubierta', 'frente', 'esq']; // placas
+function muebleConLuz() { // el mueble cuya placa está elegida (dueño, 2026-11-29: él decide en cuál va la luz)
+  if ((vista !== '3d' && vista !== 'frente') || v34 || !sel?.m || !PIEZAS_LUZ.includes(sel.tipo)) return null;
+  const m = modulo(sel.m); return m && !m.artefacto ? m : null;
+}
+let posLuz = 'fin', giroLuz = false; // dónde va la próxima tira
+function bloqueLuzPlaca(m) {
+  if (!sel.ref) return '<p class="ed-ayuda">Para poner luz en una placa, tócala en el 3D por la cara donde la quieres.</p>';
+  const cara = sel.cara3d || 'front', luces = (m.luces || []).filter((L) => L.en === `p:${sel.ref}`);
+  const opciones = (v, lista) => Object.entries(lista).map(([k, n]) => `<option value="${k}"${v === k ? ' selected' : ''}>${n}</option>`).join('');
+  const posDe = (c, giro) => POSICIONES_LUZ[ejesLuz(tamanoPlaca(m, sel.ref), c, giro).v];
+  const carasN = Object.fromEntries(Object.entries(CARAS_LUZ).map(([k, [n]]) => [k, n]));
+  return `<div class="ed-luces"><p class="sub">En esta placa · ${esc(nombrePlacaLuz(sel.ref))}</p>
+    <label class="ed-campo">Cara<select data-nueva="cara">${opciones(cara, carasN)}</select></label>
+    <label class="ed-campo">La tira va<select data-nueva="pos">${opciones(posLuz, posDe(cara, giroLuz))}</select></label>
+    <label class="ed-check"><input type="checkbox" data-nueva="giro"${giroLuz ? ' checked' : ''}> Girar la tira</label>
+    <div class="ed-botones"><button data-a="luz-placa" class="ed-primario">+ Luz en esta cara</button></div>
+    ${luces.map((L) => `<div class="ed-luz"><i style="background:rgb(${(TONOS_LUZ[L.tono] || TONOS_LUZ.calida)[1]})"></i><span>${esc((CARAS_LUZ[L.cara] || CARAS_LUZ.front)[0])}</span>
+      <select data-luz="${L.id}" data-lk="cara" title="Cara">${opciones(L.cara || 'front', carasN)}</select>
+      <select data-luz="${L.id}" data-lk="pos" title="La tira va">${opciones(L.pos || 'fin', posDe(L.cara || 'front', L.giro))}</select>
+      <select data-luz="${L.id}" data-lk="tono" title="Tono">${Object.entries(TONOS_LUZ).map(([k, [n]]) => `<option value="${k}"${L.tono === k ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      <input type="range" min="15" max="100" value="${Math.round((L.intensidad ?? .8) * 100)}" data-luz="${L.id}" data-lk="intensidad" title="Intensidad">
+      <button data-a="luz-:${L.id}" title="Quitar">✕</button></div>`).join('')}</div>`;
+}
+// Medidas de la placa elegida, leídas del dibujo (para nombrar los bordes de la cara)
+function tamanoPlaca(m, sub) {
+  const caras = [...st.rig.querySelectorAll(`.c3-f[data-ref="${m.id}|${sub}"]`)], t = [1, 1, 1];
+  for (const f of caras) { const w = parseFloat(f.style.width) || 0, h = parseFloat(f.style.height) || 0, c = f.dataset.cara, [a, b] = c === 'front' || c === 'back' ? [0, 1] : c === 'left' || c === 'right' ? [2, 1] : [0, 2]; t[a] = Math.max(t[a], w); t[b] = Math.max(t[b], h); }
+  return t;
 }
 function panelLuces() {
-  const m = baseAerea(), abierto = !!m && !lucesPlegado, antes = !tabLuces.hidden;
+  const m = muebleConLuz(), abierto = !!m && !lucesPlegado, antes = !tabLuces.hidden;
   tabLuces.hidden = !abierto; abrirLuces.hidden = !m || abierto; $('.ed-main').classList.toggle('con-luces', abierto);
   tabLuces.innerHTML = abierto ? `<div class="ed-sets-cab"><b>Luces</b><button type="button" data-luces-cerrar title="Plegar las luces">‹ Ocultar</button></div>
-    <p class="ed-ayuda">${esc(m.nombre)} · bajo la base. «Abajo» ilumina la cubierta o el mueble de abajo.</p>${bloqueLuces(m)}` : '';
+    <p class="ed-ayuda">${esc(m.nombre)}</p>${bloqueLuzPlaca(m)}${m.tipo === 'esquinero' ? '' : bloqueLuces(m)}` : '';
   if (antes !== abierto) setTimeout(() => { encuadrar(true); dibujarPlano(); flechas?.pintar(); }, 260); // el dibujo toma el espacio nuevo
 }
 function plegarLuces(si) { lucesPlegado = si; try { localStorage.setItem('dm-editor-luces', si ? 'cerrado' : 'abierto'); } catch (e) {} panelLuces(); }
@@ -875,12 +904,22 @@ for (const ev of ['pointerdown', 'pointerup', 'wheel']) abrirLuces.addEventListe
 tabLuces.addEventListener('input', entradaLuz);
 tabLuces.addEventListener('click', (e) => {
   if (e.target.closest('[data-luces-cerrar]')) { plegarLuces(true); return; }
-  const a = e.target.closest('[data-a]')?.dataset.a, m = baseAerea(); if (a && m) accionLuz(a, m);
+  const a = e.target.closest('[data-a]')?.dataset.a, m = muebleConLuz(); if (a && m) accionLuz(a, m);
+});
+tabLuces.addEventListener('change', (e) => { // cara, posición y giro de la próxima tira
+  const k = e.target.dataset?.nueva; if (!k) return;
+  if (k === 'cara') sel.cara3d = e.target.value; else if (k === 'pos') posLuz = e.target.value; else giroLuz = e.target.checked;
+  panelLuces();
 });
 // Botones de las luces (panel derecho y panel de luces). Devuelve true si el botón era de luces
 function accionLuz(a, m) {
   if (a.startsWith('tono:')) { tonoLuz = a.slice(5); props(); return true; }
   const nuevaLuz = (o) => ({ id: uid('l'), tono: tonoLuz, intensidad: .8, lado: 'arriba', ...o });
+  if (a === 'luz-placa') { // tira sobre la cara elegida de la placa tocada
+    const en = `p:${sel.ref}`, cara = sel.cara3d || 'front';
+    cambiar(() => { m.luces = [...(m.luces || []), nuevaLuz({ en, cara, pos: posLuz, ...(giroLuz ? { giro: true } : {}) })]; });
+    aviso(`Luz en ${nombrePlacaLuz(sel.ref).toLowerCase()}, cara ${CARAS_LUZ[cara][0].toLowerCase()}. Capas → «Noche» muestra cómo ilumina.`); return true;
+  }
   if (a.startsWith('luz+:')) { cambiar(() => { m.luces = [...(m.luces || []), nuevaLuz({ en: 'modulo', lado: a.slice(5) })]; }); return true; }
   if (a === 'luz+rep') { // bajo esta repisa: ilumina el espacio que queda debajo
     const en = `f|${sel.col}|${sel.fila}`, i = sel.i;
@@ -2461,6 +2500,7 @@ escena.addEventListener('pointerup', (e) => {
   // El motor captura el puntero al arrastrar: se busca la cara que está bajo el cursor.
   const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]');
   const nuevo = f ? desdeRef(f.dataset.ref) : null;
+  if (nuevo?.m && f.dataset.cara && nuevo.tipo !== 'tirador') { nuevo.ref = f.dataset.ref.split('|').slice(1).join('|'); nuevo.cara3d = f.dataset.cara; } // para las luces de esa placa
   if (herr.startsWith('div') && aislado) { dividir3d(e, nuevo); return; }
   if (nuevo?.tipo === 'frente' && nuevo.m === focoEditor() && modulo(nuevo.m)?.tipo !== 'esquinero') { sel = nuevo; alternarFrenteEd(nuevo); return; }
   sel = nuevo;
