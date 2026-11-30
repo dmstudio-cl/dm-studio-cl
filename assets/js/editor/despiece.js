@@ -12,20 +12,24 @@
 //   Sobre una cubierta no lleva zócalo ni base.
 // - Zócalo: marco de pino tapa canteada 1x4 (tiras de 3,2 m).
 // - Frentes: desde el canto inferior de la base hasta 7 cm bajo el borde (con cubierta) o 1 cm (sin cubierta);
-//   3 mm de luz entre hojas. 2 bisagras por hoja: recta si va en un costado libre, semicurva si va en una
-//   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
-// - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
-//   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
+//   3 mm de luz entre hojas. Bisagras: la cantidad sale del alto, ancho y espesor de la puerta (herrajes.js; las
+//   abatibles llevan 2); recta si va en un costado libre, semicurva si va en una división compartida con otra puerta.
+//   Cada hoja se puede cambiar. Cajones: un par de correderas del largo más cercano (sin pasarse).
+// - Tapacanto: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados, divisiones y soporte
+//   delantero solo el frontal. De partida 0,45 mm en blanco y 1 mm en color (cambiable en el proyecto y por borde).
+//   La medida de corte descuenta el espesor de cada canto, redondeada al mm hacia abajo.
 import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
+import { bisagrasPorMedida, PLURAL_BISAGRA, cantoGeneral, CANTO_DE_PARTIDA, textoMm } from './herrajes.js';
 
 export const BLANCA = 'blanco-softwood'; // Masisa Blanco
 const CUERPO = { blanco: BLANCA, gris: 'gris', negro: 'negro-natural-matt' };
 export const CORREDERAS = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm); la de 60 se sumó al stock el 2026-11-24
 const NOMBRE_LADO = { sup: 'superior', inf: 'inferior', izq: 'izquierdo', der: 'derecho', frente: 'del frente', atras: 'de atrás' };
-export const TAPACANTO = .1;  // cm que suma cada canto enchapado
+const esCantoBlanco = (mid) => /^blanc|^color:#?(fff|ffffff)$/i.test(mid);
+const mmHaciaAbajo = (cm) => Math.floor(cm * 10 + 1e-6) / 10; // medidas de corte: al mm, nunca de más
 export const LUZ = .3;        // cm entre hojas y frentes
 export const SOPORTE = 10;    // alto de los soportes horizontales (cm)
 export const PINO = { espesor: 2, largo: 320, corte: .5 }; // pino tapa canteada 1x4 de 3,2 m; corte de sierra
@@ -66,15 +70,61 @@ export function planoPieza(m, p) {
   if (/^div\||\|dh\d+$/.test(k) || k === 'cuerpo|izq' || k === 'cuerpo|fondo_b' || (k === 'cuerpo|der' && !esq) || (/\|caja$/.test(k) && /lateral/.test(p.nombre || ''))) return 'zy';
   return 'xy';
 }
-// Los 4 cantos de una pieza de melamina: [los 2 del ancho, los 2 del alto], si llevan tapacanto y cuál es propio
-export function bordesPieza(m, p) {
-  const plano = planoPieza(m, p), base = p.hoja != null ? `${p.k}|h${p.hoja}` : claveDePieza(p.k);
-  const normal = /^soporte/.test(p.k) ? 'inf' : m.tipo === 'esquinero' && p.k === 'cuerpo|der' ? (m.esquina === 'izq' ? 'der' : 'izq') : 'frente';
+// Los 4 cantos de una pieza de melamina: [los 2 del ancho, los 2 del alto]. De cada uno: si lleva tapacanto, de qué
+// color (mid, si es propio), su tono (blanco o color), su espesor en mm y la clave donde se guardan sus cambios
+// (m.materiales[clave] = color; m.cantos[clave] = espesor, 0 = sin canto). En una puerta doble, cada hoja la suya.
+export function bordesPieza(m, p, general = CANTO_DE_PARTIDA) {
+  const plano = planoPieza(m, p), comun = claveDePieza(p.k), base = p.hoja != null ? `${p.k}|h${p.hoja}` : comun, n0 = p.cantos_base || p.cantos || {};
+  const normal = /^soporte/.test(p.k) ? 'inf' : m.tipo === 'esquinero' && p.k === 'cuerpo|der' ? (m.esquina === 'izq' ? 'der' : 'izq') : 'frente'; // el borde que ya lleva canto cuando es uno solo
+  const blanca = p.material === BLANCA && !p.canto_color;
   const par = (lados, n) => lados.map((lado) => {
-    const mid = m.materiales?.[`${base}|canto:${lado}`] || (p.hoja != null ? m.materiales?.[`${claveDePieza(p.k)}|canto:${lado}`] : null) || null;
-    return { lado, mid, clave: `${base}|canto:${lado}`, lleva: !!mid || n >= 2 || (n === 1 && (lados.includes(normal) ? lado === normal : lado === lados[0])) };
+    const clave = `${base}|canto:${lado}`, otra = p.hoja != null ? `${comun}|canto:${lado}` : null;
+    const mid = m.materiales?.[clave] || (otra && m.materiales?.[otra]) || null;
+    const propio = m.cantos?.[clave] ?? (otra ? m.cantos?.[otra] : undefined);
+    const dePartida = n >= 2 || (n === 1 && (lados.includes(normal) ? lado === normal : lado === lados[0]));
+    const lleva = propio != null ? +propio > 0 : !!mid || dePartida;
+    const tono = mid ? (esCantoBlanco(limpio(mid)) ? 'blanco' : 'color') : blanca ? 'blanco' : 'color';
+    return { lado, clave, lleva, dePartida, mid: lleva ? mid : null, tono, propio: propio != null ? +propio : null, mm: lleva ? +propio || general[tono] : 0 };
   });
-  return [...par(plano === 'xz' ? ['frente', 'atras'] : ['sup', 'inf'], p.cantos?.ancho || 0), ...par(plano === 'zy' ? ['frente', 'atras'] : ['izq', 'der'], p.cantos?.alto || 0)];
+  return [...par(plano === 'xz' ? ['frente', 'atras'] : ['sup', 'inf'], n0.ancho || 0), ...par(plano === 'zy' ? ['frente', 'atras'] : ['izq', 'der'], n0.alto || 0)];
+}
+// Metros de tapacanto por color y espesor, que es como se compra: [{ color, tono, mm, m }] de las piezas dadas.
+export function cantosPorColor(modelo, piezas) {
+  const general = cantoGeneral(modelo), muebles = new Map(), grupos = new Map();
+  const sumar = (color, tono, mm, cm) => { const k = `${limpio(color)}|${tono}|${mm}`, g = grupos.get(k) || { color: limpio(color), tono, mm, m: 0 }; g.m += cm / 100; grupos.set(k, g); };
+  for (const p of piezas) {
+    if (p.tipo !== 'tablero') continue;
+    if (!muebles.has(p.m)) { const o = (modelo.modulos || []).find((x) => x.id === p.m); muebles.set(p.m, o ? cuerpoDe(o).m : null); }
+    const m = muebles.get(p.m); if (!m) continue;
+    const dePieza = p.canto || (p.canto_color ? 'frente' : p.material); // división con canto propio, o piezas blancas de la isla con el color del frente
+    bordesPieza(m, p, general).forEach((e, i) => { if (e.lleva) sumar(e.mid || dePieza, e.tono, e.mm, i < 2 ? p.ancho : p.alto); });
+    if (p.tapacanto_taller) { const tono = p.material === BLANCA && !p.canto_color ? 'blanco' : 'color'; sumar(dePieza, tono, general[tono], p.tapacanto_taller); }
+  }
+  return [...grupos.values()].sort((a, b) => b.m - a.m);
+}
+// Bisagras de cada hoja de una sección con puertas (dueño, 2026-11-29): el tipo según dónde cuelga y la cantidad según
+// la medida (las abatibles, 2). Cada hoja se puede cambiar: frente.bisagras[hoja] = { n, t }.
+export function bisagrasSeccion(orig, col, fila) {
+  const m = cuerpoDe(orig).m, cs = celdas(m), c = cs.find((x) => x.col === col && x.fila === fila);
+  if (!c || (c.tipo !== 'puerta' && c.tipo !== 'puerta_doble')) return [];
+  const f = frenteDe(m, col, fila) || {}, F = medidaFrente(m, c), W = +m.ancho, H = +m.alto, Z = estructura(m).Z, isla = esIsla(m);
+  const hojas = c.tipo === 'puerta_doble' ? F.hojas : 1, escondida = esEscondida(f) && !isla, abatible = !escondida && esAbatible(f);
+  const conFrente = (o) => o && o.tipo !== 'abierto';
+  const vecino = (x) => cs.find((o) => o !== c && (Math.abs(o.x1 - x) < .05 || Math.abs(o.x0 - x) < .05) && Math.min(o.y1, c.y1) - Math.max(o.y0, c.y0) > 1);
+  const vecinoV = (y) => cs.find((o) => o !== c && (Math.abs(o.y1 - y) < .05 || Math.abs(o.y0 - y) < .05) && Math.min(o.x1, c.x1) - Math.max(o.x0, c.x0) > 1);
+  const deLado = (x) => (x > .05 && x < W - .05 && conFrente(vecino(x)) ? 'semicurva' : 'recta');
+  const tipoDe = (i) => {
+    if (isla) return 'semicurva'; // isla: se cotizan semicurvas (el dueño las define al aprobar)
+    if (escondida) return 'recta';
+    if (abatible) { const y = f.bisagra === 'arriba' ? c.y1 : c.y0; return y > Z + .05 && y < H - .05 && conFrente(vecinoV(y)) ? 'semicurva' : 'recta'; }
+    if (c.tipo === 'puerta') return deLado(f.bisagra === 'derecha' ? c.x1 : c.x0);
+    return i === 0 ? deLado(c.x0) : i === hojas - 1 ? deLado(c.x1) : 'semicurva'; // la hoja del medio abre hacia otra puerta
+  };
+  const ancho = hojas > 1 ? F.hoja : F.w;
+  return Array.from({ length: hojas }, (_, i) => {
+    const auto_n = abatible ? 2 : bisagrasPorMedida(F.h, ancho, tablero(m) * 10), auto_t = tipoDe(i), o = f.bisagras?.[i] || {};
+    return { hoja: i, alto: F.h, ancho, abatible, auto_n, auto_t, n: o.n != null ? Math.max(0, Math.round(+o.n) || 0) : auto_n, t: PLURAL_BISAGRA[o.t] ? o.t : auto_t };
+  });
 }
 // Medida final de un frente (cm): a ras afuera, 1,5 mm hacia cada vecino (3 mm de luz) y el descuento de arriba
 // (7 cm con cubierta, 1 cm sin). En una sección de varias hojas, cada hoja = (ancho − 3 mm entre hojas) / n.
@@ -157,13 +207,14 @@ export function despiece(modelo) {
   const col = modelo.colores || {}, piezas = [], segCub = [], pinos = [], cajones = [], esquineros = [];
   const herrajes = { bisagras: 0, bisagras_rectas: 0, bisagras_semicurvas: 0, correderas: {} };
   const porModulo = {}; // herrajes de cada mueble (el Worker cotiza cualquier combinación de muebles)
-  let canto = 0, cantoBlanco = 0; // cm de tapacanto (total y de las piezas en melamina blanca)
+  let canto = 0, cantoBlanco = 0; // cm de tapacanto (total y blanco)
+  const general = cantoGeneral(modelo), porCanto = {}; // espesor general del proyecto y cm por tono y espesor
   const cuerpoDef = CUERPO[col.cuerpo] || BLANCA;
   const uniones = unionesL(modelo); // muebles en L: una trasera por muro y un zócalo en L
   for (const orig of modelo.modulos || []) {
     if (!orig || orig.artefacto) continue; // artefactos de piso: referencia, no se fabrican
     const m = cuerpoDe(orig).m; // con placas agregadas, el cuerpo se achica por dentro de la medida
-    const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, p: herrajes.pistones || 0, c: { ...herrajes.correderas } };
+    const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, u: herrajes.bisagras_curvas || 0, p: herrajes.pistones || 0, c: { ...herrajes.correderas } };
     const T = tablero(m), W = +m.ancho, H = +m.alto, D = +m.profundidad;
     const E = estructura(m), Z = E.Z, isla = !!E.isla, G = grosorCostado(m); // G: costado (doble en la isla, crece hacia adentro)
     const tm = traseraMelamina(m) && !isla; // trasera de melamina 15 mm entre los costados (dueño, 2026-11-28; la isla ya la lleva)
@@ -177,7 +228,7 @@ export function despiece(modelo) {
     const cantoDe = (k) => { const c = limpio(m.materiales?.[`${k}|canto`]); return c ? { canto_color: 1, canto: c } : {}; };
     const conCanto = (n, k) => { const c = limpio(m.materiales?.[`${k}|canto`]); return c ? `${n} · tapacanto ${c}` : n; };
     // ancho × alto = medida final; cantos = cuántos cantos del largo «ancho» (arriba/abajo) y del largo «alto»
-    // (izquierda/derecha) llevan tapacanto. La medida de corte descuenta 1 mm por canto enchapado.
+    // (izquierda/derecha) llevan tapacanto de partida. La medida de corte descuenta el espesor de cada canto.
     const add = (k, nombre, material, a, b, cantos = { ancho: 0, alto: 0 }, tipo = 'tablero', extra = {}) => {
       const rec = recorteDe(orig, k);
       if (rec) { // medidas propias (dueño, 2026-11-28): se le quita por cada lado a lo largo de sus 2 ejes
@@ -190,36 +241,37 @@ export function despiece(modelo) {
       const ca = tipo === 'tablero' ? cantos.ancho : 0, cb = tipo === 'tablero' ? cantos.alto : 0;
       piezas.push({ m: m.id, k, mueble: m.nombre, nombre, material, tipo, ancho: r1(a), alto: r1(b), area: Math.round(a * b) / 1e4,
         espesor: tipo === 'cholguan' ? 3 : T * 10, cantos: { ancho: ca, alto: cb },
-        corte: { ancho: r1(a - cb * TAPACANTO), alto: r1(b - ca * TAPACANTO) }, veta: vetaDe(a, b), ...extra });
-      const tt = +extra.tapacanto_taller || 0; // cantos que se enchapan en el taller (ej. el calado de la base del esquinero)
-      canto += a * ca + b * cb + tt;
-      const blancoPieza = material === BLANCA && !extra.canto_color;
-      if (blancoPieza) cantoBlanco += a * ca + b * cb + tt; // tapacanto blanco (más barato); el resto es de color (ej. cantos a la vista de la isla)
-      if (tipo === 'tablero') cantosPropios(piezas[piezas.length - 1], k, a, b, blancoPieza, extra);
+        corte: { ancho: r1(a), alto: r1(b) }, veta: vetaDe(a, b), ...extra });
+      if (tipo === 'tablero') terminarCantos(piezas[piezas.length - 1], a, b, +extra.tapacanto_taller || 0);
     };
-    // Tapacanto soltado sobre un borde (dueño, 2026-11-28; clave «pieza|canto:lado»): ese borde lleva ese color. Si no
-    // llevaba canto, se agrega (suma metros y el corte descuenta 1 mm). Se anota en el nombre de la pieza.
-    const cantosPropios = (p, k, a, b, blancoPieza, extra) => {
-      const hoja = extra.hoja, clave = hoja != null && m.materiales && Object.keys(m.materiales).some((x) => x.startsWith(`${k}|h${hoja}|canto:`)) ? `${k}|h${hoja}` : claveDePieza(k), pre = `${clave}|canto:`;
-      const propios = Object.entries(m.materiales || {}).filter(([x]) => x.startsWith(pre));
-      if (!propios.length) return;
-      const acostada = planoPieza(m, p) === 'xz'; // pieza horizontal: sus cantos del ancho son el de adelante y el de atrás
-      const normal = /^soporte/.test(clave) ? 'inf' : m.tipo === 'esquinero' && clave === 'cuerpo|der' ? (m.esquina === 'izq' ? 'der' : 'izq') : 'frente'; // el borde que ya lleva canto cuando es uno solo
-      const usados = { ancho: 0, alto: 0 }, notas = [];
-      p.cantos = { ...p.cantos };
-      for (const [x, v] of propios) {
-        const lado = x.slice(pre.length), mid = limpio(v); if (!mid) continue;
-        const eje = (acostada ? ['frente', 'atras'] : ['sup', 'inf']).includes(lado) ? 'ancho' : 'alto', largo = eje === 'ancho' ? a : b;
-        if (usados[eje] >= 2) continue;
-        usados[eje]++;
-        const esBlanco = /^blanc|^color:#?(fff|ffffff)$/i.test(mid);
-        const yaTenia = p.cantos[eje] >= 2 || (p.cantos[eje] === 1 && lado === normal);
-        if (yaTenia) { if (blancoPieza && !esBlanco) cantoBlanco -= largo; else if (!blancoPieza && esBlanco) cantoBlanco += largo; }
-        else { p.cantos[eje]++; canto += largo; if (esBlanco) cantoBlanco += largo; }
-        notas.push(`${NOMBRE_LADO[lado] || lado} ${mid}`);
-      }
-      p.corte = { ancho: r1(a - p.cantos.alto * TAPACANTO), alto: r1(b - p.cantos.ancho * TAPACANTO) };
-      if (notas.length) p.nombre = `${p.nombre} · canto ${notas.join(', ')}`;
+    // Tapacanto de una pieza ya armada: sus 4 bordes (con los colores y espesores propios), la medida de corte, los
+    // metros por tono y espesor y lo que el Worker cobra (p.tc = [cm, espesor propio o 0, tono propio 'b'|'c' o '']).
+    const terminarCantos = (p, a, b, taller) => {
+      const bordes = bordesPieza(m, p, general), tonoPieza = p.material === BLANCA && !p.canto_color ? 'blanco' : 'color';
+      if (bordes.some((e) => e.mid || e.propio != null)) p.cantos_base = p.cantos;
+      const lleva = (i) => (bordes[i].lleva ? 1 : 0);
+      p.cantos = { ancho: lleva(0) + lleva(1), alto: lleva(2) + lleva(3) };
+      p.corte = { ancho: mmHaciaAbajo(r1(a) - (bordes[2].mm + bordes[3].mm) / 10), alto: mmHaciaAbajo(r1(b) - (bordes[0].mm + bordes[1].mm) / 10) };
+      const tc = new Map(), sumar = (largo, tono, mm, propio, tonoPropio) => {
+        canto += largo; if (tono === 'blanco') cantoBlanco += largo;
+        porCanto[`${tono}|${mm}`] = (porCanto[`${tono}|${mm}`] || 0) + largo;
+        const k = `${propio}|${tonoPropio}`, v = tc.get(k) || [0, propio, tonoPropio]; v[0] += largo; tc.set(k, v);
+      };
+      const notas = [], marcas = new Set();
+      bordes.forEach((e, i) => {
+        const lado = NOMBRE_LADO[e.lado] || e.lado;
+        if (!e.lleva) { if (e.propio === 0 && (e.dePartida || e.mid)) notas.push(`sin canto ${lado}`); return; }
+        sumar(i < 2 ? a : b, e.tono, e.mm, e.propio || 0, e.mid ? e.tono[0] : '');
+        const grueso = e.propio && e.propio !== general[e.tono] ? ` ${textoMm(e.mm)} mm` : '';
+        if (e.mid) notas.push(`canto ${lado} ${limpio(e.mid)}${grueso}`); else if (grueso) notas.push(`canto ${lado}${grueso}`);
+        // distinto del tapacanto de su plancha: va marcado para elegirlo en el optimizador de Imperial
+        const dePlancha = p.material === BLANCA ? 'blanco' : 'color';
+        if (e.mid || e.tono !== dePlancha || e.mm !== general[dePlancha]) marcas.add(`${e.tono === dePlancha && !e.mid ? '' : 'otro color '}${textoMm(e.mm)}`);
+      });
+      if (taller) sumar(taller, tonoPieza, general[tonoPieza], 0, ''); // cantos que se enchapan en el taller (ej. el calado de la base del esquinero)
+      if (tc.size) p.tc = [...tc.values()].map(([l, e, t]) => [r1(l), e, t]);
+      if (marcas.size) p.canto_aparte = [...marcas].join(' / ');
+      if (notas.length) p.nombre = `${p.nombre} · ${notas.join(', ')}`;
     };
     const pino = (nombre, largo, k = 'pino') => { if (largo <= 0) return; pinos.push(largo); piezas.push({ m: m.id, k, mueble: m.nombre, nombre, material: 'pino-1x4', tipo: 'pino', ancho: r1(largo), alto: SOPORTE, area: 0, espesor: PINO.espesor * 10 }); };
     for (const c of cajasPlacas(orig)) { // placas de 15 mm agregadas por fuera (dueño, 2026-11-28)
@@ -334,22 +386,13 @@ export function despiece(modelo) {
     // ---- frentes, divisiones horizontales, repisas y cajones
     const arriba = m.cubierta || anexo?.bajo_cubierta ? 7 : 1; // descuento superior de los frentes (una sección va bajo la cubierta del esquinero)
     const yBase = conBase || Z ? Z : 0; // canto inferior de la base
-    const conFrente = (c) => c && c.tipo !== 'abierto';
-    const vecino = (c, x) => cs.find((o) => o !== c && (Math.abs(o.x1 - x) < .05 || Math.abs(o.x0 - x) < .05) && Math.min(o.y1, c.y1) - Math.max(o.y0, c.y0) > 1);
-    // bisagra en el borde x de una celda: recta si es un costado o si al otro lado no hay puerta; si no, semicurva
-    const bisagras = (c, x, n = 2) => {
-      if (isla) { herrajes.bisagras += n; herrajes.bisagras_semicurvas += n; return; } // isla: se cotizan semicurvas (el dueño las define al aprobar)
-      const interior = x > .05 && x < W - .05, otra = interior && conFrente(vecino(c, x));
-      herrajes.bisagras += n; if (otra) herrajes.bisagras_semicurvas += n; else herrajes.bisagras_rectas += n;
-    };
-    // Puertas abatibles (dueño, 2026-11-29): las 2 bisagras van arriba o abajo, con la misma regla (semicurva si al otro
-    // lado de esa división hay otro frente; si no, recta). La que se levanta suma 2 pistones a gas por hoja (editable).
-    const vecinoV = (c, y) => cs.find((o) => o !== c && (Math.abs(o.y1 - y) < .05 || Math.abs(o.y0 - y) < .05) && Math.min(o.x1, c.x1) - Math.max(o.x0, c.x0) > 1);
-    const rectas = (hojas) => { herrajes.bisagras += 2 * hojas; herrajes.bisagras_rectas += 2 * hojas; }; // escondida: 2 rectas por puerta, sobre su tira
-    const abatibles = (c, f, hojas) => {
-      const y = f.bisagra === 'arriba' ? c.y1 : c.y0, otra = isla || (y > Z + .05 && y < H - .05 && conFrente(vecinoV(c, y)));
-      herrajes.bisagras += 2 * hojas; if (otra) herrajes.bisagras_semicurvas += 2 * hojas; else herrajes.bisagras_rectas += 2 * hojas;
-      const p = f.bisagra === 'arriba' ? hojas * (f.pistones == null ? 2 : Math.max(0, Math.round(+f.pistones) || 0)) : 0;
+    // Bisagras de cada hoja (bisagrasSeccion). La puerta que se levanta suma 2 pistones a gas por hoja (editable).
+    const colgar = (c) => {
+      const hojas = bisagrasSeccion(orig, c.col, c.fila);
+      for (const h of hojas) { herrajes.bisagras += h.n; herrajes[PLURAL_BISAGRA[h.t]] = (herrajes[PLURAL_BISAGRA[h.t]] || 0) + h.n; }
+      const f = frenteDe(m, c.col, c.fila);
+      if (!hojas[0]?.abatible || f.bisagra !== 'arriba') return;
+      const p = hojas.length * (f.pistones == null ? 2 : Math.max(0, Math.round(+f.pistones) || 0));
       if (p) herrajes.pistones = (herrajes.pistones || 0) + p;
     };
     const divsH = divisionesH(m); // divisiones fijas entre secciones (las mismas que dibuja el 3D)
@@ -358,7 +401,8 @@ export function despiece(modelo) {
       const k = `f|${bo.col}|${bo.fila}`, y0 = bo.piso ? Z + (conBase ? T : 0) : bo.y0, y1 = bo.tope ? H - (conTecho ? T : 0) : bo.y1, rebaje = bo.tope && E.clase === 'basal';
       add(`${k}|bolsillo`, 'Puerta escondida: división del bolsillo', mat(`${k}|bolsillo`, mat('cuerpo', cuerpoDef)), Dk, r1(y1 - y0), { ancho: 0, alto: 1 }, 'tablero', { eje_z: true, ...(rebaje ? { nota: 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás' } : {}) });
       // tapacanto en sus 4 cantos (dueño, 2026-11-29); «tira» es el ancho de corte que pide Imperial, así que la medida final suma los 2 cantos
-      add(`${k}|tira`, 'Puerta escondida: tira de las bisagras (va sobre las correderas)', mat(`${k}|tira`, mat('cuerpo', cuerpoDef)), r1(bo.tira + 2 * TAPACANTO), r1(y1 - y0 - 1), { ancho: 2, alto: 2 }, 'tablero', { eje_z: true });
+      const mTira = mat(`${k}|tira`, mat('cuerpo', cuerpoDef));
+      add(`${k}|tira`, 'Puerta escondida: tira de las bisagras (va sobre las correderas)', mTira, r1(bo.tira + general[mTira === BLANCA ? 'blanco' : 'color'] / 5), r1(y1 - y0 - 1), { ancho: 2, alto: 2 }, 'tablero', { eje_z: true });
       const corr = CORREDERAS.filter((l) => l <= Dk - 2).pop() || CORREDERAS[0];
       herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + 1;
     }
@@ -380,8 +424,7 @@ export function despiece(modelo) {
       const c4 = { ancho: 2, alto: 2 };
       if (c.tipo === 'puerta') {
         add(k, 'Puerta', frente, fw, fh, c4);
-        const f = frenteDe(m, c.col, c.fila) || {};
-        if (esEscondida(f) && !isla) rectas(1); else if (esAbatible(f)) abatibles(c, f, 1); else bisagras(c, f.bisagra === 'derecha' ? c.x1 : c.x0);
+        colgar(c);
       }
       if (c.tipo === 'puerta_doble') {
         const { hojas: n, hoja: hw } = medidaFrente(m, c);
@@ -389,12 +432,8 @@ export function despiece(modelo) {
           add(k, `Puerta (hoja ${i + 1} de ${n})`, frente, hw, fh, c4, 'tablero', { hoja: i });
           const sinDiv = new Set(((frenteDe(m, c.col, c.fila) || {}).sin_div || []).map(Number)); // las que se quitaron: 3 mm entre hojas
           if (isla && i > 0 && !sinDiv.has(i)) add(`${k}|dh${i}`, conCanto('División entre puertas (fija a la base, la trasera y el soporte)', `${k}|dh${i}`), mat(`${k}|dh${i}`, mat(`${k}|div`, mat('cuerpo', cuerpoDef))), Dk, r1(fh + 2 * LUZ), { ancho: 0, alto: 1 }, 'tablero', { canto_color: 1, ...cantoDe(`${k}|dh${i}`) });
-          if (esAbatible(frenteDe(m, c.col, c.fila)) || (esEscondida(frenteDe(m, c.col, c.fila)) && !isla)) continue; // se cuentan abajo
-          if (i === 0) bisagras(c, c.x0); else if (i === n - 1) bisagras(c, c.x1);
-          else { herrajes.bisagras += 2; herrajes.bisagras_semicurvas += 2; } // hoja del medio: abre hacia otra puerta
         }
-        const fd = frenteDe(m, c.col, c.fila);
-        if (esEscondida(fd) && !isla) rectas(n); else if (esAbatible(fd)) abatibles(c, fd, n);
+        colgar(c);
       }
       if (c.tipo === 'panel') add(k, 'Panel fijo', frente, fw, fh, c4);
       if (c.tipo === 'cajon') {
@@ -489,12 +528,14 @@ export function despiece(modelo) {
     // herrajes de este mueble = lo que sumó al total
     const cor = {};
     for (const [l, n] of Object.entries(herrajes.correderas)) { const d = n - (h0.c[l] || 0); if (d) cor[l] = d; }
-    porModulo[m.id] = { bisagras: herrajes.bisagras - h0.b, bisagras_rectas: herrajes.bisagras_rectas - h0.r, bisagras_semicurvas: herrajes.bisagras_semicurvas - h0.s, correderas: cor, ...((herrajes.pistones || 0) > h0.p ? { pistones: herrajes.pistones - h0.p } : {}) };
+    porModulo[m.id] = { bisagras: herrajes.bisagras - h0.b, bisagras_rectas: herrajes.bisagras_rectas - h0.r, bisagras_semicurvas: herrajes.bisagras_semicurvas - h0.s, correderas: cor,
+      ...((herrajes.bisagras_curvas || 0) > h0.u ? { bisagras_curvas: herrajes.bisagras_curvas - h0.u } : {}), ...((herrajes.pistones || 0) > h0.p ? { pistones: herrajes.pistones - h0.p } : {}) };
   }
   herrajes.pino = { tiras: tirasPino(pinos), metros: Math.round(pinos.reduce((a, b) => a + b, 0)) / 100 };
   const cubiertas = tirasCubierta(segCub);
   return { version: 3, piezas, herrajes, por_modulo: porModulo, cubiertas, cajones, esquineros, tapacanto_m: Math.round(canto) / 100,
-    tapacanto_blanco_m: Math.round(cantoBlanco) / 100, tapacanto_color_m: Math.round(canto - cantoBlanco) / 100, tapacanto_mm: TAPACANTO * 10 };
+    tapacanto_blanco_m: Math.round(cantoBlanco) / 100, tapacanto_color_m: Math.round(canto - cantoBlanco) / 100, tapacanto_mm: general.color, tapacanto_general: general,
+    tapacanto_det: Object.entries(porCanto).map(([k, v]) => ({ tono: k.split('|')[0], mm: +k.split('|')[1], m: Math.round(v) / 100 })) };
 }
 
 // Resumen por material (para el editor): m² de tablero y de cholguán, herrajes y tapacanto

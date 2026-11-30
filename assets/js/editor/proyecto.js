@@ -106,6 +106,8 @@ function contactoDe(info) {
 }
 const textoAviso = { 'sin-permiso': 'El cliente pidió no recibir avisos por correo.', enviado: 'Correo enviado al cliente.', 'sin-correo': 'El proyecto no tiene email del cliente: no se envió correo.', 'sin-configurar': 'El correo automático aún no está configurado en el Worker.', error: 'No se pudo enviar el correo (revisa el Apps Script).' };
 
+// Un mueble como se guarda en el repo: sus colores y sus cantos viajan como texto
+const enRaw = ({ materiales, cantos, ...m }) => ({ ...m, ...(materiales && Object.keys(materiales).length ? { materiales: JSON.stringify(materiales) } : {}), ...(cantos && Object.keys(cantos).length ? { cantos: JSON.stringify(cantos) } : {}) });
 // Convierte el proyecto del repo al modelo del editor (y viceversa al publicar).
 // Los materiales por pieza viajan como texto JSON (así Decap los conserva, igual que «plantilla»)
 const leerJSON = (v) => { if (!v) return undefined; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return undefined; } };
@@ -115,11 +117,12 @@ export function aModelo(raw, uid) {
     frente: raw.opciones?.melamina_inicial || '',
     union_cubierta: raw.union_cubierta === '45' ? '45' : '90', // unión del rincón de la cubierta (esquinero)
     ...(+raw.personas_cocina === 2 ? { personas_cocina: 2 } : {}), // revisión de la cocina: cambia el pasillo mínimo
+    ...(leerJSON(raw.tapacanto) ? { tapacanto: { ...leerJSON(raw.tapacanto) } } : {}), // espesor general del tapacanto
     espacio: raw.espacio ? JSON.parse(JSON.stringify(raw.espacio)) : null,
     colores: raw.colores ? { ...raw.colores } : {},
     objetos: Array.isArray(raw.objetos) ? raw.objetos.map((o) => ({ ...o })) : [],
     modulos: (raw.modulos || []).map((m) => ({
-      ...m, id: m.id || uid(), materiales: leerJSON(m.materiales), tiradores: (m.tiradores || []).map((t) => ({ ...t, id: t.id || uid('t') })),
+      ...m, id: m.id || uid(), materiales: leerJSON(m.materiales), ...(m.cantos ? { cantos: leerJSON(m.cantos) } : {}), tiradores: (m.tiradores || []).map((t) => ({ ...t, id: t.id || uid('t') })),
       zocalo_retiro: m.zocalo_retiro ?? 5, x: +m.x || 0, elevacion: +m.elevacion || 0, z: +m.z || 0, rotacion: +m.rotacion || 0,
     })),
   };
@@ -398,7 +401,8 @@ export function iniciarProyectos(ed) {
       const modelo = ed.modelo();
       const { raw, sha } = await leerProyecto(info.id);
       const v = (+raw.version || 1) + (silencio ? 0 : 1); // sin aviso: misma versión
-      raw.modulos = modelo.modulos.map((m) => (m.materiales && Object.keys(m.materiales).length ? { ...m, materiales: JSON.stringify(m.materiales) } : (({ materiales, ...r }) => r)(m)));
+      raw.modulos = modelo.modulos.map(enRaw);
+      if (modelo.tapacanto) raw.tapacanto = JSON.stringify(modelo.tapacanto); else delete raw.tapacanto;
       raw.colores = modelo.colores || {};
       raw.union_cubierta = modelo.union_cubierta === '45' ? '45' : '90'; // unión del rincón de la cubierta del esquinero
       if (+modelo.personas_cocina === 2) raw.personas_cocina = 2; else delete raw.personas_cocina; // revisión de la cocina
@@ -412,7 +416,7 @@ export function iniciarProyectos(ed) {
       // sus medidas; agrupado con basales, entre todos los que se pueden armar reacomodando la cocina. Por cada tipo se
       // manda la esquina completa: los muebles que cambian (esquinero y vecinos, como quedan), los que desaparecen
       // (absorbidos) y su despiece. El Worker cotiza el elegido y el precio de cada esquina; el portal la dibuja.
-      const variantes = {}, esquinas = {}, enRaw = (m) => (m.materiales && Object.keys(m.materiales).length ? { ...m, materiales: JSON.stringify(m.materiales) } : (({ materiales, ...r }) => r)(m));
+      const variantes = {}, esquinas = {};
       const grupoIds = (M, e) => M.modulos.filter((x) => x.id === e.id || (e.grupo && x.grupo === e.grupo && !x.artefacto && x.tipo !== 'esquinero')).map((x) => x.id);
       for (const m of modelo.modulos.filter((x) => x.tipo === 'esquinero')) {
         const base = grupoIds(modelo, m); esquinas[m.id] = base;
