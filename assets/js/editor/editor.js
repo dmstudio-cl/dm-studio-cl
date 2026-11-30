@@ -309,7 +309,7 @@ function mats() {
 function fueraCliente() {
   const s = capas.cliente ? proyActual?.cliente?.sel : null;
   if (!Array.isArray(s?.modulos) || !s.modulos.length) return new Set();
-  return new Set(modelo.modulos.filter((m) => !m.artefacto && !s.modulos.includes(m.id)).map((m) => m.id));
+  return new Set(modelo.modulos.filter((m) => !m.artefacto && !s.modulos.includes(m.anexo?.brazo ? m.anexo.esq : m.id)).map((m) => m.id)); // un brazo va con su esquinero
 }
 // Tiradores con el modelo y color que eligió el cliente (en las mismas posiciones; «sin tirador» los oculta)
 function conCliente(mv) {
