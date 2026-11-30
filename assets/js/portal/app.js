@@ -80,6 +80,7 @@ export async function startApp(api) {
   // ----- escena
   const scene = createScene($('#pcanvas'));
   scene.setProject(proyecto, resolved(), catalogo);
+  $('.papp-stage').classList.toggle('lamina', scene.esLamina); // fondo de papel de la vista «Lámina»
   document.querySelector('[data-tool="solo"]')?.setAttribute('aria-pressed', String(scene.soloMuebles));
   $('#ploading').remove();
 

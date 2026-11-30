@@ -971,7 +971,7 @@ export function muros(esp) {
     // "Adentro" = hacia el centro de los puntos (sirve para habitaciones y para cocinas en L o en U)
     if ((cx - (a[0] + b[0]) / 2) * nn[0] + (cz - (a[1] + b[1]) / 2) * nn[1] < 0) nn = [-nn[0], -nn[1]];
     const meta = esp.muros?.[i] || {};
-    out.push({ i, a, b, largo: L, n: nn, espesor: +meta.espesor || 15, alto: +meta.alto || +esp.alto || 240, etiqueta: meta.etiqueta || '', oculto: !!meta.oculto, vanos: Array.isArray(meta.vanos) ? meta.vanos : [] });
+    out.push({ i, a, b, largo: L, n: nn, espesor: +meta.espesor || 15, alto: +meta.alto || +esp.alto || 240, etiqueta: meta.etiqueta || '', oculto: !!meta.oculto, sol: !!meta.sol, vanos: Array.isArray(meta.vanos) ? meta.vanos : [] });
   }
   (esp.tramos || []).forEach((t, j) => { // muros sueltos: adentro = hacia el centro del espacio (se puede invertir)
     if (!t?.a || !t?.b) return;
@@ -979,7 +979,7 @@ export function muros(esp) {
     let nn = [-dz / L, dx / L];
     if ((cx - (a[0] + b[0]) / 2) * nn[0] + (cz - (a[1] + b[1]) / 2) * nn[1] < -1e-6) nn = [-nn[0], -nn[1]];
     if (t.invertir) nn = [-nn[0], -nn[1]];
-    out.push({ i: n + j, tramo: j, a, b, largo: L, n: nn, espesor: +t.espesor || 15, alto: +t.alto || +esp.alto || 240, etiqueta: t.etiqueta || '', oculto: !!t.oculto, vanos: Array.isArray(t.vanos) ? t.vanos : [] });
+    out.push({ i: n + j, tramo: j, a, b, largo: L, n: nn, espesor: +t.espesor || 15, alto: +t.alto || +esp.alto || 240, etiqueta: t.etiqueta || '', oculto: !!t.oculto, sol: !!t.sol, vanos: Array.isArray(t.vanos) ? t.vanos : [] });
   });
   return out;
 }

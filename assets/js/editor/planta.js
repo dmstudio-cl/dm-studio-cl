@@ -3,6 +3,7 @@
 // principal, z hacia la habitación. En pantalla, z crece hacia abajo (el muro del fondo queda arriba).
 import { muros, huella, centro, distancias, rotarEnCentro, nuevoModulo, ejeMuro, vanosDe, VANOS, artefactosDe, girar, metaMuro, murosContorno, uid, moverArtefacto, centroArtefacto, distanciasArtefacto } from './modelo.js';
 import { ARTEFACTOS } from './artefactos.js';
+import { solDeMuro } from '../css3d/lamina.js';
 import { OBJETOS } from './objetos.js';
 import { cubiertaDe, tablero, celdas, fondoTotal, GAP } from './modelo.js';
 import { huellaEsquinero, frentesPlanta, geoEsquinero, divisionesEsquinero, bandejaGiratoria, holgurasBandeja } from './esquinero.js';
@@ -87,6 +88,16 @@ export function crearPlanta(ctx) {
           el('line', { x1: M.X(p0[0]), y1: M.Y(p0[1]), x2: M.X(p1[0]), y2: M.Y(p1[1]), class: 'vidrio' }, gv);
         }
       }
+    }
+    // por dónde entra la luz del portal (vista «Lámina»): un sol por fuera del muro marcado, con su dirección
+    for (const w of W.filter((x) => x.sol)) {
+      const d = solDeMuro(w.n), h = Math.hypot(d[0], d[2]), ux = d[0] / h, uz = d[2] / h;
+      const fx = w.a[0] + (w.b[0] - w.a[0]) * .25 - w.n[0] * (w.espesor + 6 / M.s), fz = w.a[1] + (w.b[1] - w.a[1]) * .25 - w.n[1] * (w.espesor + 6 / M.s); // punta de la flecha (a un cuarto: no tapa la etiqueta)
+      const px = M.X(fx), py = M.Y(fz), ox = px - ux * 46, oy = py - uz * 46; // el sol, 46 px antes en la dirección de la luz
+      const gs = el('g', { class: 'sol-muro' }, plano);
+      el('line', { x1: ox + ux * 11, y1: oy + uz * 11, x2: px - ux * 6, y2: py - uz * 6 }, gs);
+      el('polygon', { points: `${px},${py} ${px - ux * 9 - uz * 5},${py - uz * 9 + ux * 5} ${px - ux * 9 + uz * 5},${py - uz * 9 - ux * 5}` }, gs);
+      el('circle', { cx: ox, cy: oy, r: 7 }, gs);
     }
     // cotas de largo (por dentro) y etiquetas (por fuera), editables
     const cg = el('g', { class: 'cota' }, plano);
@@ -588,7 +599,7 @@ export function crearPlanta(ctx) {
       return;
     }
     const e = extremo(E, v); if (!e) return;
-    const t = E.tramos[g.j], otra = g.k === 'a' ? t.b : t.a, meta = { etiqueta: t.etiqueta || '', espesor: +t.espesor || 15, ...(t.alto ? { alto: t.alto } : {}), ...(t.vanos?.length ? { vanos: t.vanos } : {}) };
+    const t = E.tramos[g.j], otra = g.k === 'a' ? t.b : t.a, meta = { etiqueta: t.etiqueta || '', espesor: +t.espesor || 15, ...(t.alto ? { alto: t.alto } : {}), ...(t.vanos?.length ? { vanos: t.vanos } : {}), ...(t.acabado ? { acabado: t.acabado } : {}), ...(t.zonas?.length ? { zonas: t.zonas } : {}), ...(t.sol ? { sol: true } : {}) };
     E.tramos.splice(g.j, 1);
     E.muros = Array.isArray(E.muros) ? E.muros : [];
     if (e === 'fin') { E.muros[P.length - 1] = meta; P.push(otra); } else { P.unshift(otra); E.muros.unshift(meta); }

@@ -50,6 +50,7 @@ collections:
           - { label: "Archivado (acceso revocado)", value: archivado }
       - { label: Versión de la propuesta, name: version, widget: number, value_type: int, default: 1 }
       - { label: Precio válido hasta, name: vigencia, widget: datetime, date_format: "DD-MM-YYYY", time_format: false, format: "YYYY-MM-DD", required: false }
+      - { label: "Desactivar la vista «Lámina»", name: desactivar_lamina, widget: boolean, default: false, required: false, hint: "Apagado (normal): el portal muestra el modelo como una lámina de arquitectura, con sombras de sol. Enciéndelo solo si en este proyecto se ve mal o va lento: cliente y estudio vuelven a la vista anterior. Se ve en alrededor de un minuto." }
       - label: Cliente
         name: cliente
         widget: object
@@ -279,6 +280,7 @@ collections:
               - { label: Espesor (cm), name: espesor, widget: number, value_type: float, default: 15 }
               - { label: Alto (cm), name: alto, widget: number, value_type: float, required: false }
               - { label: Eliminado (no se dibuja), name: oculto, widget: boolean, default: false, required: false }
+              - { label: La luz del portal entra por este muro (se marca en el editor), name: sol, widget: boolean, required: false }
               - label: Ventanas y puertas (se dibujan en el editor)
                 name: vanos
                 widget: list
