@@ -22,6 +22,8 @@ import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, rep
 import { frenteDe } from './secciones.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
+import { insumosPorModulo } from './insumos.js';
+import { aMelamina } from './colores.js';
 import { bisagrasPorMedida, PLURAL_BISAGRA, cantoGeneral, CANTO_DE_PARTIDA, textoMm } from './herrajes.js';
 
 export const BLANCA = 'blanco-softwood'; // Masisa Blanco
@@ -35,7 +37,7 @@ export const SOPORTE = 10;    // alto de los soportes horizontales (cm)
 export const PINO = { espesor: 2, largo: 320, corte: .5 }; // pino tapa canteada 1x4 de 3,2 m; corte de sierra
 const r1 = (v) => Math.round(v * 10) / 10;
 // material de una pieza: sin «liston:» (los listones se cotizan como su melamina)
-const limpio = (m) => String(m || '').replace(/^liston:/, '');
+const limpio = (m) => aMelamina(String(m || '').replace(/^liston:/, ''));
 
 // ¿Se ve este costado? Queda oculto si toca otro mueble del mismo muro (mismo giro y fondo, a la misma altura)
 // o un muro. lado: 'izq' (x = 0 del mueble) o 'der' (x = ancho).
@@ -417,7 +419,7 @@ export function despiece(modelo) {
       const perdido = bols.filter((b) => b.col === c.col && b.fila === c.fila).reduce((s, b) => s + b.libre + T, 0), wr = wi - perdido; // las repisas no entran al bolsillo
       if (c.tipo !== 'cajon') nivelesRepisa(c).forEach((y, i) => { const fija = repisaFija(m, c, i);
         add(`${k}|rep|${i}`, `Repisa ${i + 1} (${fija ? 'fija, justa' : 'móvil, más corta'})`,
-          mat(`${k}|rep|${i}`, mat(`${k}|rep`, mat('cuerpo', cuerpoDef))), fija ? wr : wr - .2, fija ? Dr : Dr - 1, { ancho: 1, alto: 0 }); });
+          mat(`${k}|rep|${i}`, mat(`${k}|rep`, mat('cuerpo', cuerpoDef))), fija ? wr : wr - .2, fija ? Dr : Dr - 1, { ancho: 1, alto: 0 }, 'tablero', fija ? {} : { movil: true }); }); // la móvil se cobra con sus soportes
       if (!anexo?.brazo && divsH.some((d) => d.col === c.col && d.fila === c.fila)) { // división fija bajo esta sección (justa, atornillada)
         add(`${k}|div`, conCanto('División horizontal (fija, justa)', `${k}|div`), mat(`${k}|div`, mat('cuerpo', cuerpoDef)), wi, Dk, { ancho: 1, alto: 0 }, 'tablero', { ...(isla ? { canto_color: 1 } : {}), ...cantoDe(`${k}|div`) });
       }
@@ -533,6 +535,8 @@ export function despiece(modelo) {
   }
   herrajes.pino = { tiras: tirasPino(pinos), metros: Math.round(pinos.reduce((a, b) => a + b, 0)) / 100 };
   const cubiertas = tirasCubierta(segCub);
+  // luces y anclajes de cada mueble (el Worker les pone precio)
+  for (const [id, x] of Object.entries(insumosPorModulo(modelo, piezas))) porModulo[id] = { ...(porModulo[id] || {}), ...x };
   return { version: 3, piezas, herrajes, por_modulo: porModulo, cubiertas, cajones, esquineros, tapacanto_m: Math.round(canto) / 100,
     tapacanto_blanco_m: Math.round(cantoBlanco) / 100, tapacanto_color_m: Math.round(canto - cantoBlanco) / 100, tapacanto_mm: general.color, tapacanto_general: general,
     tapacanto_det: Object.entries(porCanto).map(([k, v]) => ({ tono: k.split('|')[0], mm: +k.split('|')[1], m: Math.round(v) / 100 })) };

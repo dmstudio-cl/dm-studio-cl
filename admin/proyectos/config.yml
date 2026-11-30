@@ -306,6 +306,7 @@ collections:
           - { label: Cantidad, name: cantidad, widget: number, value_type: float, default: 1 }
           - { label: Precio unitario (CLP), name: unitario, widget: number, value_type: int }
           - { label: Precio según la melamina elegida, name: por_melamina, widget: boolean, default: false, required: false, hint: "Si está activo, se usa el precio de plancha de la melamina que elija el cliente (Configuración de precios)." }
+      - { label: Gastos fijos ya agregados (lo marca el editor), name: gastos_fijos, widget: hidden, required: false }
       - { label: Terceros de cubierta de este proyecto (opcional), name: terceros_cubierta, widget: number, value_type: float, required: false, hint: "0.1 = 10 % sobre el costo de la cubierta que instala un tercero. Vacío = el general de Precios." }
       - { label: Condiciones (opcional), name: condiciones, widget: text, required: false, hint: "Si está vacío se usan las condiciones generales." }
       - { label: Notas internas, name: notas, widget: text, required: false }
@@ -334,6 +335,18 @@ collections:
               - { label: Isla, name: isla, widget: number, value_type: float, required: false, default: 2.9 }
               - { label: Esquinero, name: esquinero, widget: number, value_type: float, required: false, default: 3.0 }
           - { label: Terceros de cubierta (instalación y despacho de la piedra), name: terceros_cubierta, widget: number, value_type: float, required: false, default: 0.1, hint: "0.1 = 10 % sobre el costo de las cubiertas que hace un tercero (no las de taller). Se cobra aparte, sin margen y no cuenta como tu mano de obra. Cada proyecto puede tener el suyo." }
+          - label: Gastos fijos de cada proyecto
+            name: gastos_proyecto
+            widget: list
+            required: false
+            summary: "{{fields.cantidad}} × {{fields.item}}"
+            hint: "Al publicar un proyecto por primera vez desde el Editor se copian a sus «Costos internos» (los que le falten). Ahí se pueden cambiar o borrar."
+            fields:
+              - { label: Ítem, name: item, widget: string }
+              - { label: Palabra clave (para no repetirlo), name: clave, widget: string, required: false, hint: "Si el proyecto ya tiene un costo con esta palabra, no se agrega otro" }
+              - { label: Cantidad, name: cantidad, widget: number, value_type: float, default: 1 }
+              - { label: Precio unitario (CLP), name: unitario, widget: number, value_type: int }
+              - { label: Link (referencia), name: url, widget: string, required: false }
           - { label: Condiciones generales, name: condiciones, widget: text, required: false, default: "Precio en CLP. Anticipo del 50% para iniciar la fabricación; saldo contra entrega e instalación." }
           - label: Precio por plancha de melamina
             name: planchas
@@ -379,8 +392,16 @@ collections:
               - { label: Tapacanto blanco (CLP por metro), name: tapacanto_blanco_ml, widget: number, value_type: int, required: false, hint: "El de las piezas en melamina blanca (ej. PVC blanco 22×0,45 mm). Vacío = el de color." }
               - { label: Tapacanto de color 0,45 mm (CLP por metro), name: tapacanto_045_ml, widget: number, value_type: int, required: false, hint: "Solo si algún borde va en 0,45 mm de color. Vacío = el de 1 mm." }
               - { label: Tapacanto de color 1,5 mm (CLP por metro), name: tapacanto_15_ml, widget: number, value_type: int, required: false, hint: "Vacío = el de 1 mm." }
-              - { label: Tapacanto blanco 1 mm (CLP por metro), name: tapacanto_blanco_1_ml, widget: number, value_type: int, required: false, hint: "Vacío = el blanco de 0,45 mm." }
               - { label: Tapacanto blanco 1,5 mm (CLP por metro), name: tapacanto_blanco_15_ml, widget: number, value_type: int, required: false, hint: "Vacío = el blanco de 0,45 mm." }
+              - { label: Tira LED (CLP por metro), name: led_ml, widget: number, value_type: int, required: false, default: 4000 }
+              - { label: Perfil de aluminio para LED (CLP por metro), name: led_perfil_ml, widget: number, value_type: int, required: false, default: 4995 }
+              - { label: Conector de la tira LED (CLP), name: led_conector, widget: number, value_type: int, required: false, default: 3600, hint: "Uno por tramo de luz: los muebles seguidos con luz abajo o encima comparten uno" }
+              - { label: Interruptor LED (CLP), name: led_interruptor, widget: number, value_type: int, required: false, default: 18990, hint: "Uno por cada conector" }
+              - { label: Soporte de repisa móvil (CLP c/u), name: soporte_repisa, widget: number, value_type: int, required: false, default: 66 }
+              - { label: Soportes por repisa móvil, name: soportes_por_repisa, widget: number, value_type: int, required: false, default: 4 }
+              - { label: Anclajes a muro (CLP por bolsa), name: anclaje_bolsa, widget: number, value_type: int, required: false, default: 4990, hint: "Se cobran bolsas enteras: el total de anclajes del proyecto, redondeado hacia arriba" }
+              - { label: Anclajes que trae la bolsa, name: anclajes_por_bolsa, widget: number, value_type: int, required: false, default: 10 }
+              - { label: Un anclaje cada cuántos cm de mueble aéreo, name: anclaje_cada_cm, widget: number, value_type: int, required: false, default: 40 }
               - { label: Merma de tableros (%), name: merma, widget: number, value_type: float, default: 0.1, required: false, hint: "0.1 = 10% extra por cortes" }
               - label: Productos en las tiendas (actualizan los precios de herrajes)
                 name: productos
@@ -389,7 +410,7 @@ collections:
                 summary: "{{fields.item}} {{fields.largo}}"
                 hint: "Pega el link de la ficha en Imperial y/o Homecenter. Contenido = unidades del paquete (bisagras), pares (correderas) o metros del rollo (tapacanto)."
                 fields:
-                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, bisagra_curva, bisagra_165, plato_giratorio, retenes_caja, barra_eje, bisagra_plegable, bisagra_diagonal, piston_gas, corredera, tapacanto, tapacanto_blanco, tapacanto_045, tapacanto_15, tapacanto_blanco_1, tapacanto_blanco_15, pino] }
+                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, bisagra_curva, bisagra_165, plato_giratorio, retenes_caja, barra_eje, bisagra_plegable, bisagra_diagonal, piston_gas, corredera, tapacanto, tapacanto_blanco, soporte_repisa, tapacanto_045, tapacanto_15, tapacanto_blanco_15, pino] }
                   - { label: Largo (solo correderas, cm), name: largo, widget: select, required: false, options: ["25", "30", "35", "40", "45", "50", "55", "60"] }
                   - { label: Contenido del paquete, name: contenido, widget: number, value_type: float, default: 1 }
                   - { label: Link Imperial, name: url_imperial, widget: string, required: false }

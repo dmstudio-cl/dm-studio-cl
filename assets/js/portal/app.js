@@ -33,7 +33,10 @@ export async function startApp(api) {
 
   // ----- opciones disponibles
   const permitidas = proyecto.opciones?.melaminas?.length ? new Set(proyecto.opciones.melaminas) : null;
-  const melaminas = catalogo.filter((m) => !permitidas || permitidas.has(m.id));
+  // sin plancha en la configuración de precios = sin stock: no se muestra (salvo la que el proyecto ya usa)
+  const conPlancha = proyecto.opciones?.con_plancha?.length ? new Set(proyecto.opciones.con_plancha) : null;
+  const usada = new Set([proyecto.opciones?.melamina_inicial, proyecto.seleccion?.melamina, ...Object.values(proyecto.seleccion?.materiales || {})]);
+  const melaminas = catalogo.filter((m) => (!permitidas || permitidas.has(m.id)) && (!conPlancha || conPlancha.has(m.id) || usada.has(m.id)));
   const sinStock = new Set(proyecto.opciones?.sin_stock || []); // sin stock en Imperial ni Homecenter: bloqueadas
   const tiradores = proyecto.opciones?.tiradores || [];
   const cubiertas = proyecto.opciones?.cubiertas || [];

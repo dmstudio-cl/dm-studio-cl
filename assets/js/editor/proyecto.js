@@ -1,5 +1,7 @@
 import { despiece } from './despiece.js';
 import { optimizarDespiece } from './optimizador.js';
+import { gastosQueFaltan } from './insumos.js';
+import { sinColoresViejos } from './colores.js';
 import { tiposPosibles, tieneVecinos, cambiarTipoConVecinos, aplicarEsquinerosCliente } from './vecinos.js';
 // Proyectos de clientes en el editor: abrir desde el repo privado, ver y responder comentarios,
 // y "Publicar versión" (commit en el repo + registro en el chat + aviso al cliente).
@@ -122,7 +124,7 @@ export function aModelo(raw, uid) {
     colores: raw.colores ? { ...raw.colores } : {},
     objetos: Array.isArray(raw.objetos) ? raw.objetos.map((o) => ({ ...o })) : [],
     modulos: (raw.modulos || []).map((m) => ({
-      ...m, id: m.id || uid(), materiales: leerJSON(m.materiales), ...(m.cantos ? { cantos: leerJSON(m.cantos) } : {}), tiradores: (m.tiradores || []).map((t) => ({ ...t, id: t.id || uid('t') })),
+      ...m, id: m.id || uid(), materiales: sinColoresViejos(leerJSON(m.materiales)), ...(m.cantos ? { cantos: leerJSON(m.cantos) } : {}), tiradores: (m.tiradores || []).map((t) => ({ ...t, id: t.id || uid('t') })),
       zocalo_retiro: m.zocalo_retiro ?? 5, x: +m.x || 0, elevacion: +m.elevacion || 0, z: +m.z || 0, rotacion: +m.rotacion || 0,
     })),
   };
@@ -408,6 +410,18 @@ export function iniciarProyectos(ed) {
       if (+modelo.personas_cocina === 2) raw.personas_cocina = 2; else delete raw.personas_cocina; // revisión de la cocina
       raw.objetos = modelo.objetos || [];
       raw.despiece = despiece(modelo); // cantidades de materiales y herrajes: el Worker las cotiza
+      // gastos fijos de cada proyecto (dueño, 2026-11-30): la primera vez que se publica se agregan a «Costos internos»
+      // los que falten; después se cambian o borran en Proyectos de clientes y no vuelven solos
+      let gastosNuevos = [];
+      if (!raw.gastos_fijos) {
+        const cfg = await leerPrecios().catch(() => null);
+        if (cfg?.gastos_proyecto?.length) {
+          gastosNuevos = gastosQueFaltan(raw.costos, cfg.gastos_proyecto);
+          raw.costos = [...(raw.costos || []), ...gastosNuevos];
+          raw.gastos_fijos = true;
+        }
+      }
+      const notaGastos = gastosNuevos.length ? `<p class="ed-ayuda">Se agregaron a «Costos internos» los gastos fijos que faltaban: ${gastosNuevos.map((g) => esc(g.item)).join(', ')}.</p>` : '';
       // planchas enteras por melamina (optimizador); «frente» queda sin resolver (la elige el cliente) y con veta fija
       raw.despiece.planchas = optimizarDespiece(raw.despiece).map((g) => ({ material: g.material, espesor: g.espesor, planchas: g.planchas, m2: Math.round(g.m2Piezas * 100) / 100 }));
       // melaminas que se pueden girar en la plancha (unicolor): el Worker re-optimiza las planchas de los muebles elegidos
@@ -445,14 +459,14 @@ export function iniciarProyectos(ed) {
         let sync = true;
         try { await api('sincronizar', { method: 'POST', p: info.id, body: { melamina: modelo.frente || '' } }); } catch (e) { sync = false; }
         btn.textContent = 'Modelo actualizado';
-        out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}), sin avisar al cliente. Lo verá en su portal en alrededor de un minuto.${sync ? '' : ' No se pudo actualizar la melamina del cliente (¿Worker sin desplegar?): la verá cuando publiques una versión.'}${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>`;
+        out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}), sin avisar al cliente. Lo verá en su portal en alrededor de un minuto.${sync ? '' : ' No se pudo actualizar la melamina del cliente (¿Worker sin desplegar?): la verá cuando publiques una versión.'}${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>${notaGastos}`;
         return;
       }
       // 2) Registro en el chat del proyecto + aviso por correo (lo envía el Worker)
       const r = await api('mensajes', { method: 'POST', p: info.id, body: { texto: `Versión ${v}: ${msg}`, tipo: 'version', avisar: $('#v-avisar').checked, melamina: modelo.frente || '' } }); // la melamina del editor manda
       await cargarComentarios();
       btn.textContent = `Versión ${v} publicada`;
-      out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}).${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>`;
+      out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}).${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>${notaGastos}`;
       const div = document.createElement('div'); out.append(div);
       resultado(div, r.aviso, `Hola ${contactoDe(info).nombre.split(' ')[0]}, publiqué la versión ${v} de tu proyecto «${raw.titulo}»: ${msg}\n\nRevísala aquí: ${portalUrl()}`);
     } catch (err) {

@@ -8,6 +8,7 @@ import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
+import { resumenInsumos, gastosQueFaltan } from './insumos.js';
 import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, unionesL, zocaloL, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
 import { iniciarExtrusion } from './extruir3d.js';
@@ -333,8 +334,17 @@ function avisoCliente(c, s) {
 }
 // ===================== materiales por pieza (como Shapr3D: arrastrar una esfera sobre la pieza) =====================
 // Un material es una melamina del catálogo (su id) o un color ('color:#rrggbb'). Se guarda en m.materiales[pieza].
-const BASICOS = [['color:#f2f0eb', 'Blanco'], ['color:#d9d6cf', 'Hueso'], ['color:#8d8a85', 'Gris'], ['color:#3a3836', 'Gris grafito'],
-  ['color:#1d1c1b', 'Negro'], ['color:#b4b7b9', 'Aluminio'], ['color:#a97d4d', 'Madera natural'], ['color:#6b4a2e', 'Madera oscura']];
+// Colores: solo referencia visual (dueño, 2026-11-30). Los tableros se eligen entre las melaminas con plancha.
+const BASICOS = [['color:#a97d4d', 'Madera natural'], ['color:#6b4a2e', 'Madera oscura']];
+const NOMBRES_COLOR = { 'color:#f2f0eb': 'Blanco', 'color:#d9d6cf': 'Hueso', 'color:#8d8a85': 'Gris', 'color:#3a3836': 'Gris grafito', 'color:#1d1c1b': 'Negro', 'color:#b4b7b9': 'Aluminio', ...Object.fromEntries(BASICOS) };
+// Melaminas que se pueden elegir: las que tienen plancha en la Configuración de precios (sin plancha = sin stock, no se
+// muestran). Sin la sesión de GitHub no se sabe: se muestran todas. Lo que el modelo ya usa no desaparece.
+let conPlancha = null;
+function enVenta() {
+  if (!conPlancha) return MEL;
+  const usadas = new Set([modelo.frente, ...(modelo.modulos || []).flatMap((m) => Object.values(m.materiales || {}))].map((v) => String(v || '').replace(/^(liston|durolac):/, '')));
+  return MEL.filter((x) => conPlancha.has(x.id) || usadas.has(x.id));
+}
 const RANURA = 'repeating-linear-gradient(90deg, rgba(0, 0, 0, .32) 0 .4em, rgba(0, 0, 0, .06) .4em .9em, transparent .9em 4.2em)';
 function fondoMaterial(mid) {
   if (!mid) return null;
@@ -343,7 +353,7 @@ function fondoMaterial(mid) {
   const f = MEL.find((x) => x.id === mid);
   return f ? (f.imagen ? `url(${window.DM.base}${f.imagen}) center / 60em 60em, ${f.hex}` : f.hex) : null;
 }
-const nombreMaterial = (mid) => (mid?.startsWith('durolac:') ? nombreMaterial(mid.slice(8)) : mid?.startsWith('liston:') ? `Listones · ${nombreMaterial(mid.slice(7))}` : mid?.startsWith('color:') ? (BASICOS.find((b) => b[0] === mid)?.[1] || `Color ${mid.slice(6)}`) : MEL.find((x) => x.id === mid)?.nombre || mid);
+const nombreMaterial = (mid) => (mid?.startsWith('durolac:') ? nombreMaterial(mid.slice(8)) : mid?.startsWith('liston:') ? `Listones · ${nombreMaterial(mid.slice(7))}` : mid?.startsWith('color:') ? (NOMBRES_COLOR[mid] || `Color ${mid.slice(6)}`) : MEL.find((x) => x.id === mid)?.nombre || mid);
 // Esfera de muestra: textura del material con brillo y sombra
 function esfera(mid) {
   if (mid?.startsWith('durolac:')) mid = mid.slice(8);
@@ -567,7 +577,7 @@ function elegirMaterialPieza(ev, m, clave) {
   div.className = 'ed-popmat ed-popgrid';
   const bola = ([mid, n]) => `<button type="button" data-mid="${esc(mid)}" title="${esc(n)}" aria-label="${esc(n)}"><i class="ed-esfera" style="${esfera(mid)}"></i></button>`;
   const titulo = canto ? `Tapacanto ${NOMBRE_BORDE[clave.split('|canto:')[1]]}` : cara ? `Zócalo, ${z.nombres[cara]}` : zoc ? 'Color del pino del zócalo' : 'Material de la pieza';
-  const colores = cara ? MEL.map((x) => [x.id, x.nombre]) : zoc ? BASICOS : [...MEL.map((x) => [x.id, x.nombre]), ...BASICOS];
+  const colores = zoc && !cara ? BASICOS : enVenta().map((x) => [x.id, x.nombre]);
   div.innerHTML = `<p><span><b>${esc(titulo)}</b> · ${esc(m.nombre)}</span></p>
     ${!canto && admiteCholguan(m, clave) && listaCholguan.length ? `<small>Cholguán / Durolac · 3 mm</small><div class="ed-bolas">${listaCholguan.map((c) => bola([`durolac:${idCholguan(c.codigo)}`, nombreCholguan(c.codigo)])).join('')}</div><small>Melamina · 15 mm</small>` : ''}
     <div class="ed-bolas">${colores.map(bola).join('')}</div>
@@ -620,7 +630,7 @@ function claveDeSel() {
 }
 const NOMBRE_PIEZA = { izq: 'Costado izquierdo', der: 'Costado derecho', piso: 'Base', techo: 'Techo', fondo: 'Fondo', fondo_b: 'Trasera del lado 2', soporte: 'Soporte delantero' };
 // Opciones de melamina para los selectores del panel (vacío = la opción por defecto)
-const opcionesMelamina = (vacio) => ({ '': vacio, ...Object.fromEntries(MEL.map((x) => [x.id, `${x.nombre}${x.linea ? ` · ${x.linea}` : ''}`])) });
+const opcionesMelamina = (vacio) => ({ '': vacio, ...Object.fromEntries(enVenta().map((x) => [x.id, `${x.nombre}${x.linea ? ` · ${x.linea}` : ''}`])) });
 // Techo y soporte delantero del mueble: se muestra al tocar el mueble o cualquiera de sus partes (sección, pieza, soporte)
 function bloqueTechoSoportes(m) {
   const basal = (m.tipo || 'base') === 'base' || m.tipo === 'isla';
@@ -706,6 +716,7 @@ function aplicarMaterial(dest, mid) {
     return;
   }
   const m = modulo(dest.m); if (!m) return;
+  if (/color:/.test(mid) && dest.k !== 'cubierta') { aviso('Los colores son solo de referencia (pino, puertas y ventanas). Esta pieza se corta en tablero: elige una melamina.'); return; }
   if (dest.k.includes('|canto:')) { // tapacanto en un borde (dueño, 2026-11-28)
     const color = mid.replace(/^liston:/, ''), lado = dest.k.split('|canto:')[1];
     cambiar(() => { m.materiales = { ...(m.materiales || {}), [dest.k]: color }; });
@@ -733,7 +744,7 @@ function pintarMateriales() {
   for (const w of [...(modelo.espacio?.muros || []), ...(modelo.espacio?.tramos || [])]) for (const v of w?.vanos || []) if (v.material) usados.set(v.material, (usados.get(v.material) || 0) + 1);
   const q = ($('#mat-buscar')?.value || '').toLowerCase();
   const tarjeta = (mid, nombre, linea = '') => `<div class="ed-mat" data-mat="${esc(mid)}" title="Arrastra sobre una pieza, o haz clic para aplicarlo a la pieza seleccionada"><i class="ed-esfera" style="${esfera(mid)}"></i><span>${esc(nombre)}${linea ? `<br><small>${esc(linea)}</small>` : ''}</span></div>`;
-  const lineas = [...new Set(MEL.map((x) => x.linea || 'Melaminas'))];
+  const venta = enVenta(), lineas = [...new Set(venta.map((x) => x.linea || 'Melaminas'))];
   const filtra = (n) => !q || n.toLowerCase().includes(q);
   $('#materiales').innerHTML = `
     <p class="ed-mat-ayuda"><b>Arrastra</b> un material y suéltalo en lo que quieras cambiar: sobre una <b>cara</b> cambia esa pieza; sobre un <b>canto</b> (se marca en rojo) pone ese tapacanto; sobre una cara del <b>zócalo</b> le pone una placa (melamina de 15 mm o cholguán de 3 mm) solo en esa cara. Con una pieza seleccionada también puedes hacer <b>clic</b> en el material. Lo general (melamina de frentes y colores) está en el panel izquierdo.</p>
@@ -747,11 +758,11 @@ function pintarMateriales() {
       .map(([id, n, d]) => `<button type="button" data-producto="${id}" aria-pressed="${matProducto === id}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
     ${matProducto === 'melamina' ? `<input type="search" id="mat-buscar" class="ed-mat-buscar" placeholder="Buscar color de melamina…" value="${esc(q)}">
     <label class="ed-check ed-mat-liston"><input type="checkbox" id="mat-liston"${matListon ? ' checked' : ''}> Aplicar como <b>listones</b> (panel ranurado, ej. el lado de las sillas de una isla)</label>
-    ${lineas.map((l) => { const xs = MEL.filter((x) => (x.linea || 'Melaminas') === l && filtra(x.nombre)); return xs.length ? `<div class="ed-mat-grupo">Masisa · ${esc(l)}</div><div class="ed-mat-grid">${xs.map((x) => tarjeta(x.id, x.nombre)).join('')}</div>` : ''; }).join('')}` : ''}
+    ${lineas.map((l) => { const xs = venta.filter((x) => (x.linea || 'Melaminas') === l && filtra(x.nombre)); return xs.length ? `<div class="ed-mat-grupo">Masisa · ${esc(l)}</div><div class="ed-mat-grid">${xs.map((x) => tarjeta(x.id, x.nombre)).join('')}</div>` : ''; }).join('')}` : ''}
     ${matProducto === 'durolac' ? `<p class="ed-mat-ayuda">Plancha de <b>3 mm</b> para <b>traseras</b> y <b>fondos de cajón</b>. Estos son los colores cargados en la configuración de precios.</p>
     ${listaCholguan.length ? `<div class="ed-mat-grid">${listaCholguan.map((c) => tarjeta(`durolac:${idCholguan(c.codigo)}`, nombreCholguan(c.codigo), formatoCholguan(c.formato))).join('')}</div>`
       : `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando los colores de Durolac…' : 'Entra con GitHub para ver los colores de Durolac de la configuración de precios.'}</p>`}` : ''}
-    ${matProducto === 'colores' ? `<p class="ed-mat-ayuda">Colores para pintar el zócalo de pino y para ver detalles. Sobre una pieza de tablero, un color la cotiza como melamina.</p>
+    ${matProducto === 'colores' ? `<p class="ed-mat-ayuda">Solo de referencia: pintan el zócalo de pino, puertas y ventanas para ver cómo quedan. Los tableros se eligen en <b>Melamina</b>.</p>
     <div class="ed-mat-grid">${BASICOS.map(([mid, n]) => tarjeta(mid, n)).join('')}</div>
     <label class="ed-mat-color">Color específico <input type="color" id="mat-color" value="#b4322e"> <span class="ed-mat" data-mat="color:#b4322e" id="mat-color-muestra" style="padding:4px 8px"><i class="ed-esfera" style="width:26px;height:26px;${esfera('color:#b4322e')}"></i></span></label>` : ''}`;
   const acab = $('#mat-acab'); if (acab) { acab.hidden = matProducto !== 'muros'; if (!acab.hidden) pintarAcabTab(); }
@@ -2888,6 +2899,7 @@ function aplicarPrecios(cfg) {
   if (cfg) preciosCanto = cfg.herrajes || {};
   if (cfg) precioPlegable = +cfg.herrajes?.bisagra_plegable || 0;
   if (cfg) precioDiagonal = +cfg.herrajes?.bisagra_diagonal || 0;
+  if (cfg) { conPlancha = new Set((cfg.planchas || []).filter((x) => x?.codigo && x.codigo !== '*').map((x) => x.codigo)); pintarSelMel(); }
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
   codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
   catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id);
@@ -4192,8 +4204,11 @@ for (const d of document.querySelectorAll('.ed-sec')) {
   d.addEventListener('toggle', () => { try { localStorage.setItem(`dm-editor-sec:${d.dataset.sec}`, d.open ? '1' : '0'); } catch (e) {} });
 }
 const selMel = $('#melamina');
-selMel.innerHTML = MEL.map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)} · ${esc(x.linea || '')}</option>`).join('');
-selMel.value = modelo.frente || '';
+function pintarSelMel() {
+  selMel.innerHTML = enVenta().map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)} · ${esc(x.linea || '')}</option>`).join('');
+  selMel.value = modelo.frente || '';
+}
+pintarSelMel();
 pintarColores();
 selMel.addEventListener('change', () => { if (!$('#tab-mat').hidden) pintarMateriales(); });
 selMel.addEventListener('change', () => cambiar(() => { modelo.frente = selMel.value; }));
@@ -4307,6 +4322,7 @@ function abrirDespiece() {
         <p class="ed-ayuda" id="imperial-msg"></p>`;
     })()}
     <div id="cholguan-planchas"></div>
+    <div id="insumos-lista"></div>
     <div class="ed-tiendas" id="tiendas"><p class="sub">Precios y stock de las tiendas</p><p class="ed-ayuda">${tokenGitHub() ? 'Cargando…' : 'Entra a /admin/proyectos/ con GitHub para ver los precios de Imperial y Homecenter.'}</p></div>
     <details><summary>Ver las ${d.piezas.length} piezas (medida final y de corte)</summary><table class="ed-tabla"><thead><tr><th>Mueble</th><th>Pieza</th><th class="num">Final</th><th class="num">Corte</th><th>Tapacanto</th><th>Material</th></tr></thead><tbody>${d.piezas.map((p) => {
       const tc = p.cantos ? [p.cantos.ancho && `${p.cantos.ancho} × ${cm(p.ancho)}`, p.cantos.alto && `${p.cantos.alto} × ${cm(p.alto)}`].filter(Boolean).join(' + ') : '';
@@ -4314,8 +4330,27 @@ function abrirDespiece() {
       return `<tr><td>${esc(p.mueble)}</td><td>${esc(p.nombre)}${p.nota ? `<br><small>${esc(p.nota)}</small>` : ''}</td><td class="num">${p.tipo === 'pino' ? `${cm(p.ancho)} cm` : `${cm(p.ancho)} × ${cm(p.alto)}`}</td><td class="num">${p.corte ? `${cm(p.corte.ancho)} × ${cm(p.corte.alto)}` : '—'}</td><td>${tc || '—'}</td><td>${esc(mat)}</td></tr>`;
     }).join('')}</tbody></table></details>`;
   dlg.showModal();
-  pintarCholguan(d);
-  if (tokenGitHub()) { pintarTiendas(); leerPrecios().then((cfg) => pintarCholguan(d, cfg)).catch(() => {}); }
+  pintarCholguan(d); pintarInsumos(d);
+  if (tokenGitHub()) { pintarTiendas(); leerPrecios().then((cfg) => { pintarCholguan(d, cfg); pintarInsumos(d, cfg); }).catch(() => {}); }
+}
+// Insumos que se cuentan solos, gastos fijos y aviso de lo que no tiene precio propio
+function pintarInsumos(d, cfg = null) {
+  const box = $('#insumos-lista'); if (!box) return;
+  const r = resumenInsumos(d, cfg?.herrajes || {}), pesos = (v) => `$${Math.round(+v || 0).toLocaleString('es-CL')}`;
+  const filas = [
+    r.led_m ? ['Tira LED con su perfil', `${r.led_m.toFixed(2).replace('.', ',')} m`] : null,
+    r.tramos ? ['Conector e interruptor LED (uno por tramo de luz)', `${r.tramos}`] : null,
+    r.soportes ? ['Soportes de repisa móvil', `${r.soportes} (${r.repisas} repisa${r.repisas > 1 ? 's' : ''})`] : null,
+    r.anclajes ? ['Anclajes a muro de los aéreos', `${r.anclajes} · ${r.bolsas} bolsa${r.bolsas > 1 ? 's' : ''} de ${r.porBolsa}`] : null,
+  ].filter(Boolean);
+  const gastos = cfg?.gastos_proyecto || [], propios = proyActual?.raw?.costos || [];
+  const faltan = proyActual?.raw?.gastos_fijos ? [] : gastosQueFaltan(propios, gastos);
+  const planchas = new Set((cfg?.planchas || []).filter((x) => +x.precio > 0 || x.url_imperial || x.url_sodimac).map((x) => x.codigo));
+  const sinPrecio = cfg ? [...new Set(d.piezas.filter((p) => p.tipo === 'tablero').map((p) => (p.material === 'frente' ? modelo.frente : p.material)))].filter((m) => m && !planchas.has(m)) : [];
+  box.innerHTML = `${sinPrecio.length ? `<p class="ed-ayuda ed-err"><b>Faltan precios:</b> ${sinPrecio.map((m) => esc(nombreMaterial(m))).join(', ')} no tiene${sinPrecio.length > 1 ? 'n' : ''} plancha en la Configuración de precios: se cobra${sinPrecio.length > 1 ? 'n' : ''} con el comodín.</p>` : ''}
+    ${filas.length ? `<p class="sub" style="margin-top:14px">Insumos que se cuentan solos</p><table class="ed-tabla"><tbody>${filas.map(([a, b]) => `<tr><td>${a}</td><td class="num">${b}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${propios.length || faltan.length ? `<p class="sub" style="margin-top:14px">Gastos del proyecto (Costos internos)</p><table class="ed-tabla"><tbody>${[...propios.map((c) => [c.item, c.cantidad, c.unitario, '']), ...faltan.map((c) => [c.item, c.cantidad, c.unitario, ' · se agrega al publicar'])].map(([n, c, u, nota]) => `<tr><td>${esc(n)}${nota}</td><td class="num">${esc(String(c))} × ${pesos(u)}</td></tr>`).join('')}</tbody></table>
+      <p class="ed-ayuda">Se cambian en «Proyectos de clientes» → Costos internos. Los gastos de partida, en Configuración de precios → Gastos fijos de cada proyecto.</p>` : ''}`;
 }
 // Cholguán por plancha entera (no se vende por m²), con el formato de cada cholguán en la Configuración de precios
 function pintarCholguan(d, cfg = null) {
@@ -4376,7 +4411,7 @@ function abrirRespaldos() {
       const r = respaldos(proyActual?.id)[+i]; if (!r) return;
       respaldar(proyActual?.id, JSON.parse(JSON.stringify(modelo)), 'antes de recuperar un respaldo');
       cambiar((m) => { m.modulos = r.modelo.modulos; if (r.modelo.espacio) m.espacio = r.modelo.espacio; if (r.modelo.colores) m.colores = r.modelo.colores; if (r.modelo.frente) m.frente = r.modelo.frente; });
-      sel = null; selMel.value = modelo.frente || ''; pintarColores(); render(); encuadrar(true);
+      sel = null; pintarSelMel(); pintarColores(); render(); encuadrar(true);
       aviso('Respaldo recuperado. Ctrl+Z vuelve atrás. Publica la versión para que quede en el proyecto.');
       d.close();
     });
@@ -4398,7 +4433,7 @@ $('#archivo').addEventListener('change', async (e) => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.modulos)) throw new Error('El archivo no tiene "modulos".');
     d.modulos.forEach((m) => { m.id ||= uid(); m.tiradores ||= []; m.tiradores.forEach((t) => { t.id ||= uid('t'); }); });
-    cambiar(() => { modelo = d; }); modelo = d; modelo.modulos.forEach(normalizar); sel = null; selMel.value = modelo.frente || ''; pintarColores(); guardar(); render(); encuadrar(true);
+    cambiar(() => { modelo = d; }); modelo = d; modelo.modulos.forEach(normalizar); sel = null; pintarSelMel(); pintarColores(); guardar(); render(); encuadrar(true);
   } catch (err) { alert('No se pudo abrir: ' + err.message); }
   e.target.value = '';
 });
@@ -4644,7 +4679,7 @@ iniciarProyectos({
     document.querySelector('.ed-cliente-aviso')?.remove();
     if (!modelo.frente) modelo.frente = MEL[0]?.id || '';
     modelo.modulos.forEach(normalizar);
-    selMel.value = modelo.frente || ''; pintarColores();
+    pintarSelMel(); pintarColores();
     guardar(); render();
     if (!conservarVista) { zoom = 1; pan2d.planta = [0, 0]; pan2d.frente = [0, 0]; encuadrar(true); dibujarPlano(); }
     if (raw && modelo.modulos.length === 0) { setVista('frente'); setHerr('dibujar'); aviso('Proyecto vacío: dibuja el primer módulo arrastrando.'); }
