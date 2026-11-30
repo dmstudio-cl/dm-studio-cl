@@ -16,7 +16,7 @@
 //   división compartida con otra puerta. Cajones: un par de correderas del largo más cercano (sin pasarse).
 // - Tapacanto de 1 mm: puertas y frentes los 4 cantos; base y techo 3 (frente y laterales); costados,
 //   divisiones y soporte delantero solo el frontal. La medida de corte descuenta 1 mm por canto enchapado.
-import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe } from './modelo.js';
+import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraMelamina, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
@@ -87,7 +87,7 @@ export function medidaFrente(m, c) {
   }
   const W = +m.ancho, H = +m.alto, E = estructura(m), Z = E.Z;
   const conBase = E.base && !(Array.isArray(m.quitar) && m.quitar.includes('piso'));
-  const arriba = m.cubierta ? 7 : 1, yBase = conBase || Z ? Z : 0;
+  const arriba = m.cubierta || m.anexo?.bajo_cubierta ? 7 : 1, yBase = conBase || Z ? Z : 0;
   const x0 = c.x0 + (c.x0 > .05 ? LUZ / 2 : 0), x1 = c.x1 - (c.x1 < W - .05 ? LUZ / 2 : 0);
   const y0 = c.y0 <= Z + .05 ? yBase : c.y0 + LUZ / 2, y1 = c.y1 >= H - .05 ? H - arriba : c.y1 - LUZ / 2;
   const w = mmAbajo(x1 - x0), h = mmAbajo(y1 - y0);
@@ -170,7 +170,7 @@ export function despiece(modelo) {
     const Dk = r1(D - (isla || tm ? T : CHOLGUAN)), Hc = H - Z; // profundidad (desde la trasera: cholguán atrás, o melamina adentro en la isla) y alto del cuerpo
     // anexo de un esquinero (dueño, 2026-11-26): sin su costado de afuera, trasera, base, soportes ni zócalo (los del esquinero)
     const anexo = m.anexo || null;
-    const quitar = [...(Array.isArray(m.quitar) ? m.quitar : []), ...(anexo ? [anexo.fuera, 'fondo', 'soporte'] : [])], ext = Math.max(0, +m.costados_atras || 0);
+    const quitar = [...(Array.isArray(m.quitar) ? m.quitar : []), ...(anexo ? [anexo.fuera, 'fondo', 'soporte', ...(anexo.brazo ? ['izq', 'der'] : [])] : [])], ext = Math.max(0, +m.costados_atras || 0);
     const conBase = E.base && !quitar.includes('piso'), conTecho = E.techo && !quitar.includes('techo');
     const mat = (k, def) => limpio(m.materiales?.[k]) || def;
     // tapacanto propio del canto a la vista de una división (se suelta el material sobre el canto, clave «…|canto»)
@@ -332,7 +332,7 @@ export function despiece(modelo) {
     }
 
     // ---- frentes, divisiones horizontales, repisas y cajones
-    const arriba = m.cubierta ? 7 : 1; // descuento superior de los frentes
+    const arriba = m.cubierta || anexo?.bajo_cubierta ? 7 : 1; // descuento superior de los frentes (una sección va bajo la cubierta del esquinero)
     const yBase = conBase || Z ? Z : 0; // canto inferior de la base
     const conFrente = (c) => c && c.tipo !== 'abierto';
     const vecino = (c, x) => cs.find((o) => o !== c && (Math.abs(o.x1 - x) < .05 || Math.abs(o.x0 - x) < .05) && Math.min(o.y1, c.y1) - Math.max(o.y0, c.y0) > 1);
@@ -374,7 +374,7 @@ export function despiece(modelo) {
       if (c.tipo !== 'cajon') nivelesRepisa(c).forEach((y, i) => { const fija = repisaFija(m, c, i);
         add(`${k}|rep|${i}`, `Repisa ${i + 1} (${fija ? 'fija, justa' : 'móvil, más corta'})`,
           mat(`${k}|rep|${i}`, mat(`${k}|rep`, mat('cuerpo', cuerpoDef))), fija ? wr : wr - .2, fija ? Dr : Dr - 1, { ancho: 1, alto: 0 }); });
-      if (divsH.some((d) => d.col === c.col && d.fila === c.fila)) { // división fija bajo esta sección (justa, atornillada)
+      if (!anexo?.brazo && divsH.some((d) => d.col === c.col && d.fila === c.fila)) { // división fija bajo esta sección (justa, atornillada)
         add(`${k}|div`, conCanto('División horizontal (fija, justa)', `${k}|div`), mat(`${k}|div`, mat('cuerpo', cuerpoDef)), wi, Dk, { ancho: 1, alto: 0 }, 'tablero', { ...(isla ? { canto_color: 1 } : {}), ...cantoDe(`${k}|div`) });
       }
       const c4 = { ancho: 2, alto: 2 };
@@ -453,7 +453,13 @@ export function despiece(modelo) {
         cajones.push({ m: m.id, k, corredera: corr, ...(juegos > 1 ? { juegos } : {}) });
       }
     }
-    for (const d of divsH) if (!cs.some((c) => c.col === d.col && c.fila === d.fila)) { // división bajo una fila dividida en partes
+    for (const a of apoyosBrazo(m)) { // brazo de esquinero: división del lado del rincón (solo donde algo se afirma) y su tira
+      add(`brazo|${a.i}`, conCanto('División del brazo, del lado del rincón (el resto queda abierto)', `brazo|${a.i}`), mat(`brazo|${a.i}`, mat('cuerpo', cuerpoDef)), Dk, r1(a.y1 - a.y0), { ancho: 0, alto: 1 }, 'tablero',
+        { eje_z: true, ...(a.tope ? { nota: 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás' } : {}), ...cantoDe(`brazo|${a.i}`) });
+      const y0 = a.piso ? yBase : a.fy0 + LUZ / 2, y1 = a.tope ? H - arriba : a.fy1 - LUZ / 2;
+      if (a.tira >= .3) add(`brazo|tira${a.i}`, 'Tira de ajuste del rincón (para que el cajón no tope con el tirador de la otra puerta)', mat(`brazo|tira${a.i}`, mat('frentes', 'frente')), a.tira, mmAbajo(y1 - y0), { ancho: 2, alto: 2 });
+    }
+    for (const d of divsH) if (anexo?.brazo || !cs.some((c) => c.col === d.col && c.fila === d.fila)) { // división bajo una fila dividida en partes (en un brazo, todas: su largo llega a la división del rincón)
       const k = `f|${d.col}|${d.fila}|div`, ancho = (d.x1 - d.x0) - (d.x0 < .05 ? G : T / 2) - (d.x1 > W - .05 ? G : T / 2);
       add(k, conCanto('División horizontal (fija, justa)', k), mat(k, mat('cuerpo', cuerpoDef)), ancho, Dk, { ancho: 1, alto: 0 }, 'tablero', { ...(isla ? { canto_color: 1 } : {}), ...cantoDe(k) });
     }

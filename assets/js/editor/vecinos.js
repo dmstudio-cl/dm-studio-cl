@@ -1,9 +1,9 @@
 // Vecinos del esquinero (dueño, 2026-11-24/26): pegar los basales agrupados a los laterales del esquinero y reacomodar
 // la cocina al cambiar el tipo de esquina. Lo usan el editor (al elegir el tipo), la publicación (una variante por tipo
 // para el portal) y la elección del cliente (el editor la aplica sola). Funciones puras sobre el modelo que reciben.
-import { girar, nuevoModulo, uid, cuerpoDe } from './modelo.js';
-import { geoEsquinero, medidasSugeridas, ORDEN_SOLUCIONES, ORDEN_AEREO, solucionesQueCalzan } from './esquinero.js';
-import { frentesFinales } from './secciones.js';
+import { girar, nuevoModulo, uid, cuerpoDe, celdas, apoyaRincon, ladoRincon, divisionesH, tablero, tiradorDef } from './modelo.js';
+import { geoEsquinero, medidasSugeridas, ORDEN_SOLUCIONES, ORDEN_AEREO, solucionesQueCalzan, frentesEsquinero, luzRincon } from './esquinero.js';
+import { frentesFinales, frenteDe } from './secciones.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const cm = (v) => `${r1(v)}`.replace('.', ',');
@@ -24,7 +24,7 @@ export function pegarAlEsquinero(mods) {
   delete e.vecino_a; delete e.vecino_b;
   for (const b of mods) {
     if (b.anexo?.esq === e.id) { // anexo (basal absorbido): va dentro del esquinero, en el extremo de su lado
-      const wx = +b.ancho; b.zocalo = e.zocalo; b.alto = e.alto;
+      const wx = +b.ancho; b.zocalo = e.zocalo; b.alto = e.alto; b.anexo.bajo_cubierta = !!e.cubierta && !e.aereo;
       const cu = cuerpoDe(e), Wc = +cu.m.ancho, Lc = +cu.m.profundidad, en = (lx, lz) => mundo(lx + cu.dx, lz + cu.dz); // las secciones van en el cuerpo: corridas por las placas
       if (b.anexo.lado === 'a') { b.rotacion = r; [b.x, b.z] = en(izq ? Wc - wx : 0, 0); }
       else { b.rotacion = (r + (izq ? 90 : 270)) % 360; [b.x, b.z] = izq ? en(0, Lc) : en(Wc, Lc - wx); }
@@ -97,7 +97,7 @@ export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
   // esquinero (no son vecinos); al cambiar de tipo vuelven a ser basales sueltos, como en el space corner
   const conservar = sol === e.solucion && sol !== '3';
   const aMano = !!medidas && sol === e.solucion; // se escribió una medida (no es un cambio de tipo)
-  const grupo = e.grupo ? modelo.modulos.filter((x) => x.grupo === e.grupo && x !== e && !x.artefacto && x.tipo !== 'esquinero' && (x.tipo === 'aereo') === !!e.aereo && !(conservar && x.anexo?.esq === e.id)) : [];
+  const grupo = e.grupo ? modelo.modulos.filter((x) => x.grupo === e.grupo && x !== e && !x.artefacto && !x.anexo?.brazo && x.tipo !== 'esquinero' && (x.tipo === 'aereo') === !!e.aereo && !(conservar && x.anexo?.esq === e.id)) : [];
   const vec = { a: null, b: null };
   for (const b of grupo) { const l = b.anexo?.esq === e.id ? b.anexo.lado : ladoDelEsquinero(e, b); if (l && !vec[l]) vec[l] = b; }
   const s0 = medidasSugeridas(e), eraSugerida = +e.ancho === s0.ancho && +e.profundidad === s0.profundidad;
@@ -117,7 +117,7 @@ export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
     if (b?.anexo) { Object.assign(b, b.anexo.antes); delete b.anexo; }
     const v0 = b || null; if (v0?.cajones_originales) { v0.columnas = v0.cajones_originales.columnas; v0.tiradores = v0.cajones_originales.tiradores; delete v0.cajones_originales; } // recupera sus cajones
     else if (!b && guardado) { const nb = JSON.parse(JSON.stringify(guardado)); delete nb._libre; modelo.modulos.push(nb); vec[l] = nb; }
-    delete e[`absorbido_${l}`]; if (!conservar) delete e[`anexo_${l}`];
+    delete e[`absorbido_${l}`]; if (!conservar && !e[`brazo_${l}`]) delete e[`anexo_${l}`];
     if (vec[l]) antes[l] = +vec[l].ancho;
   }
   e.solucion = sol; // 2) el esquinero toma las medidas sugeridas del tipo nuevo (en los lados con vecino)
@@ -132,7 +132,7 @@ export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
       if (Math.abs(w - antes[l]) > .05) avisos.push(`«${b.nombre}» queda de ${cm(w)} cm${anchos.puertas.length ? ` (${anchos.puertas.length === 1 ? 'sus cajones pasan' : 'columnas de cajones pasan'} a una puerta)` : ''}`);
       continue;
     }
-    if (sol !== '3') { // no alcanza ni una puerta de 25 cm: el basal se quita y ese espacio queda libre (dueño, 2026-11-26)
+    if (sol !== '3' || e[`brazo_${l}`]) { // no alcanza ni una puerta de 25 cm: el basal se quita y ese espacio queda libre (dueño, 2026-11-26)
       const c = JSON.parse(JSON.stringify(b)); c._libre = Math.max(0, w); e[`absorbido_${l}`] = c;
       modelo.modulos.splice(modelo.modulos.indexOf(b), 1);
       avisos.push(`«${b.nombre}» se quita: le quedaban ${cm(Math.max(0, w))} cm, menos que una puerta de ${MIN_PUERTA_VECINO} (ese espacio queda libre)`);
@@ -176,6 +176,16 @@ export function limpiarAnexos(modelo) {
     let mover = false;
     for (const l of ['a', 'b']) {
       const ax = modelo.modulos.find((m) => m.anexo?.esq === e.id && m.anexo.lado === l), k = `anexo_${l}`;
+      if (e[`brazo_${l}`]) { // brazo armado como basal: sigue a la puerta que reemplaza
+        const sirve = ax && admiteBrazo(e, l);
+        if (!sirve) {
+          if (ax) { modelo.modulos.splice(modelo.modulos.indexOf(ax), 1); avisos.push(`El brazo del lado ${l === 'a' ? 1 : 2} vuelve a ser la puerta del esquinero: este tipo no admite brazos armados`); }
+          delete e[k]; delete e[`brazo_${l}`]; delete e[`brazo_${l}_libre`]; mover = true; continue;
+        }
+        const d = r1(+ax.ancho - (+e[k] || 0)); // si se cambió su ancho en su panel, el lado se alarga o se acorta
+        if (Math.abs(d) > .05) { if (l === 'a') anchoEsquinero(e, r1(+e.ancho + d)); else e.profundidad = r1(+e.profundidad + d); }
+        sincronizarBrazo(modelo, e, ax); mover = true; continue;
+      }
       if (e.solucion !== '3') { // 1, 2a, 2b (dueño, 2026-11-28): la hoja queda igual y el lado crece o se acorta con la sección
         const w0 = +e[k] || 0, w1 = ax ? r1(+ax.ancho) : 0; if (Math.abs(w0 - w1) < .05) continue;
         if (w1) e[k] = w1; else delete e[k];
@@ -197,6 +207,7 @@ export function limpiarAnexos(modelo) {
 export function agregarSeccion(modelo, e, l, ancho = 40) {
   if (!e.solucion) return { error: 'Primero elige el tipo de esquina.' };
   if (e.aereo) return { error: 'El esquinero aéreo todavía no lleva secciones en sus lados.' };
+  if (e[`brazo_${l}`]) return { error: 'Ese brazo ya está armado como un basal: tócalo para editarlo.' };
   if (modelo.modulos.some((m) => m.anexo?.esq === e.id && m.anexo.lado === l)) return { error: 'Ese lado ya tiene una sección: tócala para editarla.' };
   if (e.union?.lado === l) return { error: 'Ese lado comparte su compartimento con otro space corner: sepáralos para agregar una sección.' };
   if (e.solucion !== '3') return seccionDespuesDeHoja(modelo, e, l, ancho);
@@ -228,12 +239,49 @@ function seccionDespuesDeHoja(modelo, e, l, ancho) {
   const av = ajustarEsquineroConVecinos(modelo, e, med);
   return { aviso: `Sección de ${cm(w)} cm en el lado ${l === 'a' ? 1 : 2}, después de la hoja: el lado crece ${cm(d)} cm${av.length ? ` (${av.join('; ')})` : ''}. Tócala para ponerle puertas, cajones, divisiones o repisas.`, id: b.id };
 }
+// ----- brazos armados como basal (dueño, 2026-11-29): 2a, 2b y las puertas laterales del space corner, de piso -----
+export const admiteBrazo = (e, l) => !e.aereo && ['2a', '2b', '3'].includes(e.solucion) && e.union?.lado !== l;
+// Medidas del brazo: lo que cubre la puerta de ese lado, su fondo, el espacio del rincón y lo que queda abierto
+export function sincronizarBrazo(modelo, e, ax) {
+  const l = ax.anexo.lado, cu = cuerpoDe(e).m, base = { ...cu, [`anexo_${l}`]: 0, [`brazo_${l}`]: false }, g = geoEsquinero(base);
+  const fr = frentesEsquinero(base, g).filter((f) => f.lado === l.toUpperCase() && f.clase === 'puerta' && !f.central); if (!fr.length) return false;
+  const w = r1(l === 'a' ? Math.max(...fr.map((f) => f.s1)) : g.L - Math.min(...fr.map((f) => f.s0)));
+  if (Math.abs(+ax.ancho - w) > .001) { const k = w / (+ax.ancho || w); ax.columnas?.forEach((c) => { c.ancho = +(c.ancho * k).toFixed(3); }); ax.ancho = w; }
+  ax.profundidad = l === 'a' ? g.fa : g.fb; e[`anexo_${l}`] = w;
+  // espacio del rincón: lo que sale el tirador de la otra puerta + 1 cm (en el space corner el vecino va en el mismo plano)
+  const tir = tiradorDef((e.tiradores || []).find((t) => t?.esq)?.modelo), sale = tir ? Math.max(...tir.piezas.map((p) => (+p.z || 0) + (+p.d || 0) / 2)) : 0;
+  ax.anexo.franja = e.solucion === '3' ? 0 : r1(sale + 1); ax.anexo.rincon = e.solucion === '3' ? .3 : r1(luzRincon(g));
+  ax.anexo.bajo_cubierta = !!e.cubierta;
+  // lo que queda abierto al rincón (ahí pueden ir las repisas del esquinero): el tramo abierto más alto
+  const b = cuerpoDe(ax).m, Z = +b.zocalo || 0, H = +b.alto, T = tablero(b), der = ladoRincon(b) === 'der', hs = divisionesH(ax);
+  const filas = celdas(ax).filter((c) => (der ? c.x1 > +b.ancho - .05 : c.x0 < .05) && !apoyaRincon(b, frenteDe(b, c.col, c.fila))).sort((p, q) => p.y0 - q.y0), tramos = [];
+  for (const c of filas) { const u = tramos[tramos.length - 1]; if (u && Math.abs(u[1] - c.y0) < .05) u[1] = c.y1; else tramos.push([c.y0, c.y1]); }
+  const util = tramos.map(([y0, y1]) => [y0 <= Z + .05 ? Z + T : y0 + (hs.some((d) => Math.abs(d.y - y0) < .05) ? T / 2 : 0), y1 >= H - .05 ? H - 10 : y1 - (hs.some((d) => Math.abs(d.y - y1) < .05) ? T / 2 : 0)])
+    .sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0];
+  e[`brazo_${l}_libre`] = util ? [r1(util[0]), r1(util[1])] : [];
+  return true;
+}
+// Convierte la puerta de un lado en un basal (con la misma puerta de partida, que abre desde el extremo de afuera)
+export function armarBrazo(modelo, e, l) {
+  if (!admiteBrazo(e, l)) return { error: e.aereo || !['2a', '2b', '3'].includes(e.solucion) ? 'Los brazos se arman en los esquineros de piso 2a, 2b y space corner.' : 'Ese lado comparte su compartimento con otro space corner: sepáralos para armar el brazo.' };
+  const ya = modelo.modulos.find((m) => m.anexo?.esq === e.id && m.anexo.lado === l);
+  if (ya) return e[`brazo_${l}`] ? { id: ya.id, ya: true } : { error: 'Ese lado ya tiene una sección: quítala para armar el brazo (o edita la sección).' };
+  if (!e.grupo) { e.grupo = uid('g'); e.grupo_nombre = e.grupo_nombre || 'Mueble en L'; }
+  const fuera = l === 'a' ? (e.esquina === 'izq' ? 'der' : 'izq') : (e.esquina === 'izq' ? 'izq' : 'der');
+  const b = nuevoModulo({ ancho: 40, alto: +e.alto, profundidad: 58, zocalo: +e.zocalo || 0 });
+  Object.assign(b, { nombre: `Brazo del esquinero (lado ${l === 'a' ? 1 : 2})`, grupo: e.grupo, grupo_nombre: e.grupo_nombre, cubierta: false,
+    columnas: [{ ancho: 40, frentes: [{ tipo: 'puerta', alto: +e.alto - (+e.zocalo || 0), bisagra: fuera === 'izq' ? 'izquierda' : 'derecha' }] }], tiradores: [],
+    anexo: { esq: e.id, lado: l, fuera, brazo: true, antes: { cubierta: !!e.cubierta, profundidad: 58 } } });
+  if (!sincronizarBrazo(modelo, e, b)) return { error: 'Ese lado no tiene una puerta que armar.' };
+  modelo.modulos.push(b); e[`brazo_${l}`] = true; repegar(modelo, e);
+  return { id: b.id, aviso: `Brazo del lado ${l === 'a' ? 1 : 2} armado como un basal de ${cm(b.ancho)} cm: divídelo y ponle puertas o cajones.` };
+}
 // Basales agrupados con el esquinero (o absorbidos por él)
 export const tieneVecinos = (modelo, e) => !!(e.absorbido_a || e.absorbido_b || (e.grupo && modelo.modulos.some((x) => x !== e && x.grupo === e.grupo && !x.artefacto && x.tipo !== 'esquinero' && (x.tipo === 'aereo') === !!e.aereo)));
 // Tipos que se ofrecen (dueño, 2026-11-26): agrupado con basales, todos los que se pueden armar reacomodando a los
 // vecinos (que se achican, pasan a puerta o se quitan); sin vecinos, los que calzan con sus medidas.
 export function tiposPosibles(modelo, e) {
-  if (e.union) return [e.solucion]; // compartimento compartido: el tipo no se cambia mientras estén unidos
+  if (e.union || e.brazo_a || e.brazo_b) return [e.solucion]; // compartimento compartido o brazos armados: el tipo lo cambia el estudio
   if (!tieneVecinos(modelo, e)) return solucionesQueCalzan(e);
   return (e.aereo ? ORDEN_AEREO : ORDEN_SOLUCIONES).filter((sol) => {
     if (sol === e.solucion) return true;
