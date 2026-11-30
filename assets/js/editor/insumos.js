@@ -3,11 +3,11 @@
 //  - tira LED y su perfil, por el largo de cada luz;
 //  - un conector y un interruptor por tramo de luz: los muebles seguidos con luz abajo (o encima) a la misma altura
 //    comparten uno; cada luz interior, lateral, trasera o de cubierta lleva el suyo;
-//  - soportes en cada repisa móvil (4) y un anclaje a muro cada 40 cm de mueble aéreo (se compran por bolsa entera).
+//  - soportes en cada repisa móvil (4) y un anclaje a muro cada 40 cm de mueble aéreo; ambos se compran por bolsa entera.
 import { celdas, claveDePieza, brazosEsquinero, huella, nivelesRepisa, tablero, cuerpoDe } from './modelo.js';
 import { geoEsquinero } from './esquinero.js';
 
-export const SOPORTES_POR_REPISA = 4, ANCLAJE_CADA_CM = 40, ANCLAJES_POR_BOLSA = 10;
+export const SOPORTES_POR_REPISA = 4, ANCLAJE_CADA_CM = 40, ANCLAJES_POR_BOLSA = 10, SOPORTES_POR_BOLSA = 50;
 const TOL = 1.5; // cm: hasta aquí dos muebles se consideran seguidos
 const r1 = (v) => Math.round(v * 10) / 10;
 const minimo = (v) => Math.max(10, v);
@@ -90,10 +90,11 @@ export function resumenInsumos(d, h = {}) {
   const mods = Object.values(d.por_modulo || {}), cada = +h.anclaje_cada_cm || ANCLAJE_CADA_CM;
   const repisas = (d.piezas || []).filter((p) => p.movil).length;
   const anclajes = mods.flatMap((x) => x.anclajes || []).reduce((s, l) => s + Math.ceil(l / cada), 0), porBolsa = +h.anclajes_por_bolsa || ANCLAJES_POR_BOLSA;
+  const soportes = repisas * (+h.soportes_por_repisa || SOPORTES_POR_REPISA), soportesPorBolsa = +h.soportes_por_bolsa || SOPORTES_POR_BOLSA;
   return {
     led_m: mods.reduce((s, x) => s + (+x.led_cm || 0), 0) / 100,
     tramos: new Set(mods.flatMap((x) => x.led_tramos || [])).size,
-    repisas, soportes: repisas * (+h.soportes_por_repisa || SOPORTES_POR_REPISA),
+    repisas, soportes, soportesPorBolsa, bolsasSoportes: Math.ceil(soportes / soportesPorBolsa),
     anclajes, porBolsa, bolsas: Math.ceil(anclajes / porBolsa),
   };
 }
