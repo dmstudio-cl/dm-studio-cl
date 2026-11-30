@@ -23,10 +23,10 @@ import { frenteDe } from './secciones.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 import { insumosPorModulo } from './insumos.js';
-import { aMelamina } from './colores.js';
+import { aMelamina, BLANCA } from './colores.js';
 import { bisagrasPorMedida, PLURAL_BISAGRA, cantoGeneral, CANTO_DE_PARTIDA, textoMm } from './herrajes.js';
 
-export const BLANCA = 'blanco-softwood'; // Masisa Blanco
+export { BLANCA };
 const CUERPO = { blanco: BLANCA, gris: 'gris', negro: 'negro-natural-matt' };
 export const CORREDERAS = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm); la de 60 se sumó al stock el 2026-11-24
 const NOMBRE_LADO = { sup: 'superior', inf: 'inferior', izq: 'izquierdo', der: 'derecho', frente: 'del frente', atras: 'de atrás' };

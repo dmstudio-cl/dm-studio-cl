@@ -25,6 +25,7 @@ import { ARTEFACTOS, cubiertaCoccion, acabado, cubaDe, escurridorDe, partesLavap
 import { dibujarEsquinero, geoEsquinero, zonasCubiertaEsq } from './esquinero.js';
 import { placasZocalo, marcoZocaloL, pinturaZocalo } from './zocalo.js';
 import { esSub, frenteDe, recorrer, codigoDivision } from './secciones.js';
+import { BLANCA } from './colores.js';
 
 export const T = 1.5;     // espesor de tablero por defecto: melamina de 15 mm
 export const tablero = (m) => (+m?.tablero || 15) / 10; // espesor del módulo en cm (15 o 18 mm)
@@ -171,13 +172,13 @@ export function cuerpoDe(m) {
     const g = geoEsquinero({ ...m, placas: undefined }), izq = m.esquina === 'izq';
     const b = { ...m, ancho: red(+m.ancho - n('a') - n('atras_b')), profundidad: red(+m.profundidad - n('b') - n('atras')), fondo_a: red(g.fa - n('atras')), fondo_b: red(g.fb - n('atras_b')) };
     delete b.placas;
-    for (const [l, k] of [['a', 'cuerpo|izq'], ['b', 'cuerpo|der']]) if (n(l) && !b.materiales?.[k]) b.materiales = { ...(b.materiales || {}), [k]: 'blanco-softwood' };
+    for (const [l, k] of [['a', 'cuerpo|izq'], ['b', 'cuerpo|der']]) if (n(l) && !b.materiales?.[k]) b.materiales = { ...(b.materiales || {}), [k]: BLANCA };
     return { m: b, dx: izq ? n('atras_b') : n('a'), dy: 0, dz: n('atras') };
   }
   const b = { ...m, ancho: red(+m.ancho - n('izq') - n('der')), profundidad: red(+m.profundidad - n('atras')), alto: red(+m.alto - n('sup') - n('inf')) };
   delete b.placas;
   // el costado tapado por una placa ya no se ve: va en blanco, salvo que tenga su propio material
-  for (const l of ['izq', 'der']) if (n(l) && !b.materiales?.[`cuerpo|${l}`]) b.materiales = { ...(b.materiales || {}), [`cuerpo|${l}`]: 'blanco-softwood' };
+  for (const l of ['izq', 'der']) if (n(l) && !b.materiales?.[`cuerpo|${l}`]) b.materiales = { ...(b.materiales || {}), [`cuerpo|${l}`]: BLANCA };
   return { m: b, dx: n('izq'), dy: n('inf'), dz: n('atras') };
 }
 // Cajas de las placas en coordenadas del mueble (completo): x ancho, y alto desde su base, z fondo desde atrás.

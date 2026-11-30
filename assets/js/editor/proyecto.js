@@ -1,7 +1,7 @@
 import { despiece } from './despiece.js';
 import { optimizarDespiece } from './optimizador.js';
 import { gastosQueFaltan } from './insumos.js';
-import { sinColoresViejos } from './colores.js';
+import { aMelamina, sinColoresViejos } from './colores.js';
 import { tiposPosibles, tieneVecinos, cambiarTipoConVecinos, aplicarEsquinerosCliente } from './vecinos.js';
 // Proyectos de clientes en el editor: abrir desde el repo privado, ver y responder comentarios,
 // y "Publicar versión" (commit en el repo + registro en el chat + aviso al cliente).
@@ -116,7 +116,7 @@ const leerJSON = (v) => { if (!v) return undefined; if (typeof v === 'object') r
 export function aModelo(raw, uid) {
   return {
     nombre: raw.titulo || 'Proyecto',
-    frente: raw.opciones?.melamina_inicial || '',
+    frente: aMelamina(raw.opciones?.melamina_inicial || ''),
     union_cubierta: raw.union_cubierta === '45' ? '45' : '90', // unión del rincón de la cubierta (esquinero)
     ...(+raw.personas_cocina === 2 ? { personas_cocina: 2 } : {}), // revisión de la cocina: cambia el pasillo mínimo
     ...(leerJSON(raw.tapacanto) ? { tapacanto: { ...leerJSON(raw.tapacanto) } } : {}), // espesor general del tapacanto
@@ -142,8 +142,10 @@ export function aplicarCliente(mod, s) {
   const out = { melamina: '', piezas: 0, union: '' };
   if (!s) return out;
   if ((s.union_cubierta === '45' || s.union_cubierta === '90') && s.union_cubierta !== (mod.union_cubierta || '90')) { mod.union_cubierta = s.union_cubierta; out.union = s.union_cubierta; }
-  if (s.melamina_propia && s.melamina && s.melamina !== mod.frente) { mod.frente = s.melamina; out.melamina = s.melamina; }
-  for (const [k, v] of Object.entries(s.materiales || {})) {
+  const mel = aMelamina(s.melamina);
+  if (s.melamina_propia && mel && mel !== mod.frente) { mod.frente = mel; out.melamina = mel; }
+  for (const [k, pedido] of Object.entries(s.materiales || {})) {
+    const v = aMelamina(pedido);
     const i = k.indexOf('|'), m = (mod.modulos || []).find((x) => x.id === k.slice(0, i));
     if (!m || i < 1) continue;
     const pieza = k.slice(i + 1);

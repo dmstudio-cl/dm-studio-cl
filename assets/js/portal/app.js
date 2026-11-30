@@ -6,6 +6,7 @@ import { esCholguanZocalo } from '../editor/zocalo.js';
 import { frenteDe, nombreFila } from '../editor/secciones.js';
 import { SOLUCIONES } from '../editor/esquinero.js';
 import { evaluarCocina } from '../editor/reglas-cocina.js';
+import { RETIRADAS } from '../editor/colores.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,7 +37,8 @@ export async function startApp(api) {
   // sin plancha en la configuración de precios = sin stock: no se muestra (salvo la que el proyecto ya usa)
   const conPlancha = proyecto.opciones?.con_plancha?.length ? new Set(proyecto.opciones.con_plancha) : null;
   const usada = new Set([proyecto.opciones?.melamina_inicial, proyecto.seleccion?.melamina, ...Object.values(proyecto.seleccion?.materiales || {})]);
-  const melaminas = catalogo.filter((m) => (!permitidas || permitidas.has(m.id)) && (!conPlancha || conPlancha.has(m.id) || usada.has(m.id)));
+  // las blancas retiradas solo aparecen si un proyecto publicado antes todavía las usa como general
+  const melaminas = catalogo.filter((m) => (!permitidas || permitidas.has(m.id)) && (!conPlancha || conPlancha.has(m.id) || usada.has(m.id)) && (!RETIRADAS.has(m.id) || usada.has(m.id)));
   const sinStock = new Set(proyecto.opciones?.sin_stock || []); // sin stock en Imperial ni Homecenter: bloqueadas
   const tiradores = proyecto.opciones?.tiradores || [];
   const cubiertas = proyecto.opciones?.cubiertas || [];

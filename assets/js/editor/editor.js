@@ -7,7 +7,7 @@ import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, i
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
-import { PALETA, colorDe, matsColores } from './colores.js';
+import { PALETA, colorDe, matsColores, aMelamina, sinColoresViejos, BLANCA, RETIRADAS } from './colores.js';
 import { resumenInsumos, gastosQueFaltan } from './insumos.js';
 import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, unionesL, zocaloL, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
@@ -155,6 +155,9 @@ function registrar(antes) {
 
 // Las columnas suman el ancho del módulo y los frentes de cada columna, su alto útil.
 function normalizar(m) {
+  // lo que venga con una blanca retirada (proyectos, borradores, respaldos o la elección del cliente) pasa a la Clásica
+  if (modelo.frente) modelo.frente = aMelamina(modelo.frente);
+  if (m.materiales) m.materiales = sinColoresViejos(m.materiales);
   if (m.anexo) { const e = modelo.modulos.find((x) => x.id === m.anexo.esq); if (e) m.anexo.bajo_cubierta = !!e.cubierta && !e.aereo; }
   if (m.tipo === 'esquinero') { // sus frentes salen de la solución elegida; los tiradores, con el modelo general
     m.columnas = []; if (!(m.tiradores || []).some((t) => t?.esq && tiradorDef(t.modelo))) m.tiradores = [{ id: 'esq', esq: true, modelo: 'barra-128', color: 'negro' }];
@@ -348,9 +351,10 @@ const NOMBRES_COLOR = { 'color:#f2f0eb': 'Blanco', 'color:#d9d6cf': 'Hueso', 'co
 // muestran). Sin la sesión de GitHub no se sabe: se muestran todas. Lo que el modelo ya usa no desaparece.
 let conPlancha = null;
 function enVenta() {
-  if (!conPlancha) return MEL;
+  const vigentes = MEL.filter((x) => !RETIRADAS.has(x.id)); // una sola blanca: la Clásica
+  if (!conPlancha) return vigentes;
   const usadas = new Set([modelo.frente, ...(modelo.modulos || []).flatMap((m) => Object.values(m.materiales || {}))].map((v) => String(v || '').replace(/^(liston|durolac):/, '')));
-  return MEL.filter((x) => conPlancha.has(x.id) || usadas.has(x.id));
+  return vigentes.filter((x) => conPlancha.has(x.id) || usadas.has(x.id));
 }
 const RANURA = 'repeating-linear-gradient(90deg, rgba(0, 0, 0, .32) 0 .4em, rgba(0, 0, 0, .06) .4em .9em, transparent .9em 4.2em)';
 function fondoMaterial(mid) {
@@ -694,7 +698,7 @@ const vanoRaw = (d, { i, v }) => (d.espacio ? metaMuro(d.espacio, i) : {}).vanos
 // ----- productos (dueño, 2026-11-28): como en la tienda, primero el producto y después sus colores. Un color arrastrado
 // desde Cholguán / Durolac llega como «durolac:<id>»; desde melamina o colores, como su id de siempre.
 let listaCholguan = []; // cholguanes de la configuración de precios: [{ codigo, formato }]
-const idCholguan = (codigo) => (codigo === 'blanco' ? 'blanco-softwood' : codigo);
+const idCholguan = (codigo) => (codigo === 'blanco' ? BLANCA : codigo);
 const esTrasera = (k) => k === 'cuerpo|fondo' || k === 'cuerpo|fondo_b';
 // ¿Esta pieza puede ser de cholguán de 3 mm? Traseras (no la de la isla ni las secciones), fondos de cajón y las caras del zócalo
 const admiteCholguan = (m, k) => (esTrasera(k) && !m.anexo && m.tipo !== 'isla') || /^f\|\d+\|\d+\|fondo$/.test(k) || /^zocalo\|[a-z]+$/.test(k);

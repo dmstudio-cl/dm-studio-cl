@@ -23,12 +23,17 @@ export const PALETA = {
     acero: ['Acero inoxidable', '#b9bdc0'], negro: ['Negra', '#232325'], blanco: ['Blanca', '#e6e3dd'] } },
 };
 
-// Los colores son solo referencia visual (dueño, 2026-11-30): un tablero se corta y se cobra como melamina. El antiguo
-// básico «Blanco» sobre una pieza pasa a la melamina blanca.
-const A_MELAMINA = { 'color:#f2f0eb': 'blanco-alto-brillo' };
-export const aMelamina = (v) => A_MELAMINA[v] || v;
-// materiales de un mueble sin los colores que ya son melamina (el pino del zócalo se sigue pintando)
-export const sinColoresViejos = (mats) => (mats ? Object.fromEntries(Object.entries(mats).map(([k, v]) => [k, k === 'zocalo' ? v : String(v).replace(/color:#f2f0eb/, A_MELAMINA['color:#f2f0eb'])])) : mats);
+// Una sola melamina blanca (dueño, 2026-11-30): la Blanca Clásica. Las otras blancas ya no se ofrecen y lo que las usaba
+// pasa a ella, igual que el antiguo color básico «Blanco» sobre una pieza (los colores son solo referencia visual).
+export const BLANCA = 'blanca-clasica';
+export const RETIRADAS = new Set(['blanco-softwood', 'blanco-alto-brillo', 'blanca-premium']);
+export const aMelamina = (v) => {
+  if (v === 'color:#f2f0eb') return BLANCA;
+  const [, antes = '', id] = /^(liston:|durolac:)?(.*)$/.exec(String(v ?? ''));
+  return RETIRADAS.has(id) ? antes + BLANCA : v;
+};
+// materiales de un mueble al día (el pino pintado del zócalo se deja como está)
+export const sinColoresViejos = (mats) => (mats ? Object.fromEntries(Object.entries(mats).map(([k, v]) => [k, k === 'zocalo' && String(v).startsWith('color:') ? v : aMelamina(v)])) : mats);
 
 export const colorDe = (c, k) => (PALETA[k].opciones[c?.[k]] ? c[k] : PALETA[k].def);
 
