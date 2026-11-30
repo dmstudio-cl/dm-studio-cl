@@ -4336,11 +4336,12 @@ function abrirDespiece() {
 // Insumos que se cuentan solos, gastos fijos y aviso de lo que no tiene precio propio
 function pintarInsumos(d, cfg = null) {
   const box = $('#insumos-lista'); if (!box) return;
-  const r = resumenInsumos(d, cfg?.herrajes || {}), pesos = (v) => `$${Math.round(+v || 0).toLocaleString('es-CL')}`;
+  const bolsaSoportes = +(cfg?.herrajes?.productos || []).find((x) => x.item === 'soporte_repisa')?.contenido || 0;
+  const r = resumenInsumos(d, { ...(cfg?.herrajes || {}), ...(bolsaSoportes ? { soportes_por_bolsa: bolsaSoportes } : {}) }), pesos = (v) => `$${Math.round(+v || 0).toLocaleString('es-CL')}`;
   const filas = [
     r.led_m ? ['Tira LED con su perfil', `${r.led_m.toFixed(2).replace('.', ',')} m`] : null,
     r.tramos ? ['Conector e interruptor LED (uno por tramo de luz)', `${r.tramos}`] : null,
-    r.soportes ? ['Soportes de repisa móvil', `${r.soportes} (${r.repisas} repisa${r.repisas > 1 ? 's' : ''})`] : null,
+    r.soportes ? ['Soportes de repisa móvil', `${r.soportes} (${r.repisas} repisa${r.repisas > 1 ? 's' : ''}) · ${r.bolsasSoportes} bolsa${r.bolsasSoportes > 1 ? 's' : ''} de ${r.soportesPorBolsa}`] : null,
     r.anclajes ? ['Anclajes a muro de los aéreos', `${r.anclajes} · ${r.bolsas} bolsa${r.bolsas > 1 ? 's' : ''} de ${r.porBolsa}`] : null,
   ].filter(Boolean);
   const gastos = cfg?.gastos_proyecto || [], propios = proyActual?.raw?.costos || [];

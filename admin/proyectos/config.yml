@@ -397,7 +397,8 @@ collections:
               - { label: Perfil de aluminio para LED (CLP por metro), name: led_perfil_ml, widget: number, value_type: int, required: false, default: 4995 }
               - { label: Conector de la tira LED (CLP), name: led_conector, widget: number, value_type: int, required: false, default: 3600, hint: "Uno por tramo de luz: los muebles seguidos con luz abajo o encima comparten uno" }
               - { label: Interruptor LED (CLP), name: led_interruptor, widget: number, value_type: int, required: false, default: 18990, hint: "Uno por cada conector" }
-              - { label: Soporte de repisa móvil (CLP c/u), name: soporte_repisa, widget: number, value_type: int, required: false, default: 66 }
+              - { label: Soportes de repisa móvil (CLP por bolsa), name: soporte_bolsa, widget: number, value_type: int, required: false, default: 3290, hint: "Se cobran bolsas enteras. Si cargas el link en «Productos en las tiendas», el precio se actualiza solo" }
+              - { label: Soportes que trae la bolsa, name: soportes_por_bolsa, widget: number, value_type: int, required: false, default: 50 }
               - { label: Soportes por repisa móvil, name: soportes_por_repisa, widget: number, value_type: int, required: false, default: 4 }
               - { label: Anclajes a muro (CLP por bolsa), name: anclaje_bolsa, widget: number, value_type: int, required: false, default: 4990, hint: "Se cobran bolsas enteras: el total de anclajes del proyecto, redondeado hacia arriba" }
               - { label: Anclajes que trae la bolsa, name: anclajes_por_bolsa, widget: number, value_type: int, required: false, default: 10 }
