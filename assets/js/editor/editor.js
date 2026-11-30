@@ -23,7 +23,7 @@ import { unirModulos } from './unir.js';
 import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
 import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
-import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo } from './vecinos.js';
+import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo, esquineroDelRincon } from './vecinos.js';
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
 import { optimizarDespiece, optimizarCholguan, svgPlancha, vetaLibre } from './optimizador.js';
@@ -665,7 +665,7 @@ function bloqueRepisas(m) {
   if (!cs.length) return '<p class="ed-ayuda" style="margin-top:10px">Este mueble solo tiene cajones: no lleva repisas.</p>';
   const nom = { puerta: 'Puerta', puerta_doble: 'Puertas', panel: 'Panel', abierto: 'Abierta' };
   return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Repisas</p>
-    ${cs.map((c) => `<div class="ed-repisas"><span>${nom[c.tipo] || 'Sección'} · c${c.col + 1}·f${cortoFila(c.fila)}</span><button data-a="rep-@${c.col}@${c.fila}" title="Quitar una repisa">−</button><b>${c.repisas}</b><button data-a="rep+@${c.col}@${c.fila}" title="Agregar una repisa">+</button></div>`).join('')}
+    ${cs.map((c) => { const r = esquineroDelRincon(modelo, m, c.col, c.fila); return `<div class="ed-repisas"><span>${r ? 'Rincón (trapecio)' : nom[c.tipo] || 'Sección'} · c${c.col + 1}·f${cortoFila(c.fila)}</span><button data-a="rep-@${c.col}@${c.fila}" title="Quitar una repisa">−</button><b>${r ? repisasTrap(r) : c.repisas}</b><button data-a="rep+@${c.col}@${c.fila}" title="Agregar una repisa">+</button></div>`; }).join('')}
     <p class="ed-ayuda">Detrás de puertas se ven punteadas con Capas → Repisas.</p></div>`;
 }
 function nombreClave(k) {
@@ -1596,7 +1596,7 @@ function render({ panel = true } = {}) {
   const abrirFoco = fo && abiertosEd.activo ? { id: fo, abiertos: abiertosEd.claves } : null;
   dibujar(st, conCliente(mv), { abrir: abrirFoco, capas: vista === 'frente' || vista === 'inferior' ? { ...capas, muros: false } : v34 ? { ...capas, cantoMuro: false } : capas, mats: mats(), sel: v34 ? null : selRef(), fabricacion: true, interior: v34, pisoClic: true });
   const socio = (id) => modulo(id)?.union?.con; // quien comparte compartimento no se atenúa
-  const ve = fo ? [fo, socio(fo)].filter(Boolean) : v34 ? [v34.id, socio(v34.id), ...modelo.modulos.filter((x) => x.anexo?.esq === v34.id).map((x) => x.id)].filter(Boolean) : null; // vista 3/4: el esquinero y sus secciones
+  const ve = fo ? [fo, socio(fo), modulo(fo)?.anexo?.brazo ? modulo(fo).anexo.esq : null].filter(Boolean) : v34 ? [v34.id, socio(v34.id), ...modelo.modulos.filter((x) => x.anexo?.esq === v34.id).map((x) => x.id)].filter(Boolean) : null; // vista 3/4: el esquinero y sus secciones
   if (ve) st.rig.querySelectorAll('.c3-f[data-ref]').forEach((f) => { const r = f.dataset.ref; if (!ve.some((id) => r.startsWith(`${id}|`)) && !/^(muro|vano|suelo)(\||$)/.test(r)) f.classList.add('c3-tenue-ed'); }); // los demás, semitransparentes
   const fuera = fueraCliente(); // muebles que el cliente no cotiza: atenuados (siguen editables)
   if (fuera.size) st.rig.querySelectorAll('[data-ref]').forEach((f) => { if (fuera.has(f.dataset.ref.split('|')[0])) f.classList.add('c3-fuera'); });
@@ -3209,10 +3209,11 @@ function props() {
       ${esEspeciero(f) ? '<p class="ed-ayuda">Especiero: base, una repisa por nivel con una baranda a cada lado, pieza de atrás y un travesaño arriba para el tercer riel. Se cobran 2 juegos de correderas. Cada pieza y su medida está en la lista de abajo.</p>' : ''}
       ${tieneBis && !esc2 ? `<p class="ed-ayuda">${ab ? (f.bisagra === 'arriba' ? 'Bisagras arriba: se levanta, con pistones a gas.' : 'Bisagras abajo: se abre hacia abajo.') + ' Cada hoja mide máximo 45 cm de ancho: si la sección es más ancha lleva varias, una al lado de otra.' : f.tipo === 'puerta_doble' ? 'Las hojas abren hacia los lados desde el centro. En Planta se ve el arco de apertura.' : `Bisagra = el lado donde van las bisagras: la puerta abre hacia el otro lado (${f.bisagra === 'derecha' ? 'esta abre hacia la izquierda' : 'esta abre hacia la derecha'}). En Planta se ve el arco de apertura y se puede tocar.`}</p>` : ''}
       ${f.tipo !== 'cajon' ? (() => {
-        const n = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.repisas || 0;
-        return `<div class="ed-repisas"><span>Repisas</span><button data-a="rep-" title="Quitar una repisa">−</button><b>${n}</b><button data-a="rep+" title="Agregar una repisa">+</button>
-          ${f.tipo !== 'abierto' ? '<button data-a="quitar-puerta">Quitar puerta (sección abierta)</button>' : '<button data-a="poner-puerta">Poner puerta</button>'}</div>
-          <p class="ed-ayuda">${f.tipo === 'abierto' ? 'Sin puerta: se ve el interior blanco y las repisas completas hasta el fondo.' : 'Detrás de la puerta: actívalas en Capas → Repisas para verlas punteadas.'}</p>`;
+        const rincon = esquineroDelRincon(modelo, m, sel.col, sel.fila); // puerta del rincón del space corner
+        const n = rincon ? repisasTrap(rincon) : celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.repisas || 0;
+        return `<div class="ed-repisas"><span>${rincon ? 'Repisas del trapecio' : 'Repisas'}</span><button data-a="rep-" title="Quitar una repisa">−</button><b>${n}</b><button data-a="rep+" title="Agregar una repisa">+</button>
+          ${rincon ? '' : f.tipo !== 'abierto' ? '<button data-a="quitar-puerta">Quitar puerta (sección abierta)</button>' : '<button data-a="poner-puerta">Poner puerta</button>'}</div>
+          <p class="ed-ayuda">${rincon ? 'Van en el compartimento del rincón, repartidas parejo; se ven al abrir la puerta.' : f.tipo === 'abierto' ? 'Sin puerta: se ve el interior blanco y las repisas completas hasta el fondo.' : 'Detrás de la puerta: actívalas en Capas → Repisas para verlas punteadas.'}</p>`;
       })() : ''}
       ${f.tipo === 'puerta_doble' ? (() => {
         const n = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.hojas || 2;
@@ -3949,6 +3950,14 @@ function alClicPanel(e) {
     if (!signo) return;
     const col = cc != null ? +cc : sel.col, fila = ff != null ? +ff : sel.fila;
     const fr = frenteDe(m, col, fila); if (!fr) return;
+    const rincon = esquineroDelRincon(modelo, m, col, fila);
+    if (rincon) { // puerta del rincón del space corner: son las repisas del trapecio
+      const antes = repisasTrap(rincon), ahora = Math.max(0, Math.min(4, antes + (signo === '+' ? 1 : -1)));
+      if (ahora === antes) return aviso(`El trapecio lleva de 0 a 4 repisas.`);
+      cambiar(() => { rincon.repisas_trap = ahora; });
+      aviso(`Repisas del trapecio: ${ahora}. Ábrelas tocando la puerta${!rincon.union && !rincon.brazo_b ? ' (valen para los 2 lados del esquinero)' : ''}. Ctrl+Z deshace.`);
+      return;
+    }
     const n = celdas(m).find((k) => k.col === col && k.fila === fila)?.repisas || 0;
     cambiar(() => { fr.repisas = Math.max(0, Math.min(12, n + (signo === '+' ? 1 : -1))); });
     if (signo === '+' && !capas.repisas && fr.tipo !== 'abierto') aviso('Repisa agregada detrás de la puerta. Activa Capas → Repisas para verla punteada.');

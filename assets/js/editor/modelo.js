@@ -1142,7 +1142,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     const deMaterial = (v) => { const bg = mats.material?.(String(v).replace(/^durolac:/, '')); return bg ? { bg } : null; };
     if (m.tipo === 'esquinero') {
       // lo de adentro y las partes que se mueven: en la vista 3/4, o con puertas abiertas en la vista normal (como los basales)
-      const abre = interior || abrir, adentro = (x) => (abre?.id === x.id ? abre : abre && x.union?.con === abre.id ? { id: x.id, abiertos: [] } : null);
+      const abre = interior || abrir, deSuBrazo = (x) => !!abre && modelo.modulos.some((a) => a.id === abre.id && a.anexo?.brazo && a.anexo.esq === x.id); // al abrir su brazo se ve lo de adentro
+      const adentro = (x) => (abre?.id === x.id ? abre : deSuBrazo(x) ? { id: x.id, abiertos: [] } : abre && x.union?.con === abre.id ? { id: x.id, abiertos: [] } : null);
       const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, deMaterial, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: adentro(m) }; // el que comparte compartimento también muestra su interior
       dibujarEsquinero(G, m, oe);
       if (ver('luces')) for (const L of m.luces || []) if (L) dibujarLuzEsquinero(G, m, L);
