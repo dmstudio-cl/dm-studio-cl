@@ -25,9 +25,9 @@ export function bloquePiezas(m, piezas, ayuda) {
     const nombreMat = pino ? 'Pino tapa' : `${ch ? 'Cholguán ' : ''}${ayuda.nombre(mid)}`;
     const medida = `${cm(p.ancho)} × ${cm(p.alto)} cm`;
     const corte = p.corte && (Math.abs(p.corte.ancho - p.ancho) > .01 || Math.abs(p.corte.alto - p.alto) > .01) ? `corte ${cm(p.corte.ancho)} × ${cm(p.corte.alto)}` : '';
-    const bordes = tablero ? bordesPieza(m, p) : null;
+    const bordes = tablero ? bordesPieza(m, p, ayuda.general) : null;
     // dibujo de la pieza: arriba y abajo son los 2 cantos del ancho; los de los lados, los del alto
-    const canto = (b, pos) => `<button type="button" class="c ${pos}${b.lleva ? ' lleva' : ''}${b.mid ? ' propio' : ''}" data-pzc="${esc(b.clave)}" title="Canto ${NOMBRE_BORDE[b.lado]}${b.mid ? `: ${esc(ayuda.nombre(b.mid))}` : b.lleva ? ': con tapacanto' : ': sin tapacanto'} · tocar para cambiar" aria-label="Canto ${NOMBRE_BORDE[b.lado]}"${b.mid ? ` style="${ayuda.esfera(b.mid)}"` : ''}></button>`;
+    const canto = (b, pos) => `<button type="button" class="c ${pos}${b.lleva ? ' lleva' : ''}${b.mid ? ' propio' : ''}" data-pzc="${esc(b.clave)}" title="Canto ${NOMBRE_BORDE[b.lado]}${b.mid ? `: ${esc(ayuda.nombre(b.mid))}` : b.lleva ? `: tapacanto de ${`${b.mm}`.replace('.', ',')} mm` : ': sin tapacanto'} · tocar para cambiar" aria-label="Canto ${NOMBRE_BORDE[b.lado]}"${b.mid ? ` style="${ayuda.esfera(b.mid)}"` : ''}></button>`;
     const dib = bordes ? `<div class="ed-pz-cantos">${canto(bordes[0], 't')}${canto(bordes[1], 'b')}${canto(bordes[2], 'l')}${canto(bordes[3], 'r')}</div>` : '';
     const medidas = admiteRecorte(clave) ? `<div class="ed-pz-med">${['ancho', 'alto'].map((e) => `<label>${e === 'alto' && planoPieza(m, p) === 'xz' ? 'fondo' : e}<input type="number" step="0.1" min="2" value="${Math.round(p[e] * 10) / 10}" data-pzd="${e}" data-pzk="${esc(clave)}" data-antes="${p[e]}"></label>`).join('')}</div>` : '';
     return `<li class="ed-pz${ayuda.elegida === clave ? ' sel' : ''}">

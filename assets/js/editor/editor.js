@@ -6,7 +6,7 @@ import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtrai
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
-import { despiece, medidaFrente } from './despiece.js';
+import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
 import { PALETA, colorDe, matsColores } from './colores.js';
 import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, unionesL, zocaloL, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
@@ -27,6 +27,8 @@ import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizar
 import { evaluarCubierta } from './cubiertas.js';
 import { optimizarDespiece, optimizarCholguan, svgPlancha, vetaLibre } from './optimizador.js';
 import { descargarImperial, skuDe, bajoMinimo } from './imperial.js';
+import { bloqueElemento, nombreElemento, aplicarElemento } from './elemento.js';
+import { cantoGeneral, claveCantoPrecio, textoMm } from './herrajes.js';
 import { planoHTML } from './plano.js';
 import { vistaZocaloEsq, extremosZocaloEsq, frentesEsquinero, vuelosEsquinero, puntaLibre } from './esquinero.js';
 import { materialCaraZocalo, fijarCaraZocalo, pinturaZocalo, esCholguanZocalo, CARAS_ZOCALO, CARAS_ZOCALO_L, NOMBRES_ZOCALO } from './zocalo.js';
@@ -533,7 +535,23 @@ function escribirRecorte(m, k, campo, v, antes) {
 let despiecePanel = [];
 function bloqueListaPiezas(m) {
   try { despiecePanel = despiece(modelo).piezas; } catch (e) { console.error(e); return ''; }
-  return bloquePiezas(m, despiecePanel, { esc, esfera, nombre: (mid) => (mid === 'frente' ? 'Melamina general' : /^blanc/.test(mid || '') ? 'Blanco' : nombreMaterial(mid) || mid), elegida: claveDeSel()?.k });
+  return bloquePiezas(m, despiecePanel, { esc, esfera, nombre: nombrePieza, general: cantoGeneral(modelo), elegida: claveDeSel()?.k });
+}
+const nombrePieza = (mid) => (mid === 'frente' ? 'Melamina general' : /^blanc/.test(mid || '') ? 'Blanco' : nombreMaterial(mid) || mid);
+// ----- sección «Elemento» del panel izquierdo (dueño, 2026-11-29): las características de la puerta o cajón elegido
+let elementoVisto = null; // la sección que se está mostrando: al elegir otra, el panel se despliega
+function mostrarElemento(m, f, html) {
+  const sec = $('#sec-elemento'), k = `${m.id}|${sel.col}|${sel.fila}`, nombre = nombreElemento(f);
+  let extra = ''; try { extra = bloqueElemento(m, sel.col, sel.fila, f, { esc, esfera, nombre: nombrePieza, catalogo: catalogoTir, modelo, despiece: despiece(modelo) }); } catch (e) { console.error(e); }
+  sec.hidden = false; sec.querySelector('summary').textContent = nombre;
+  $('#elemento').innerHTML = `<div class="ed-props"><p class="tit">${esc(nombreFrente(f))}</p><p class="sub">${esc(m.nombre)} · columna ${sel.col + 1} · ${nombreFila(sel.fila)}</p>${html}${extra}</div>`;
+  if (k !== elementoVisto) { elementoVisto = k; sec.open = true; $('.ed-izq').scrollTop = 0; }
+  const b = $('#elem-abrir'); b.textContent = `${nombre} ›`; b.hidden = !$('.ed-main').classList.contains('izq-cerrado');
+}
+function ocultarElemento() { $('#sec-elemento').hidden = true; $('#elemento').innerHTML = ''; $('#elem-abrir').hidden = true; }
+function abrirElemento() { // despliega el panel izquierdo (sin cambiar lo recordado) y deja la sección a la vista
+  plegarIzquierda(false); $('#sec-elemento').open = true; $('.ed-izq').scrollTop = 0;
+  setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 260);
 }
 // Medidas del mueble cuando se tiene elegida una de sus partes (en el panel del mueble ya están)
 function bloqueMedidas(m) {
@@ -2862,8 +2880,12 @@ let codigosCholguan = null; // colores de cholguán de la configuración (se lee
 let precioPlegable = null;
 let precioDiagonal = null;
 let precioPiston = null; // null = precios sin cargar (sin sesión de GitHub)
+let preciosCanto = null; // herrajes de la configuración, para avisar si falta el precio de un espesor de tapacanto
+// El precio de base es el del blanco de 0,45 mm y el del color de 1 mm; los demás espesores tienen el suyo opcional
+const sinPrecioCanto = (t) => !!preciosCanto && t.mm !== (t.tono === 'blanco' ? .45 : 1) && !(+preciosCanto[claveCantoPrecio(t.tono, t.mm)] > 0);
 function aplicarPrecios(cfg) {
   if (cfg) precioPiston = +cfg.herrajes?.piston_gas || 0;
+  if (cfg) preciosCanto = cfg.herrajes || {};
   if (cfg) precioPlegable = +cfg.herrajes?.bisagra_plegable || 0;
   if (cfg) precioDiagonal = +cfg.herrajes?.bisagra_diagonal || 0;
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
@@ -2947,6 +2969,7 @@ const opciones = (k, label, v, obj, cls = '') =>
 function props() {
   panelLuces();
   const P = $('#props');
+  if (sel?.tipo !== 'frente') { ocultarElemento(); if (!sel) elementoVisto = null; }
   if (!sel) {
     P.innerHTML = `<div class="ed-vacio"><p>Selecciona una pieza en la vista o en las capas.</p>
       <p>Para crear: vista <b>Frente</b> → <b>Dibujar módulo</b> <kbd>M</kbd> y arrastra.<br>Para dividir: <kbd>D</kbd> columnas, <kbd>H</kbd> filas, y clic en un frente.<br>Medidas: arrastra los divisores o escríbelas aquí en cm.</p>
@@ -3149,8 +3172,7 @@ function props() {
     const u = ubicar(m, sel.col, sel.fila), col = u?.columna, f = u?.frente;
     if (!f || esSub(f)) { sel = { tipo: 'modulo', m: m.id }; return props(); }
     const tieneBis = f.tipo === 'puerta' || f.tipo === 'puerta_doble', esc2 = esEscondida(f) && m.tipo !== 'isla', ab = !esc2 && esAbatible(f);
-    h = `<p class="tit">${esc(nombreFrente(f))}</p><p class="sub">Columna ${sel.col + 1} · ${nombreFila(sel.fila)}</p>
-      <div class="ed-campos">
+    h = `<div class="ed-campos">
         ${opciones('f.tipo', 'Tipo', f.tipo, TIPOS_FRENTE, 'ancho2')}
         ${tieneBis && m.tipo !== 'isla' ? opciones('f.escondida', 'Apertura', f.escondida ? '1' : '', { '': 'Normal', 1: 'Escondida (se guarda en un bolsillo)' }, 'ancho2') : ''}
         ${esc2 ? num('f.bolsillo', 'Ancho libre del bolsillo', f.bolsillo || BOLSILLO, { min: 3 }) + num('f.tira', 'Tira: ancho de corte', f.tira || TIRA, { min: 3 }) : ''}
@@ -3187,7 +3209,6 @@ function props() {
         <button data-a="div-h">Dividir en 2 filas</button><button data-a="div-v">Dividir en 2 columnas</button>
         ${u.i < u.frentes.length - 1 ? '<button data-a="unir-abajo">Unir con el de abajo</button>' : ''}
         ${u.padre ? (u.parte < u.padre.columnas.length - 1 ? '<button data-a="unir-der">Unir con la parte de la derecha</button>' : '') : sel.col < m.columnas.length - 1 ? '<button data-a="unir-der">Unir columna con la derecha</button>' : ''}
-        <button data-a="tirador">+ Tirador</button>
         ${m.anexo ? `<button data-a="quitar-seccion-esq" class="peligro">${m.anexo.brazo ? 'Volver a la puerta del esquinero' : 'Quitar toda la sección del esquinero'}${unaSeccion(m) ? ' (Supr)' : ''}</button>` : ''}
       </div>`;
   } else if (sel.tipo === 'tirador') {
@@ -3236,7 +3257,13 @@ function props() {
       ${artefactosDe(m).map((a) => `<button class="ed-fila-art" data-a="ver-art:${a.id}">${ARTEFACTOS[a.tipo].nombre} <small>${cm(a.ancho)} × ${cm(a.fondo)}</small></button>`).join('')}
       <div class="ed-botones"><button data-a="quitar-cubierta" class="peligro">Quitar cubierta</button></div>`;
   }
-  if (['frente', 'cubierta', 'cuerpo', 'modulo', 'soporte'].includes(sel.tipo)) h += bloqueMaterial();
+  if (sel.tipo === 'frente') { // sus características van a la izquierda; aquí queda lo del mueble
+    const f = ubicar(m, sel.col, sel.fila).frente, n = nombreElemento(f);
+    mostrarElemento(m, f, h + bloqueMaterial());
+    h = `<p class="tit">${esc(n)}</p><p class="sub">${esc(m.nombre)}</p><p class="ed-ayuda">Medidas, material, bisagras, tapacanto y tiradores están a la izquierda, en «${esc(n)}».</p>
+      <div class="ed-botones"><button data-a="ver-elemento">‹ Ver sus características</button></div>`;
+  }
+  if (['cubierta', 'cuerpo', 'modulo', 'soporte'].includes(sel.tipo)) h += bloqueMaterial();
   // Con una parte elegida también se ven las medidas del mueble y todas sus piezas (dueño, 2026-11-28)
   if (m && !m.artefacto && ['frente', 'pieza', 'soporte', 'repisa', 'zocalo', 'cubierta', 'div', 'divhoja', 'tirador'].includes(sel.tipo)) h += bloqueMedidas(m) + bloqueListaPiezas(m);
   if (['frente', 'cuerpo', 'modulo', 'repisa', 'cubierta'].includes(sel.tipo) && !m.artefacto) h += bloqueLuces(m);
@@ -3683,7 +3710,7 @@ function aplicarCampo(m, k, v, s = {}) {
   }
 }
 
-$('#props').addEventListener('change', (e) => {
+function alCambiarPanel(e) {
   const pk = e.target.dataset?.pk;
   if (pk && sel) {
     const pl = leerPlantilla(modulo(sel.m)); if (!pl) return;
@@ -3697,6 +3724,10 @@ $('#props').addEventListener('change', (e) => {
   const k = inp.dataset.k;
   const v = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? +inp.value : inp.value;
   const s = { ...sel };
+  if (k.startsWith('el.')) { // sección «Elemento»: bisagras, tapacanto y tiradores
+    cambiar((d) => { const m = d.modulos.find((x) => x.id === s.m); aplicarElemento(d, m, k, v, { ...s, frente: m && s.fila != null ? frenteDe(m, s.col, s.fila) : null }, catalogoTir, modeloCatalogo); });
+    return;
+  }
   if (s.tipo === 'objeto') {
     cambiarObjeto((o) => {
       const c = k.slice(2);
@@ -3760,11 +3791,17 @@ $('#props').addEventListener('change', (e) => {
     return;
   }
   cambiar(() => aplicarCampo(modulo(s.m), k, v, s));
-});
+}
 
 // Botones del panel
-$('#props').addEventListener('click', (e) => {
+function alClicPanel(e) {
+  const canto = e.target.closest('[data-elc]'); // color de un canto, desde la sección «Elemento»
+  if (canto && sel?.m) { elegirMaterialPieza(e, modulo(sel.m), canto.dataset.elc); return; }
   const b = e.target.closest('[data-a]'); if (!b || !sel) return;
+  if (b.dataset.a === 'ver-elemento') { abrirElemento(); return; }
+  if (b.dataset.a.startsWith('el-tir-ver:')) { sel = { tipo: 'tirador', m: sel.m, t: b.dataset.a.slice(11) }; render(); return; }
+  if (b.dataset.a.startsWith('el-tir-quitar:')) { const m = modulo(sel.m), id = b.dataset.a.slice(14); cambiar(() => { m.tiradores = m.tiradores.filter((x) => x.id !== id); }); return; }
+  if (b.dataset.a === 'tirador' && sel.tipo === 'frente') { const m = modulo(sel.m), t = ubicarTirador(m, sel.col, sel.fila, 'barra-128'); cambiar(() => m.tiradores.push(t)); return; }
   if (b.dataset.a === 'desagrupar' || b.dataset.a === 'borrar-cocina') {
     const pl = leerPlantilla(modulo(sel.m)); if (!pl) return;
     const del = (m) => leerPlantilla(m)?.g === pl.g;
@@ -3963,13 +4000,13 @@ $('#props').addEventListener('click', (e) => {
     });
     return;
   }
-  if (a === 'tirador') { const t = ubicarTirador(m, sel.col, sel.fila, 'barra-128'); cambiar(() => m.tiradores.push(t)); sel = { tipo: 'tirador', m: m.id, t: t.id }; render(); return; }
   if (a === 'quitar-cubierta') { cambiar(() => { m.cubierta = false; }); sel = { tipo: 'modulo', m: m.id }; render(); return; }
   const t = m.tiradores.find((x) => x.id === sel.t);
   if (a === 'rot-' || a === 'rot+') cambiar(() => { t.rot = ((+t.rot || 0) + (a === 'rot+' ? -90 : 90) + 360) % 360; });
   if (a === 'centrar') cambiar(() => { t.dx = 0; t.dy = 0; });
   if (a === 'borrar-tirador') { cambiar(() => { m.tiradores = m.tiradores.filter((x) => x.id !== t.id); }); sel = null; render(); }
-});
+}
+for (const id of ['#props', '#elemento']) { $(id).addEventListener('change', alCambiarPanel); $(id).addEventListener('click', alClicPanel); }
 
 // Supr sobre una sección: se une con la de abajo (o la de arriba); si está sola en su parte, con la parte de al lado
 function borrarSeccion(m, col, fila) {
@@ -4121,7 +4158,9 @@ function plegarIzquierda(cerrado) {
   const b = $('#izq-plegar'); $('.ed-main').classList.toggle('izq-cerrado', cerrado);
   b.setAttribute('aria-expanded', String(!cerrado)); b.title = cerrado ? 'Mostrar el panel de capas' : 'Ocultar este panel';
   b.querySelector('.ico').textContent = cerrado ? '›' : '‹'; b.querySelector('.txt').textContent = cerrado ? 'Capas' : 'Ocultar';
+  $('#elem-abrir').hidden = !cerrado || $('#sec-elemento').hidden;
 }
+$('#elem-abrir').addEventListener('click', (e) => { e.stopPropagation(); abrirElemento(); });
 $('#izq-plegar').addEventListener('click', () => {
   const cerrado = !$('.ed-main').classList.contains('izq-cerrado'); plegarIzquierda(cerrado);
   try { localStorage.setItem('dm-editor-izq', cerrado ? '1' : '0'); } catch (e) {}
@@ -4225,10 +4264,10 @@ function abrirDespiece() {
     document.body.append(dlg);
   }
   dlg.querySelector('.ed-dlg-cuerpo').innerHTML = `
-    <p class="ed-ayuda">Calculada con tus reglas de fabricación: cuerpo = profundidad − 3 mm de cholguán; basales sin techo con soportes de 10 cm; aéreos con base, techo y 3 soportes; zócalo y soportes traseros de pino; frentes con 3 mm de luz y 7 cm (con cubierta) o 1 cm menos arriba. La medida de corte descuenta 1 mm por canto con tapacanto. Al publicar se envía con el proyecto y el Worker la cotiza con tus precios.</p>
+    <p class="ed-ayuda">Calculada con tus reglas de fabricación: cuerpo = profundidad − 3 mm de cholguán; basales sin techo con soportes de 10 cm; aéreos con base, techo y 3 soportes; zócalo y soportes traseros de pino; frentes con 3 mm de luz y 7 cm (con cubierta) o 1 cm menos arriba. La medida de corte descuenta el espesor de cada tapacanto (blanco ${textoMm(d.tapacanto_general.blanco)} mm, color ${textoMm(d.tapacanto_general.color)} mm). Las bisagras salen del alto, ancho y espesor de cada puerta. Al publicar se envía con el proyecto y el Worker la cotiza con tus precios.</p>
     <table class="ed-tabla"><thead><tr><th>Tipo</th><th>Material</th><th class="num">Piezas</th><th class="num">Superficie</th></tr></thead><tbody>${filas || '<tr><td colspan="4">Sin muebles.</td></tr>'}</tbody></table>
     <table class="ed-tabla"><tbody>
-      <tr><td>Bisagras de cierre suave</td><td class="num">${d.herrajes.bisagras} (${d.herrajes.bisagras_rectas || 0} rectas · ${d.herrajes.bisagras_semicurvas || 0} semicurvas)</td></tr>
+      <tr><td>Bisagras de cierre suave</td><td class="num">${d.herrajes.bisagras} (${d.herrajes.bisagras_rectas || 0} rectas · ${d.herrajes.bisagras_semicurvas || 0} semicurvas${d.herrajes.bisagras_curvas ? ` · ${d.herrajes.bisagras_curvas} curvas` : ''})</td></tr>
       ${d.herrajes.pistones ? `<tr><td>Pistones a gas (puertas que abren hacia arriba)</td><td class="num">${d.herrajes.pistones}${precioPiston === 0 ? ' · falta su precio en Configuración de precios' : ''}</td></tr>` : ''}
       <tr><td>Pino tapa canteada 1x4 (zócalo y soportes)</td><td class="num">${d.herrajes.pino?.tiras || 0} tira${d.herrajes.pino?.tiras === 1 ? '' : 's'} de 3,2 m · ${(d.herrajes.pino?.metros || 0).toFixed(2)} m</td></tr>
       <tr><td>Correderas telescópicas de cierre suave</td><td class="num">${esc(corr)}</td></tr>
@@ -4244,7 +4283,7 @@ function abrirDespiece() {
           + (br ? `<tr><td>Ejes de barra de acero 3/4" (esquinero)</td><td class="num">${cm(br / 100)} m · ${Math.ceil(br / 600)} barra${br > 600 ? 's' : ''} de 6 m</td></tr>` : '')
           + (pend ? `<tr><td colspan="2" class="ed-ayuda">${pend} esquinero${pend > 1 ? 's' : ''} con precio por confirmar (sin solución elegida o con piezas por definir).</td></tr>` : '');
       })()}
-      <tr><td>Tapacanto (cantos visibles)</td><td class="num">${d.tapacanto_m.toFixed(1)} m${d.tapacanto_blanco_m != null ? ` (${d.tapacanto_blanco_m.toFixed(1)} blanco · ${d.tapacanto_color_m.toFixed(1)} color)` : ''}</td></tr>
+      ${cantosPorColor(modelo, d.piezas).map((t) => `<tr><td>Tapacanto ${esc(t.color === 'frente' ? nombreMat('frente') : nombrePieza(t.color))} de ${textoMm(t.mm)} mm</td><td class="num">${t.m.toFixed(1)} m${sinPrecioCanto(t) ? ` · sin precio propio: se cobra como el de ${t.tono === 'blanco' ? '0,45' : '1'} mm` : ''}</td></tr>`).join('')}
     </tbody></table>
     ${d.cubiertas.length ? `<table class="ed-tabla"><thead><tr><th>Cubierta</th><th class="num">Largo × ancho</th><th class="num">Sacados</th><th>Respaldo</th></tr></thead><tbody>${d.cubiertas.map((c) => `<tr><td>${esc(c.mueble)}</td><td class="num">${cm(c.largo)} × ${cm(c.ancho)} cm${c.ancho < 60 ? ' (cobra 60)' : ''}</td><td class="num">${c.sobrepuestos} sobrep. · ${c.bajo} bajo cub.</td><td>${c.respaldo ? 'Sí' : 'No'}</td></tr>`).join('')}</tbody></table>
       <p class="ed-ayuda">La cubierta se cotiza por m² según el material que elija el cliente (Configuración de precios → Materiales de cubierta): merma, instalación estimada, sacados, respaldo y el margen de cada material.</p>` : ''}
@@ -4262,6 +4301,7 @@ function abrirDespiece() {
             .map((p) => `${p.mueble} · ${p.nombre} ${Math.round(p.corte.ancho * 10)} × ${Math.round(p.corte.alto * 10)} mm`);
           return chicas.length ? `<p class="ed-ayuda ed-err">Imperial no corta bajo 300 × 100 mm. Estas ${chicas.length} se piden al mínimo y se repasan en el taller: ${chicas.map(esc).join('; ')}.</p>` : '';
         })()}
+        ${(() => { const n = d.piezas.filter((p) => p.canto_aparte).length; return n ? `<p class="ed-ayuda">${n} pieza${n > 1 ? 's llevan' : ' lleva'} un tapacanto distinto al de su plancha: en el Excel va${n > 1 ? 'n' : ''} con «[canto …]» en el nombre para elegirlo en el optimizador de Imperial.</p>` : ''; })()}
         ${grupos.some((g) => g.noCaben.length) ? `<p class="ed-ayuda ed-err">Hay piezas más grandes que la plancha: ${grupos.flatMap((g) => g.noCaben).map((p) => esc(`${p.mueble} · ${p.nombre}`)).join(', ')}.</p>` : ''}
         <details><summary>Ver el esquema de corte</summary>${grupos.map((g) => g.tableros.map((t, j) => `<p class="ed-ayuda">${esc(nombreMat(g.material))} · plancha ${j + 1} de ${g.planchas}</p>${svgPlancha(t)}`).join('')).join('')}</details>
         <p class="ed-ayuda" id="imperial-msg"></p>`;

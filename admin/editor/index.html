@@ -72,6 +72,10 @@ permalink: /admin/editor/
 <main class="ed-main">
   <aside class="ed-panel ed-izq">
     <button type="button" id="izq-plegar" class="ed-plegar" aria-expanded="true" title="Ocultar este panel"><span class="ico" aria-hidden="true">‹</span><span class="txt">Ocultar</span></button>
+    <details class="ed-sec" id="sec-elemento" data-sec="elemento" open hidden>
+      <summary>Elemento</summary>
+      <div id="elemento"></div>
+    </details>
     <details class="ed-sec" data-sec="capas" open>
       <summary>Capas</summary>
       <div class="ed-capas" id="capas">
@@ -115,6 +119,7 @@ permalink: /admin/editor/
     <svg class="ed-plano" id="plano" aria-hidden="true"></svg>
     <p class="ed-estado" id="estado"></p>
     <button type="button" id="luces-abrir" class="ed-luces-abrir" aria-controls="luces-tab" hidden>Luces ›</button>
+    <button type="button" id="elem-abrir" class="ed-luces-abrir ed-elem-abrir" aria-controls="elemento" hidden>Puerta ›</button>
     <button type="button" id="sets-mas" class="ed-mas" aria-expanded="false" aria-controls="sets" aria-label="Sets: cajones y puertas" title="Sets: cajones y puertas para armar dentro del mueble" hidden><span aria-hidden="true">+</span></button>
   </section>
 

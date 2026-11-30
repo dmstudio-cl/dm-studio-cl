@@ -2,7 +2,7 @@
 // Formato del template: A3 «SKU» y B3 el SKU de la plancha; G2:M2 «TAPACANTO» y G3 su SKU; fila 4 los títulos
 // CANTIDAD · BASE (largo, mm) · ALTURA (ancho, mm) · NOMBRE · VETA (1 = puede girar, 0 = veta fija) y desde la
 // fila 5 las piezas, con el tapacanto de cada canto en G, I (cantos del largo) y K, M (cantos del ancho): 1 = lleva.
-// Las medidas son las de CORTE: ya descuentan 1 mm por canto con tapacanto (Imperial lo enchapa después).
+// Las medidas son las de CORTE: ya descuentan el espesor de cada canto con tapacanto (Imperial lo enchapa después).
 const SHEETJS = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 let cargando = null;
 const sheetjs = () => (window.XLSX ? Promise.resolve(window.XLSX) : (cargando ||= new Promise((ok, mal) => {
@@ -33,7 +33,8 @@ export function filasImperial(grupo) {
     [base, altura] = aMinimo(base, altura);
     const cb = v ? p.cantos.alto : p.cantos.ancho, ca = v ? p.cantos.ancho : p.cantos.alto; // cantos del largo y del ancho
     const pieza = p.nombre.replace(/\s*\((visible|pino|cholguán)\)/g, '').replace(/^Caja de cajón: /, 'Cajón ').replace(/hoja (\d+) de \d+/, 'hoja $1');
-    const nombre = `${String(p.mueble || '').slice(0, 16)} · ${pieza}`.replace(/\s+/g, ' ').slice(0, 45).trim();
+    const marca = p.canto_aparte ? ` [canto ${p.canto_aparte}]` : ''; // otro tapacanto que el de la plancha: se elige en su optimizador
+    const nombre = `${`${String(p.mueble || '').slice(0, 16)} · ${pieza}`.replace(/\s+/g, ' ').slice(0, 45 - marca.length).trim()}${marca}`;
     // Tapacanto por borde: si la pieza trae edges (sup/inf/izq/der en su propio marco) se usan; si no, se reparte
     // desde los conteos (primero el borde superior/izquierdo). G=Sup, I=Inf (bordes del largo); K=Izq, M=Der (del ancho).
     let g, i, k, m;
