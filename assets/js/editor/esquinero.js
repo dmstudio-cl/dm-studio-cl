@@ -269,11 +269,13 @@ export function repisasTrapecio(g) {
   const { T, W, L, fa, fb, xb, ld } = g, d2 = T * Math.SQRT2, out = {};
   const cA = xb - ld + fa - d2, xDiv = (z) => cA - z;                      // cara de la división 1 hacia su compartimento: x + z = cA
   const u = g.m?.union?.lado; // compartimento compartido: sin costado en ese extremo, la repisa llega al encuentro
-  const zf = fa - 1, xa = u === 'a' ? 0 : (g.ana || T) + .1; // con anexo, desde su costado
+  // brazo partido en columnas: la repisa llega hasta la división que cierra la parte abierta al rincón
+  const hasta = (l) => (g.m?.[`brazo_${l}`] ? +g.m[`brazo_${l}_hasta`] || 0 : 0), ha = hasta('a'), hb = hasta('b');
+  const zf = fa - 1, xa = u === 'a' ? 0 : ha ? g.bra - ha + T / 2 + .1 : (g.ana || T) + .1; // con anexo, desde su costado
   const zA = g.trA; // cara de la trasera del lado 1
   if (xDiv(zf) - .1 - xa > 5) out.A = { pts: [[xa, zA], [xDiv(zA) - .1, zA], [xDiv(zf) - .1, zf], [xa, zf]], corto: xDiv(zf) - .1 - xa, largo: xDiv(zA) - .1 - xa, prof: zf - zA };
   const cB = xb + fa + ld + d2, zDiv = (x) => cB - x;                      // división 2: x + z = cB
-  const xf = xb + 1, zl = u === 'b' ? L : L - (g.anb || T) - .1, xw = W - g.trB;
+  const xf = xb + 1, zl = u === 'b' ? L : hb ? L - g.brb + hb - T / 2 - .1 : L - (g.anb || T) - .1, xw = W - g.trB;
   if (zl - zDiv(xf) - .1 > 5) out.B = { pts: [[xw, zDiv(xw) + .1], [xw, zl], [xf, zl], [xf, zDiv(xf) + .1]], corto: zl - zDiv(xf) - .1, largo: zl - zDiv(xw) - .1, prof: xw - xf };
   return out;
 }

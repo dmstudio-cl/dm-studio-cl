@@ -2,7 +2,7 @@
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { createStage } from '../css3d/engine.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
-import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
+import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
@@ -23,7 +23,7 @@ import { unirModulos } from './unir.js';
 import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
 import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
-import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo } from './vecinos.js';
+import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo } from './vecinos.js';
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
 import { optimizarDespiece, optimizarCholguan, svgPlancha, vetaLibre } from './optimizador.js';
@@ -169,6 +169,13 @@ function normalizar(m) {
     if (!c.frentes?.length) c.frentes = [{ tipo: 'puerta', alto: HU }];
     ajustarFilas(c.frentes, HU, c.ancho);
   });
+  const rincon = m.anexo?.brazo ? puertaDelRincon(modelo, m) : null; // space corner: 1 puerta junto al rincón
+  if (rincon != null) {
+    sincronizarBrazo(modelo, modelo.modulos.find((x) => x.id === m.anexo.esq), m); // cambió lo que queda abierto
+    if ((m.tiradores || []).length) rehacerTiradores(m, rincon, 0);
+    if (sel?.m === m.id && sel.col != null && !ubicar(m, sel.col, sel.fila)) sel = { tipo: 'modulo', m: m.id };
+    setTimeout(() => aviso(`«${m.nombre}»: en un space corner la parte junto al rincón es una sola puerta de todo el alto, sin divisiones, para llegar al trapecio. Ctrl+Z deshace tu último cambio.`), 0);
+  }
   const b = m === cu ? m : cuerpoDe(m).m;
   igualarPuertas(b); // todas las hojas del mueble iguales, salvo que se haya puesto una medida a mano
   const cambios = limitarPuertas(b);
@@ -3213,6 +3220,8 @@ function props() {
           <p class="ed-ayuda">Máximo ${MAX_HOJA} cm por hoja: con ${cm(col.ancho)} cm van al menos ${hojasMin(+col.ancho)}.</p>`;
       })() : ''}
       ${m.anexo?.brazo ? (() => { // brazo de esquinero: 1 o 2 puertas, según prefiera
+        if (modulo(m.anexo.esq)?.solucion === '3' && !u.padre && sel.col === (ladoRincon(m) === 'izq' ? 0 : m.columnas.length - 1)) // space corner: la del rincón es siempre 1
+          return `<p class="ed-ayuda">Space corner: junto al rincón va <b>una puerta</b> de todo el alto (hasta ${MAX_HOJA_BRAZO} cm), sin divisiones, para llegar a todo el trapecio. Si quieres cajones, parte con «Dividir |» y ármalos al otro lado.</p>`;
         const w = +u.columna.ancho; if (esAbatible(f) || w <= MAX_HOJA + .35) return '';
         if (f.tipo === 'puerta_doble' && w <= MAX_HOJA_BRAZO + .35) return `<div class="ed-botones"><button data-a="brazo-una">Dejar 1 sola puerta</button></div><p class="ed-ayuda">Una puerta de ${cm(w)} cm, como la del esquinero (hasta ${MAX_HOJA_BRAZO}): abre desde afuera y el rincón queda abierto.</p>`;
         return f.tipo === 'puerta' && f.una ? '<div class="ed-botones"><button data-a="brazo-dos">Volver a 2 puertas</button></div><p class="ed-ayuda">Con 2 puertas, la del rincón se afirma en una división.</p>' : '';
