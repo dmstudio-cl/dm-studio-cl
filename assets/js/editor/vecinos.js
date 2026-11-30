@@ -276,6 +276,7 @@ export function puertaDelRincon(modelo, m) {
   const izq = ladoRincon(m) === 'izq', bisagra = izq ? 'derecha' : 'izquierda'; // las bisagras, al lado contrario del rincón
   const k = izq ? 0 : m.columnas.length - 1, col = m.columnas[k], max = MAX_HOJA_BRAZO + .35;
   const unaPuerta = (f, alto) => {
+    if (+f.repisas > 0) e.repisas_trap = Math.min(4, Math.round(+f.repisas)); // ahí las repisas son las del trapecio
     Object.assign(f, { tipo: 'puerta', una: true, alto }); if (!esAbatible(f)) f.bisagra = bisagra;
     delete f.hojas; delete f.repisas; delete f.repisas_tipo; delete f.bisagras; delete f.division; return f;
   };
@@ -313,6 +314,15 @@ export function puertaDelRincon(modelo, m) {
     return k;
   }
   return null;
+}
+
+// ¿Esta sección es la puerta del rincón de un space corner? Devuelve su esquinero: ahí las repisas son las del trapecio
+// (no llevan repisas propias, que pedirían una división donde afirmarse; dueño, 2026-11-30)
+export function esquineroDelRincon(modelo, m, col, fila) {
+  const e = m?.anexo?.brazo && modelo.modulos.find((x) => x.id === m.anexo.esq);
+  if (!e || e.solucion !== '3' || col !== (ladoRincon(m) === 'izq' ? 0 : m.columnas.length - 1)) return null;
+  const frentes = m.columnas[col]?.frentes;
+  return fila === 0 && frentes?.length === 1 && (frentes[0].tipo === 'puerta' || frentes[0].tipo === 'puerta_doble') ? e : null;
 }
 
 // Convierte la puerta de un lado en un basal (con la misma puerta de partida, que abre desde el extremo de afuera)
