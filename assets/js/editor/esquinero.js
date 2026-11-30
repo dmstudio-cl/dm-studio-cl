@@ -60,7 +60,7 @@ export function medidasSugeridas(m, sol = m.solucion) {
   const r0 = medidasSugeridasSin(m, sol);
   if (sol !== m.solucion || sol === '3') return r0; // el space corner mete la sección en su largo (achica la puerta lateral)
   const T = (+m.tablero || 15) / 10, c = (w) => (w > 0 ? (sol === '1' ? w - T : w) : 0); // giratoria: el lateral pasa a ser el costado de afuera de la sección
-  return { ancho: r0.ancho + c(+m.anexo_a || 0), profundidad: r0.profundidad + c(+m.anexo_b || 0) }; // tipos 1, 2a y 2b: la sección alarga el lado
+  return { ancho: r0.ancho + c(m.brazo_a ? 0 : +m.anexo_a || 0), profundidad: r0.profundidad + c(m.brazo_b ? 0 : +m.anexo_b || 0) }; // tipos 1, 2a y 2b: la sección alarga el lado
 }
 function medidasSugeridasSin(m, sol) {
   const f0 = m.aereo ? FONDO_AEREO : 58, s = SOLUCIONES[sol], lado = s ? s.lado : 32, fa = +m.fondo_a || f0, fb = +m.fondo_b || f0;
@@ -75,7 +75,7 @@ function medidasSugeridasSin(m, sol) {
 // [brazo 1 (lado A, completo), brazo 2 (resto del lado B)], cada uno { x0, x1, z0, z1 }. Sirve para apoyar artefactos.
 // Vuelos de la cubierta del esquinero (dueño, 2026-11-29): cuánto sale del frente de cada lado (6 cm por defecto) y de la
 // punta de cada lado (0; solo si ahí no hay otro mueble pegado: unión de compartimentos, basal vecino o sección)
-export const puntaLibre = (m, l) => !(m?.union?.lado === l || m?.[`vecino_${l}`] || +m?.[`anexo_${l}`]);
+export const puntaLibre = (m, l) => !(m?.union?.lado === l || m?.[`vecino_${l}`] || (+m?.[`anexo_${l}`] && !m?.[`brazo_${l}`]));
 export function vuelosEsquinero(m) {
   const v = (k, def) => (m?.[k] != null && m[k] !== '' ? Math.max(0, +m[k] || 0) : def);
   return { a: v('vuelo_a', VUELO), b: v('vuelo_b', VUELO), finA: puntaLibre(m, 'a') ? v('vuelo_fin_a', 0) : 0, finB: puntaLibre(m, 'b') ? v('vuelo_fin_b', 0) : 0 };
@@ -99,11 +99,13 @@ export function geoEsquinero(m) {
   // anexo (dueño, 2026-11-26): ancho del basal absorbido dentro de cada lado (solo space corner); el compartimento
   // lateral termina en su costado
   // (dueño, 2026-11-28) en todos los tipos: en el 1, 2a y 2b la sección va después de la hoja y alarga el lado
-  const ana = sol ? Math.max(0, +m.anexo_a || 0) : 0, anb = sol ? Math.max(0, +m.anexo_b || 0) : 0;
+  // brazo armado como basal (dueño, 2026-11-29): reemplaza la hoja, pero por dentro sigue abierto (no corta el interior)
+  const bra = sol && m.brazo_a ? Math.max(0, +m.anexo_a || 0) : 0, brb = sol && m.brazo_b ? Math.max(0, +m.anexo_b || 0) : 0;
+  const ana = sol && !m.brazo_a ? Math.max(0, +m.anexo_a || 0) : 0, anb = sol && !m.brazo_b ? Math.max(0, +m.anexo_b || 0) : 0;
   // trasera de cada lado (dueño, 2026-11-28): cholguán 3 mm (por detrás) o melamina 15 mm (sobre la base). trA: grosor
   // de la del lado 1 (muro de atrás, z = 0); trB: la del lado 2 (muro del costado, x = W)
   const melA = m.trasera_a === 'melamina', melB = m.trasera_b === 'melamina', trA = melA ? T : CHOL, trB = melB ? T : CHOL;
-  return { m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? 7 : 1, X: (x) => (izq ? W - x : x) };
+  return { m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, bra, brb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? 7 : 1, X: (x) => (izq ? W - x : x) };
 }
 
 // Contorno en planta (cuerpo + frentes) en coordenadas locales del mueble
@@ -165,7 +167,7 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
   const { T, L, Z, H, fa, xb, sol, niveles: n, ld } = g, y1 = top ?? H - g.arriba, out = [], gR = luzRincon(g);
   // Pegado a un basal (agrupado en L): el frente se ve continuo, con 3 mm de luz contra la puerta del vecino (dueño, 2026-11-25).
   // Con anexo, la puerta lateral parte 3 mm después de la puerta del anexo.
-  const iA = g.ana ? g.ana + LUZ : m.vecino_a ? LUZ : 0, iB = g.anb ? g.anb + LUZ : m.vecino_b ? LUZ : 0;
+  const iA = g.ana || g.bra ? g.ana + g.bra + LUZ : m.vecino_a ? LUZ : 0, iB = g.anb || g.brb ? g.anb + g.brb + LUZ : m.vecino_b ? LUZ : 0;
   const A = [iA, xb - T - gR], B = [fa + T + gR, L - iB]; // cada hoja llega al rincón con su línea de aire
   const c4 = { ancho: 2, alto: 2 };
   const hoja = (lado, [s0, s1], clase, nombre, tir, extra = {}, y0 = Z, ya = y1) => { if (s1 - s0 > 1) out.push({ lado, s0, s1, corte: s1 - s0, y0, y1: ya, clase, nombre, cantos: c4, tir, ...extra }); };
@@ -241,7 +243,7 @@ export function hojasEditables(m, g = geoEsquinero(m)) {
     const rango = [s.hojas[0], Math.min(s.hojas[1], Math.floor(Math.min(g.fa, g.fb) - 1))];
     const oA = g.ana ? g.ana - g.T : 0, oB = g.anb ? g.anb - g.T : 0; // con sección: el lado la suma
     return { rango, iguales: true, a: A ? A.corte : 0, b: Bf ? Bf.corte : 0, anchoPara: (v) => v + g.fb + g.T + AIRE_GIRO + oA, profundidadPara: (v) => v + g.fa + g.T + AIRE_GIRO + oB }; }
-  return { rango: s.hojas, union: g.sol === '3' ? m.union?.lado || '' : '', a: A ? A.corte : 0, b: Bf ? Bf.corte : 0, anchoPara: (v) => v * nA + g.fb + extra + iA, profundidadPara: (v) => v * nB + g.fa + extra + iB };
+  return { rango: s.hojas, armado: { a: !!g.bra, b: !!g.brb }, union: g.sol === '3' ? m.union?.lado || '' : '', a: A ? A.corte : 0, b: Bf ? Bf.corte : 0, anchoPara: (v) => v * nA + g.fb + extra + iA, profundidadPara: (v) => v * nB + g.fa + extra + iB };
 }
 
 // Divisiones diagonales del space corner (tipo 3), como cualquier división: se dibujan en Planta y en 3D y van en los
@@ -365,34 +367,40 @@ export function dibujarEsquinero(G, m, o) {
   if (o.interior && g.sol) { dibujarInterior(G, m, g, o, fab ? H - g.arriba : H); return; } // vista 3/4: interior y partes que se mueven (sin cubierta)
   if (ver('frentes')) {
     const top = fab ? H - g.arriba : H, fr = frentesEsquinero(m, g, top);
-    const espec = (m.tiradores || []).find((t) => t?.esq); // modelo y color del tirador (del proyecto o del cliente)
-    const def = ver('tiradores') && espec && o.tiradorDef?.(espec.modelo);
     fr.forEach((f, i) => {
       const tex = propio(`esq|${i}`, 'frentes') || M.frente, ref = `${id}|esq|${i}`, y0 = f.y0 + LUZ / 2, y1 = f.y1 - LUZ / 2;
       const l0 = f.tope === 's0' ? 0 : LUZ / 2, l1 = f.tope === 's1' ? 0 : LUZ / 2; // de tope en el rincón: sin luz
       if (f.lado === 'A') B(f.s0 + l0, f.s1 - l1, y0, y1, fa, fa + T, tex, ref);
       else B(xb - T, xb, y0, y1, f.s0 + l0, f.s1 - l1, tex, ref);
-      if (!def || !f.tir) return;
-      const largo = def.largo || 10;
-      let mg = f.tir.horizontal ? largo / 2 + 4 : 3.5;
-      // 2a y 2b (dueño, 2026-11-25): el tirador de cada hoja va donde la otra hoja, al abrir, no lo toca
-      if ((g.sol === '2a' || g.sol === '2b') && f.clase === 'puerta') {
-        const otra = fr.find((o) => o.clase === 'puerta' && o.lado !== f.lado), sale = Math.max(...def.piezas.map((p) => (+p.z || 0) + (+p.d || 0) / 2));
-        if (otra) mg = Math.max(mg, distanciaTirador(otra.corte, luzRincon(g), sale) - luzRincon(g));
-      }
-      const sT = f.tir.en === 'medio' ? (f.s0 + f.s1) / 2 : f.tir.en === 's0' ? f.s0 + mg : f.s1 - mg;
-      // aéreo (dueño, 2026-11-25): el tirador va en la esquina inferior de la puerta (solo en el modelo; en el taller se ajusta)
-      const yT = f.tir.horizontal ? y1 - Math.min(5, (y1 - y0) / 3) : g.aereo ? Math.min(y1 - largo / 2 - 2, y0 + largo / 2 + 4) : Math.max(y0 + largo / 2 + 2, y1 - largo / 2 - 4);
-      const rz = f.tir.horizontal || espec.modelo?.startsWith?.('boton') ? 0 : 90;
-      const gt = f.lado === 'A' ? G.group({ x: g.X(sT), y: yT, z: fa + T, rz }) : G.group({ x: g.X(xb - T), y: yT, z: sT, ry: g.izq ? 90 : -90, rz });
-      const piezas = espec.modelo === 'perfil' ? def.piezas.map((p) => ({ ...p, w: (f.s1 - f.s0) * .96 })) : def.piezas;
-      for (const p of piezas) gt.box({ ...p, tex: { bg: o.colorTirador?.(espec.color) || '#151312' }, ref: `${id}|esq|${i}` });
+      dibujarTirador(G, m, g, o, fr, f, ref);
     });
   }
   if (ver('cubierta') && m.cubierta) { // cubierta en L: el lado A completo y el resto del lado B
     const tex = propio('cubierta') || M.cubierta, u = vuelosEsquinero(m), f = fa + T + u.a;
     B(-u.finA, W, H, H + CT, 0, f, tex, `${id}|cubierta`); B(xb - T - u.b, W, H, H + CT, f, L + u.finB, tex, `${id}|cubierta`);
   }
+}
+
+// Tirador de una hoja o frente de cajón. G puede ser el grupo que se mueve con ella: `de` es el origen de ese grupo
+function dibujarTirador(G, m, g, o, fr, f, ref, de = { x: 0, y: 0, z: 0 }) {
+  const { T, fa, xb } = g, espec = (m.tiradores || []).find((t) => t?.esq); // modelo y color (del proyecto o del cliente)
+  const def = o.ver('tiradores') && espec && o.tiradorDef?.(espec.modelo);
+  if (!def || !f.tir) return;
+  const y0 = f.y0 + LUZ / 2, y1 = f.y1 - LUZ / 2, largo = def.largo || 10;
+  let mg = f.tir.horizontal ? largo / 2 + 4 : 3.5;
+  // 2a y 2b (dueño, 2026-11-25): el tirador de cada hoja va donde la otra hoja, al abrir, no lo toca
+  if ((g.sol === '2a' || g.sol === '2b') && f.clase === 'puerta') {
+    const otra = fr.find((x) => x.clase === 'puerta' && x.lado !== f.lado), sale = Math.max(...def.piezas.map((p) => (+p.z || 0) + (+p.d || 0) / 2));
+    if (otra) mg = Math.max(mg, distanciaTirador(otra.corte, luzRincon(g), sale) - luzRincon(g));
+  }
+  const sT = f.tir.en === 'medio' ? (f.s0 + f.s1) / 2 : f.tir.en === 's0' ? f.s0 + mg : f.s1 - mg;
+  // aéreo (dueño, 2026-11-25): el tirador va en la esquina inferior de la puerta (solo en el modelo; en el taller se ajusta)
+  const yT = f.tir.horizontal ? y1 - Math.min(5, (y1 - y0) / 3) : g.aereo ? Math.min(y1 - largo / 2 - 2, y0 + largo / 2 + 4) : Math.max(y0 + largo / 2 + 2, y1 - largo / 2 - 4);
+  const rz = f.tir.horizontal || espec.modelo?.startsWith?.('boton') ? 0 : 90;
+  const en = (x, z, extra) => G.group({ x: x - de.x, y: yT - de.y, z: z - de.z, rz, ...extra });
+  const gt = f.lado === 'A' ? en(g.X(sT), fa + T) : en(g.X(xb - T), sT, { ry: g.izq ? 90 : -90 });
+  const piezas = espec.modelo === 'perfil' ? def.piezas.map((p) => ({ ...p, w: (f.s1 - f.s0) * .96 })) : def.piezas;
+  for (const p of piezas) gt.box({ ...p, tex: { bg: o.colorTirador?.(espec.color) || '#151312' }, ref });
 }
 
 // ----- vista fija 3/4 del interior (dueño, 2026-11-22/25) -----
@@ -453,17 +461,25 @@ function bandejaRecortada(r, kx, kz, espejo) {
 export const repisasL = (m) => Math.max(0, Math.min(4, Math.round(m.repisas_l ?? 1)));
 // Space corner (dueño, 2026-11-26): repisas de cada compartimento en trapecio (0 a 4; 1 por defecto)
 export const repisasTrap = (m) => Math.max(0, Math.min(4, Math.round(m.repisas_trap ?? 1)));
+// Alto útil para repisas en los lados pedidos: en un brazo armado, solo lo que queda abierto al rincón (null = no cabe)
+export function ventana(g, lados) {
+  let y0 = g.Z + g.T, y1 = g.yTop;
+  for (const l of lados) { const v = g.m?.[`brazo_${l}`] ? g.m[`brazo_${l}_libre`] : null; if (!v) continue; if (!v.length) return null; y0 = Math.max(y0, v[0]); y1 = Math.min(y1, v[1]); }
+  return y1 - y0 >= 8 ? [y0, y1] : null;
+}
 export function nivelesL(g, n = repisasL(g.m || {})) {
-  const y0 = g.Z + g.T, y1 = g.yTop;
+  const v = ventana(g, ['a', 'b']); if (!v) return [];
+  const [y0, y1] = v;
   return Array.from({ length: n }, (_, i) => y0 + (y1 - y0) * (i + 1) / (n + 1));
 }
 function dibujarInterior(G, m, g, o, top) {
   const { T, W, L, H, Z, fa, xb, izq, sol } = g, id = m.id, { M, propio } = o, MC = propio('esq|repisa', 'cuerpo') || M.cuerpo; // interior: repisas y bandejas (su material propio, si se le soltó uno)
   const abiertos = o.interior.abiertos || [], sx = izq ? -1 : 1; // sx: las x locales se reflejan con el rincón a la izquierda
+  const esta = (k) => abiertos.includes(k) || abiertos.includes('*');
   const tf = (p) => `translate3d(${p.x}em, ${-p.y}em, ${p.z}em) rotateY(${p.ry || 0}deg) rotateZ(0deg)`;
   const anim = (key, base, abierto, dur) => { // grupo que se mueve entre cerrado y abierto
-    const p = abiertos.includes(key) ? abierto : base, gr = G.group({ x: p.x, y: p.y, z: p.z, ry: p.ry || 0 });
-    Object.assign(gr.el.dataset, { esqAnim: key, cerrado: tf(base), abierto: tf(abierto) });
+    const p = esta(key) ? abierto : base, gr = G.group({ x: p.x, y: p.y, z: p.z, ry: p.ry || 0 });
+    Object.assign(gr.el.dataset, { esqAnim: key, esqMod: id, cerrado: tf(base), abierto: tf(abierto) });
     gr.el.style.transition = `transform ${dur}s ease-in-out`;
     return gr;
   };
@@ -478,17 +494,17 @@ function dibujarInterior(G, m, g, o, top) {
     // puerta compartida colgada del otro extremo (bisagra en la otra diagonal)
     if (f.central && f.bisagra === (f.lado === 'A' ? 's1' : 's0')) {
       const w = f.s1 - f.s0 - .3;
-      if (f.lado === 'A') { const gr = anim(key, { x: g.X(f.s1), y: 0, z: fa + T }, { x: g.X(f.s1), y: 0, z: fa + T, ry: 110 * sx }, 1.1); caja(gr, 0, -sx * w, y0, y1, -T, 0, MF(i), ref(key)); }
-      else { const gr = anim(key, { x: g.X(xb - T), y: 0, z: f.s0 }, { x: g.X(xb - T), y: 0, z: f.s0, ry: -110 * sx }, 1.1); gr.box({ w: T, h: y1 - y0, d: w, x: sx * T / 2, y: (y0 + y1) / 2, z: w / 2, tex: MF(i), ref: ref(key) }); }
+      if (f.lado === 'A') { const b = { x: g.X(f.s1), y: 0, z: fa + T }, gr = anim(key, b, { ...b, ry: 110 * sx }, 1.1); caja(gr, 0, -sx * w, y0, y1, -T, 0, MF(i), ref(key)); dibujarTirador(gr, m, g, o, fr, f, ref(key), b); }
+      else { const b = { x: g.X(xb - T), y: 0, z: f.s0 }, gr = anim(key, b, { ...b, ry: -110 * sx }, 1.1); gr.box({ w: T, h: y1 - y0, d: w, x: sx * T / 2, y: (y0 + y1) / 2, z: w / 2, tex: MF(i), ref: ref(key) }); dibujarTirador(gr, m, g, o, fr, f, ref(key), b); }
       return;
     }
     const abre = f.central ? 110 : ABRE; // en una diagonal no se abre tanto como en un costado
     if (f.lado === 'A') { // bisagra en s0 (lado del lateral 1), cara de afuera en z = fa + T
-      const gr = anim(key, { x: g.X(f.s0), y: 0, z: fa + T }, { x: g.X(f.s0), y: 0, z: fa + T, ry: -abre * sx }, 1.1);
-      caja(gr, 0, sx * (f.s1 - f.s0 - .3), y0, y1, -T, 0, MF(i), ref(key));
+      const b = { x: g.X(f.s0), y: 0, z: fa + T }, gr = anim(key, b, { ...b, ry: -abre * sx }, 1.1);
+      caja(gr, 0, sx * (f.s1 - f.s0 - .3), y0, y1, -T, 0, MF(i), ref(key)); dibujarTirador(gr, m, g, o, fr, f, ref(key), b);
     } else { // bisagra en s1 (lado del lateral 2), cara de afuera en x = xb − T
-      const gr = anim(key, { x: g.X(xb - T), y: 0, z: f.s1 }, { x: g.X(xb - T), y: 0, z: f.s1, ry: abre * sx }, 1.1);
-      gr.box({ w: T, h: y1 - y0, d: f.s1 - f.s0 - .3, x: sx * T / 2, y: (y0 + y1) / 2, z: -(f.s1 - f.s0 - .3) / 2, tex: MF(i), ref: ref(key) });
+      const b = { x: g.X(xb - T), y: 0, z: f.s1 }, gr = anim(key, b, { ...b, ry: abre * sx }, 1.1);
+      gr.box({ w: T, h: y1 - y0, d: f.s1 - f.s0 - .3, x: sx * T / 2, y: (y0 + y1) / 2, z: -(f.s1 - f.s0 - .3) / 2, tex: MF(i), ref: ref(key) }); dibujarTirador(gr, m, g, o, fr, f, ref(key), b);
     }
   };
   // puerta doble plegable: la primera hoja gira en el costado y la segunda, unida a ella en el rincón, se dobla encima
@@ -496,8 +512,8 @@ function dibujarInterior(G, m, g, o, top) {
     const iA = fr.findIndex((f) => f.lado === 'A'), iB = fr.findIndex((f) => f.lado === 'B'), a = fr[iA], b = fr[iB]; if (!a || !b) return;
     const y0 = a.y0 + .15, y1 = a.y1 - .15, enB = g.m?.bisagra_en === 'b', R = ref('pl'), z = fa + T;
     const hija = (padre, base, abierto) => { // grupo dentro de otro: se mueve con él y además se dobla
-      const p = abiertos.includes('pl') ? abierto : base, gr = padre.group({ x: p.x, y: p.y, z: p.z, ry: p.ry || 0 });
-      Object.assign(gr.el.dataset, { esqAnim: 'pl', cerrado: tf(base), abierto: tf(abierto) }); gr.el.style.transition = 'transform 1.3s ease-in-out';
+      const p = esta('pl') ? abierto : base, gr = padre.group({ x: p.x, y: p.y, z: p.z, ry: p.ry || 0 });
+      Object.assign(gr.el.dataset, { esqAnim: 'pl', esqMod: id, cerrado: tf(base), abierto: tf(abierto) }); gr.el.style.transition = 'transform 1.3s ease-in-out';
       return gr;
     };
     const tabla = (gr, x0, x1, z0, z1, i) => gr.box({ w: Math.abs(x1 - x0), h: y1 - y0, d: z1 - z0, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, tex: MF(i), ref: R });
@@ -505,12 +521,12 @@ function dibujarInterior(G, m, g, o, top) {
       const gr = anim('pl', { x: g.X(a.s0), y: 0, z }, { x: g.X(a.s0), y: 0, z, ry: -100 * sx }, 1.3), union = sx * (xb - T - a.s0);
       tabla(gr, 0, sx * (a.s1 - a.s0), -T, 0, iA);
       const gb = hija(gr, { x: union, y: 0, z: 0 }, { x: union, y: 0, z: 0, ry: -88 * sx });
-      tabla(gb, 0, sx * T, b.s0 - z, b.s1 - z - .3, iB);
+      tabla(gb, 0, sx * T, b.s0 - z, b.s1 - z - .3, iB); dibujarTirador(gb, m, g, o, fr, b, R, { x: g.X(a.s0) + union, y: 0, z });
     } else { // abre desde el lado 2
       const gr = anim('pl', { x: g.X(xb - T), y: 0, z: b.s1 }, { x: g.X(xb - T), y: 0, z: b.s1, ry: 100 * sx }, 1.3), union = z - b.s1;
       tabla(gr, 0, sx * T, -(b.s1 - b.s0), 0, iB);
       const ga = hija(gr, { x: 0, y: 0, z: union }, { x: 0, y: 0, z: union, ry: 88 * sx });
-      tabla(ga, sx * (a.s0 - (xb - T) + .3), sx * (a.s1 - (xb - T)), -T, 0, iA);
+      tabla(ga, sx * (a.s0 - (xb - T) + .3), sx * (a.s1 - (xb - T)), -T, 0, iA); dibujarTirador(ga, m, g, o, fr, a, R, { x: g.X(xb - T), y: 0, z: b.s1 + union });
     }
   };
   const yIn = Z + T, yTop = g.yTop; // interior útil: sobre la base y bajo la barra (en el aéreo, bajo el techo)
@@ -528,6 +544,7 @@ function dibujarInterior(G, m, g, o, top) {
     fr.forEach((f, i) => { // cada hoja con su ref: el clic en una la hace dar la vuelta hacia el otro lado
       if (f.lado === 'A') caja(gr, g.X(f.s0 + .15) - cx, g.X(f.s1) - cx, f.y0 + .15, f.y1 - .15, fa - b.cz, fa + T - b.cz, MF(i), `${ref('giro')}|A`);
       else caja(gr, g.X(xb - T) - cx, g.X(xb) - cx, f.y0 + .15, f.y1 - .15, f.s0 - b.cz, f.s1 - .15 - b.cz, MF(i), `${ref('giro')}|B`);
+      dibujarTirador(gr, m, g, o, fr, f, `${ref('giro')}|${f.lado}`, { x: cx, y: 0, z: b.cz });
     });
   }
   if (sol === '2a' || sol === '2b' || sol === '2c') {
@@ -540,7 +557,11 @@ function dibujarInterior(G, m, g, o, top) {
     };
     if (sol !== '2b') { // repisas fijas en L, repartidas parejo en el alto (se agregan o se quitan en el panel)
       for (const y of nivelesL(g)) { repisa(g.ana || T, W - g.trB, y, g.trA, fa - .3, 0, e); repisa(xb, W - g.trB, y, fa - .3, L - (g.anb || T), e, 0); }
-    } else { const y1 = yIn + (yTop - yIn) / 3, y2 = yIn + 2 * (yTop - yIn) / 3; repisa(g.ana || T, W - g.trB, y1, g.trA, fa - .3, 0, e); repisa(xb, W - g.trB, y2, g.trA, L - (g.anb || T), e, 0); }
+    } else {
+      const va = ventana(g, ['a']), vb = ventana(g, ['b']);
+      if (va) repisa(g.ana || T, W - g.trB, va[0] + (va[1] - va[0]) / 3, g.trA, fa - .3, 0, e);
+      if (vb) repisa(xb, W - g.trB, vb[0] + 2 * (vb[1] - vb[0]) / 3, g.trA, L - (g.anb || T), e, 0);
+    }
   }
   if (sol === '3') {
     const k = cajonSpaceCorner(g), sale = 45, dx = -sale / Math.SQRT2 * sx, dz = sale / Math.SQRT2; // sale en diagonal hacia la habitación
@@ -556,12 +577,13 @@ function dibujarInterior(G, m, g, o, top) {
     const rt = repisasTrapecio(g); // repisas en trapecio de los compartimentos (repartidas parejo), con contorno negro en los cantos que se ven
     // el lado de un compartimento compartido lleva las repisas del dueño (una sola pieza: cada uno dibuja su mitad)
     const nDe = (l) => (m.union && !m.union.dueno && m.union.lado === l ? +m.union.repisas || 0 : repisasTrap(m)), nA = nDe('a'), nB = nDe('b');
-    for (let i = 1; i <= nA; i++) {
-      const ym = yIn + ((yTop - yIn) * i) / (nA + 1);
+    const va = ventana(g, ['a']), vb = ventana(g, ['b']);
+    for (let i = 1; va && i <= nA; i++) {
+      const ym = va[0] + ((va[1] - va[0]) * i) / (nA + 1);
       if (rt.A) { const [a, b, c, d] = rt.A.pts; placa(G, [a, [b[0] + e, b[1]], [c[0] + e, c[1] + e], [d[0], d[1] + e]], ym + T / 2 - .15, NEG, `${id}|esq|int`); placa(G, rt.A.pts, ym + T / 2, MC, `${id}|esq|int`); }
     }
-    for (let i = 1; i <= nB; i++) {
-      const ym = yIn + ((yTop - yIn) * i) / (nB + 1);
+    for (let i = 1; vb && i <= nB; i++) {
+      const ym = vb[0] + ((vb[1] - vb[0]) * i) / (nB + 1);
       if (rt.B) { const [a, b, c, d] = rt.B.pts; placa(G, [[a[0], a[1] - e], b, [c[0] - e, c[1]], [d[0] - e, d[1] - e]], ym + T / 2 - .15, NEG, `${id}|esq|int`); placa(G, rt.B.pts, ym + T / 2, MC, `${id}|esq|int`); }
     }
     for (let i = 0; i < g.niveles; i++) {
@@ -570,6 +592,7 @@ function dibujarInterior(G, m, g, o, top) {
       const y0 = fA.y0 + .15, y1 = fA.y1 - .15, ac = Math.max(6, y1 - y0 - 2), yb = y0 + 1;
       caja(gr, g.X(fA.s0 + .15), g.X(fA.s1), y0, y1, fa, fa + T, MF(fr.indexOf(fA)), ref(key));
       caja(gr, g.X(xb - T), g.X(xb), y0, y1, fB.s0, fB.s1 - .15, MF(fr.indexOf(fB)), ref(key));
+      dibujarTirador(gr, m, g, o, fr, fA, ref(key)); dibujarTirador(gr, m, g, o, fr, fB, ref(key));
       // caja: laterales en diagonal y traseras en flecha
       for (const [p, largo] of [[k.pa, k.latA], [k.pb, k.latB]]) {
         const gl = gr.group({ x: g.X(p[0] + largo / 2 / Math.SQRT2), y: 0, z: p[1] - largo / 2 / Math.SQRT2, ry: 45 * sx });
@@ -672,13 +695,13 @@ export function despieceEsquinero(m, ctx) {
     const cuantas = (v) => (v == null || v === '' ? 2 : Math.max(0, Math.round(+v) || 0));
     ficha.bisagras_165 = cuantas(m.bis_mueble); ficha.bisagras_plegables = cuantas(m.bis_hojas);
   }
-  if (sol === '2a' || sol === '2c') for (let i = 0; i < repisasL(m); i++) { // repisas en L (cantidad en el panel)
+  if (sol === '2a' || sol === '2c') for (let i = 0; i < (ventana(g, ['a', 'b']) ? repisasL(m) : 0); i++) { // repisas en L (cantidad en el panel)
     add('esq|repisa', `Repisa fija en L ${i + 1} (se pide rectangular; calado en el taller)`, mat('esq|repisa', cuerpo), r1(ri), r1(rj), undefined, 'tablero',
       { nota: `Calado: quitar ${r1(xb - iA)} × ${r1(L - fa - iB)} cm en el rincón del frente`, tapacanto_taller: r1(xb - iA + L - fa - iB) });
   }
   if (sol === '2b') {
-    add('esq|repisa', 'Repisa recta del lado 1 (más abajo)', mat('esq|repisa', cuerpo), r1(ri), r1(fa - trA - .2), { ancho: 1, alto: 0 });
-    add('esq|repisa', 'Repisa recta del lado 2 (más arriba)', mat('esq|repisa', cuerpo), r1(rj), r1(fb - trB - .2), { ancho: 1, alto: 0 });
+    if (ventana(g, ['a'])) add('esq|repisa', 'Repisa recta del lado 1 (más abajo)', mat('esq|repisa', cuerpo), r1(ri), r1(fa - trA - .2), { ancho: 1, alto: 0 });
+    if (ventana(g, ['b'])) add('esq|repisa', 'Repisa recta del lado 2 (más arriba)', mat('esq|repisa', cuerpo), r1(rj), r1(fb - trB - .2), { ancho: 1, alto: 0 });
   }
   if (sol === '3') {
     const k = cajonSpaceCorner(g), n = g.niveles, div = mat('cuerpo', cuerpoDef);
@@ -690,6 +713,7 @@ export function despieceEsquinero(m, ctx) {
     // del frente se hacen en el taller
     const rt = repisasTrapecio(g);
     if (u) delete rt[u.lado.toUpperCase()]; // la del lado compartido va aparte, en una sola pieza
+    for (const l of ['a', 'b']) if (!ventana(g, [l])) delete rt[l.toUpperCase()]; // brazo armado sin nada abierto: sin repisa
     const pl = placaTrapecios(g, rt);
     if (u?.dueno) for (let i = 0; i < repisasTrap(m); i++) { // repisa isósceles: la mitad propia más la del otro, con 1 mm de juego en cada diagonal
       const atras = r1(propio.atras + +u.atras - .2), frenteR = r1(propio.frente + +u.frente - .2);

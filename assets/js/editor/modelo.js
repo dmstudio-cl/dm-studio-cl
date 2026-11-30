@@ -29,6 +29,7 @@ import { esSub, frenteDe, recorrer, codigoDivision } from './secciones.js';
 export const T = 1.5;     // espesor de tablero por defecto: melamina de 15 mm
 export const tablero = (m) => (+m?.tablero || 15) / 10; // espesor del módulo en cm (15 o 18 mm)
 export const MAX_HOJA = 45; // ancho máximo de una hoja de puerta (cm): más ancha daña las bisagras
+export const MAX_HOJA_BRAZO = 60; // en el brazo de un esquinero se puede pedir 1 sola puerta hasta este ancho (como la del esquinero)
 // Hojas de una sección con puertas (puerta_doble): al menos 2 y las necesarias para no pasar de 45 cm cada una
 export const hojasMin = (w) => Math.max(2, Math.ceil(w / MAX_HOJA - 1e-6));
 export const hojasDe = (fr, w) => Math.max(hojasMin(w), Math.round(+fr?.hojas || 0));
@@ -230,7 +231,52 @@ export function celdas(m) {
     });
     x0 += cw;
   });
+  if (esBrazo(m)) { // lo que se afirma del lado del rincón termina en su división, antes del final del brazo
+    const der = ladoRincon(m) === 'der', n = insetBrazo(m);
+    for (const c of n ? out : []) {
+      const f = frenteDe(m, c.col, c.fila);
+      if (!(der ? c.x1 > W - .05 : c.x0 < .05) || !apoyaRincon(m, f)) continue;
+      if (der) c.x1 -= n; else c.x0 += n;
+      c.w = c.x1 - c.x0; c.x = c.x0 + c.w / 2; if (c.tipo === 'puerta_doble') c.hojas = hojasDe(f, c.w);
+    }
+  }
   return out;
+}
+// ----- brazo de un esquinero armado como basal (dueño, 2026-11-29) -----
+// La puerta de ese lado pasa a ser un mueble con las reglas de un basal. Del lado del rincón no tiene costado: donde algo
+// necesita afirmarse (cajón, hueco, 2 hojas o una puerta con la bisagra a ese lado) lleva una división solo en esa fila, con
+// la horizontal fija debajo o encima; el resto queda abierto al rincón. Los cajones dejan el espacio para no topar con el
+// tirador de la otra puerta, tapado con una tira del color del frente.
+export const esBrazo = (m) => !!m?.anexo?.brazo;
+export const ladoRincon = (m) => (m.anexo.fuera === 'izq' ? 'der' : 'izq');
+// Desde el final del brazo hasta el centro de la división. «franja» = del canto del cajón a la puerta del otro brazo.
+// Sin franja (space corner: el cajón vecino va en el mismo plano) es 0: la división va al ras del final, como un costado
+export function insetBrazo(m) {
+  const T = tablero(m), franja = m.franja != null && m.franja !== '' ? Math.max(0, +m.franja || 0) : +m.anexo?.franja || 0;
+  return franja > 0 ? Math.max(T / 2, Math.round((franja - (+m.anexo?.rincon || .3) - .15) * 10) / 10) : 0;
+}
+export function apoyaRincon(m, fr) {
+  const der = ladoRincon(m) === 'der';
+  if (esSub(fr)) { const c = fr.columnas[der ? fr.columnas.length - 1 : 0]; return (c.frentes || []).some((f) => apoyaRincon(m, f)); }
+  if (esAbatible(fr)) return false; // cuelga de arriba o de abajo
+  const tipo = fr?.tipo || 'puerta';
+  return tipo !== 'puerta' || fr?.bisagra === (der ? 'derecha' : 'izquierda') || +fr?.repisas > 0; // sus repisas necesitan dónde apoyarse
+}
+// Divisiones verticales del brazo (una por cada tramo que se afirma) y su tira de ajuste: { i, x, y0, y1, piso, tope, tira }
+export function apoyosBrazo(m) {
+  if (!esBrazo(m)) return [];
+  const b = cuerpoDe(m).m, Z = +b.zocalo || 0, H = +b.alto, W = +b.ancho, T = tablero(b), der = ladoRincon(b) === 'der', n = insetBrazo(b);
+  const borde = der ? W - n : n, x = n ? borde : der ? W - T / 2 : T / 2; // borde de las secciones que se afirman y centro de la división
+  const hs = divisionesH(m), corte = (y) => hs.some((d) => Math.abs(d.y - y) < .05 && (der ? d.x1 > x - .05 : d.x0 < x + .05));
+  const tramos = [];
+  for (const c of celdas(m).filter((k) => Math.abs((der ? k.x1 : k.x0) - borde) < .05 && apoyaRincon(b, frenteDe(b, k.col, k.fila))).sort((p, q) => p.y0 - q.y0)) {
+    const u = tramos[tramos.length - 1];
+    if (u && Math.abs(u.y1 - c.y0) < .05 && !corte(c.y0)) u.y1 = c.y1; else tramos.push({ y0: c.y0, y1: c.y1 });
+  }
+  return tramos.map((t, i) => {
+    const piso = t.y0 <= Z + .05, tope = t.y1 >= H - .05;
+    return { i, x, der, piso, tope, y0: piso ? Z + T : t.y0 + (corte(t.y0) ? T / 2 : 0), y1: tope ? H : t.y1 - (corte(t.y1) ? T / 2 : 0), fy0: t.y0, fy1: t.y1, tira: n ? Math.round((n - .15) * 10) / 10 : 0 };
+  });
 }
 
 // ----- luces LED (ilusión en CSS: una tira que brilla y un halo con degradado que suma luz) -----
@@ -370,6 +416,7 @@ export function claveDePieza(sub) {
   else if (/^soporte\|(atras|anclaje)$/.test(k)) k = `soporte_${k.slice(8)}`; // soportes traseros (pino): con una melamina pasan a melamina 15 mm
   else if (/^esq34\|giro\|bandeja$/.test(k)) k = 'esq|bandeja'; // bandejas de la puerta giratoria
   else if (/^cuerpo\|dv\d+$/.test(k)) k = `div|${k.match(/\d+$/)[0]}`; // división vertical entre columnas
+  else if (/^cuerpo\|brt?\d+$/.test(k)) k = `brazo|${k.includes('brt') ? 'tira' : ''}${k.match(/\d+$/)[0]}`; // brazo de esquinero: su división y su tira
   else if (/^f\|\d+\|\d+\|h\d+$/.test(k)) k = k.replace(/\|h\d+$/, ''); // una hoja: el frente de su sección
   else if (k === 'esq|int') k = 'esq|repisa'; // repisas y bandejas del esquinero
   return k;
@@ -559,8 +606,16 @@ export function divisionesH(m) {
     if (n.ultima) continue;
     const s = filas.find((o) => o.col === n.col && o.fila === n.fila + 1); if (!s) continue;
     // entre dos filas va división fija si alguna es abierta o está dividida en partes (ahí se afirma la vertical corta)
-    const def = esSub(n.fr) || esSub(s.fr) || esEscondida(n.fr) || esEscondida(s.fr) || n.fr.tipo === 'abierto' || s.fr.tipo === 'abierto' || (esIsla(b) && (puertas(n.fr) || puertas(s.fr)));
-    if (n.fr.division ?? def) out.push({ col: n.col, fila: n.fila, y: n.y0, x0: n.x0, x1: n.x0 + n.w, def });
+    let x0 = n.x0, x1 = n.x0 + n.w, brazo = false;
+    if (esBrazo(b) && (ladoRincon(b) === 'der' ? x1 > +b.ancho - .05 : x0 < .05)) { // en un brazo, la fila que se afirma sobre una abierta (o bajo ella)
+      const p = apoyaRincon(b, n.fr), q = apoyaRincon(b, s.fr), T = tablero(b), k = insetBrazo(b);
+      brazo = p !== q;
+      if (p || q) { // llega hasta debajo de la división del rincón
+        if (ladoRincon(b) === 'der') x1 = k ? Math.min(x1, +b.ancho - k + T) : +b.ancho + T; else x0 = k ? Math.max(x0, k - T) : -T;
+      }
+    }
+    const def = brazo || esSub(n.fr) || esSub(s.fr) || esEscondida(n.fr) || esEscondida(s.fr) || n.fr.tipo === 'abierto' || s.fr.tipo === 'abierto' || (esIsla(b) && (puertas(n.fr) || puertas(s.fr)));
+    if (n.fr.division ?? def) out.push({ col: n.col, fila: n.fila, y: n.y0, x0, x1, def });
   }
   return out;
 }
@@ -1075,7 +1130,9 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     const propioE = (...claves) => { for (const k of claves) { const mid = m.materiales?.[k]; const bg = mid && mats.material?.(mid); if (bg) return { bg }; } return null; };
     const deMaterial = (v) => { const bg = mats.material?.(String(v).replace(/^durolac:/, '')); return bg ? { bg } : null; };
     if (m.tipo === 'esquinero') {
-      const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, deMaterial, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: interior?.id === m.id ? interior : interior && m.union?.con === interior.id ? { id: m.id, abiertos: [] } : null }; // el que comparte compartimento también muestra su interior
+      // lo de adentro y las partes que se mueven: en la vista 3/4, o con puertas abiertas en la vista normal (como los basales)
+      const abre = interior || abrir, adentro = (x) => (abre?.id === x.id ? abre : abre && x.union?.con === abre.id ? { id: x.id, abiertos: [] } : null);
+      const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, deMaterial, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: adentro(m) }; // el que comparte compartimento también muestra su interior
       dibujarEsquinero(G, m, oe);
       if (ver('luces')) for (const L of m.luces || []) if (L) dibujarLuzEsquinero(G, m, L);
       if (ver('cubierta') && interior?.id !== m.id) { // la cubierta va sobre la medida completa (con las placas)
@@ -1086,7 +1143,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     }
     const esBasal = m.tipo !== 'aereo' && m.tipo !== 'torre';
     const fab = fabricacion && !m.artefacto;
-    const recorteSup = fab ? (m.cubierta ? 7 : 1) : 0; // cuánto bajan los frentes del borde superior
+    const recorteSup = fab ? (m.cubierta || m.anexo?.bajo_cubierta ? 7 : 1) : 0; // cuánto bajan los frentes del borde superior (una sección va bajo la cubierta del esquinero)
 
     // Material propio de una pieza (si el editor le asignó uno), probando de la clave más específica a la general
     const propio = (...claves) => {
@@ -1096,7 +1153,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     // Anexo de un esquinero (dueño, 2026-11-26): el basal que absorbió el esquinero va dentro de él, sin zócalo, base,
     // trasera ni soportes propios (los del esquinero siguen por encima) y sin su costado de afuera (lo pone el esquinero)
     const anexo = m.anexo || null;
-    const quitada = (p) => (Array.isArray(m.quitar) && m.quitar.includes(p)) || (!!anexo && (p === anexo.fuera || p === 'fondo' || p === 'soporte'));
+    const quitada = (p) => (Array.isArray(m.quitar) && m.quitar.includes(p)) || (!!anexo && (p === anexo.fuera || p === 'fondo' || p === 'soporte' || (!!anexo.brazo && (p === 'izq' || p === 'der'))));
     const uA = uniones.find((u) => u.A === orig), uB = uniones.find((u) => u.B === orig);
     // Mueble enfocado en el portal (dueño, 2026-11-25): sus puertas abren según su bisagra (recta 90°, semicurva 110°) y
     // sus cajones salen lo que mide su corredera. Cada parte que se mueve va en un grupo con su posición cerrada y abierta.
@@ -1179,6 +1236,11 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       if (ver('cuerpo')) for (const dv of divisionesH(m)) { // divisiones entre secciones: dentro de los costados
         const xa = dv.x0 + (dv.x0 < .05 ? TC : T / 2), xb = dv.x1 - (dv.x1 > W - .05 ? TC : T / 2), kd = `f|${dv.col}|${dv.fila}`;
         B({ w: xb - xa, h: T, d: tm ? D - T : D, x: (xa + xb) / 2, y: dv.y, z: tm ? T + (D - T) / 2 : D / 2 }, canto(propio(`${kd}|div`, 'cuerpo') || M.cuerpo, `${kd}|div`), `${id}|${kd}|div`);
+      }
+      for (const a of apoyosBrazo(m)) { // brazo de esquinero: división del lado del rincón y su tira de ajuste
+        if (ver('cuerpo') && a.y1 - a.y0 > .5) B({ w: T, h: a.y1 - a.y0, d: D, x: a.x, y: (a.y0 + a.y1) / 2, z: D / 2 }, canto(propio(`brazo|${a.i}`, 'cuerpo') || M.cuerpo, `brazo|${a.i}`), `${id}|cuerpo|br${a.i}`);
+        const y0 = a.piso ? Z : a.fy0 + GAP / 2, y1 = a.tope ? H - recorteSup : a.fy1 - GAP / 2;
+        if (a.tira >= .3 && y1 - y0 > 1) B({ w: a.tira, h: y1 - y0, d: T, x: a.der ? W - a.tira / 2 : a.tira / 2, y: (y0 + y1) / 2, z: D + T / 2 }, propio(`brazo|tira${a.i}`, 'frentes') || M.frente, `${id}|cuerpo|brt${a.i}`);
       }
       // Repisa: fija (justa, hasta el canto) o móvil (más corta; en el editor lleva una marca roja en su canto)
       const repisas = (c, k, ref, xa, xb) => nivelesRepisa(c).forEach((y, i) => {

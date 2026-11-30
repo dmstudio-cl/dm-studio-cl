@@ -161,6 +161,7 @@ collections:
                   - { label: Alto de los travesaños (tablas y especiero, cm), name: travesano, widget: number, value_type: float, required: false }
                   - { label: Niveles del especiero, name: niveles, widget: number, value_type: int, required: false, hint: "De 2 a 4; vacío = 3" }
                   - { label: Hojas (puertas de la sección), name: hojas, widget: number, value_type: int, required: false }
+                  - { label: Una sola puerta en un brazo de esquinero, name: una, widget: boolean, required: false, hint: "1 puerta hasta 60 cm; lo arma el editor" }
                   - { label: Partes de una fila dividida (tipo «sub»; lo arma el editor), name: columnas, widget: hidden, required: false }
           - label: Tiradores (ubicados en el editor)
             name: tiradores
