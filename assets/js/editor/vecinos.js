@@ -1,9 +1,9 @@
 // Vecinos del esquinero (dueño, 2026-11-24/26): pegar los basales agrupados a los laterales del esquinero y reacomodar
 // la cocina al cambiar el tipo de esquina. Lo usan el editor (al elegir el tipo), la publicación (una variante por tipo
 // para el portal) y la elección del cliente (el editor la aplica sola). Funciones puras sobre el modelo que reciben.
-import { girar, nuevoModulo, uid, cuerpoDe, celdas, apoyaRincon, ladoRincon, divisionesH, tablero, tiradorDef } from './modelo.js';
+import { girar, nuevoModulo, uid, cuerpoDe, celdas, apoyaRincon, ladoRincon, divisionesH, tablero, tiradorDef, esAbatible, MAX_HOJA_BRAZO } from './modelo.js';
 import { geoEsquinero, medidasSugeridas, ORDEN_SOLUCIONES, ORDEN_AEREO, solucionesQueCalzan, frentesEsquinero, luzRincon } from './esquinero.js';
-import { frentesFinales, frenteDe } from './secciones.js';
+import { frentesFinales, frenteDe, esSub, reindexar } from './secciones.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const cm = (v) => `${r1(v)}`.replace('.', ',');
@@ -180,7 +180,7 @@ export function limpiarAnexos(modelo) {
         const sirve = ax && admiteBrazo(e, l);
         if (!sirve) {
           if (ax) { modelo.modulos.splice(modelo.modulos.indexOf(ax), 1); avisos.push(`El brazo del lado ${l === 'a' ? 1 : 2} vuelve a ser la puerta del esquinero: este tipo no admite brazos armados`); }
-          delete e[k]; delete e[`brazo_${l}`]; delete e[`brazo_${l}_libre`]; mover = true; continue;
+          delete e[k]; delete e[`brazo_${l}`]; delete e[`brazo_${l}_libre`]; delete e[`brazo_${l}_hasta`]; mover = true; continue;
         }
         const d = r1(+ax.ancho - (+e[k] || 0)); // si se cambió su ancho en su panel, el lado se alarga o se acorta
         if (Math.abs(d) > .05) { if (l === 'a') anchoEsquinero(e, r1(+e.ancho + d)); else e.profundidad = r1(+e.profundidad + d); }
@@ -259,8 +259,62 @@ export function sincronizarBrazo(modelo, e, ax) {
   const util = tramos.map(([y0, y1]) => [y0 <= Z + .05 ? Z + T : y0 + (hs.some((d) => Math.abs(d.y - y0) < .05) ? T / 2 : 0), y1 >= H - .05 ? H - 10 : y1 - (hs.some((d) => Math.abs(d.y - y1) < .05) ? T / 2 : 0)])
     .sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0];
   e[`brazo_${l}_libre`] = util ? [r1(util[0]), r1(util[1])] : [];
+  // con el brazo partido en columnas, lo abierto al rincón termina en la división de la primera columna de ese lado
+  const rincon = b.columnas?.length > 1 ? b.columnas[der ? b.columnas.length - 1 : 0] : null;
+  if (rincon) e[`brazo_${l}_hasta`] = r1(+rincon.ancho); else delete e[`brazo_${l}_hasta`];
   return true;
 }
+// Space corner (dueño, 2026-11-30): la parte del brazo junto al rincón es UNA puerta de todo el alto, sin divisiones, para
+// llegar a todo el trapecio; pasa de 45 cm (hasta MAX_HOJA_BRAZO). Si ahí hay cajones o huecos no se tocan (necesitan
+// dónde afirmarse). Cambia el módulo y devuelve la columna de esa puerta si hubo un cambio a la vista, o null.
+const soloPuertas = (frentes) => (frentes || []).every((f) => (esSub(f) ? f.columnas.every((c) => soloPuertas(c.frentes)) : (f.tipo === 'puerta' || f.tipo === 'puerta_doble') && !f.escondida));
+const ultima = (f) => (esSub(f) ? ultima(f.columnas[0].frentes[f.columnas[0].frentes.length - 1]) : f);
+const suma = (frentes) => frentes.reduce((a, f) => a + (+f.alto || 0), 0);
+export function puertaDelRincon(modelo, m) {
+  const e = modelo.modulos.find((x) => x.id === m.anexo?.esq);
+  if (!m.anexo?.brazo || e?.solucion !== '3' || !m.columnas?.length) return null;
+  const izq = ladoRincon(m) === 'izq', bisagra = izq ? 'derecha' : 'izquierda'; // las bisagras, al lado contrario del rincón
+  const k = izq ? 0 : m.columnas.length - 1, col = m.columnas[k], max = MAX_HOJA_BRAZO + .35;
+  const unaPuerta = (f, alto) => {
+    Object.assign(f, { tipo: 'puerta', una: true, alto }); if (!esAbatible(f)) f.bisagra = bisagra;
+    delete f.hojas; delete f.repisas; delete f.repisas_tipo; delete f.bisagras; delete f.division; return f;
+  };
+  if (col.frentes.length === 1 && !esSub(col.frentes[0])) { // ya es una sola sección
+    const f = col.frentes[0];
+    if ((f.tipo !== 'puerta' && f.tipo !== 'puerta_doble') || f.escondida || +col.ancho > max) return null;
+    const cambia = f.tipo === 'puerta_doble' || +f.repisas > 0 || (!esAbatible(f) && f.bisagra !== bisagra);
+    unaPuerta(f, +f.alto);
+    return cambia ? k : null;
+  }
+  // filas partidas cuya parte del rincón son solo puertas del mismo ancho: esa franja pasa a ser una columna con 1 puerta
+  const franja = (fila) => fila.columnas[izq ? 0 : fila.columnas.length - 1];
+  if (col.frentes.every(esSub)) {
+    const anchos = col.frentes.map((f) => +franja(f).ancho), w = Math.max(...anchos);
+    if (w - Math.min(...anchos) > 1 || w > max || w >= +col.ancho - 5 || !col.frentes.every((f) => soloPuertas(franja(f).frentes))) return null;
+    reindexar(m, (copiar) => {
+      const f = franja(col.frentes[col.frentes.length - 1]).frentes, puerta = unaPuerta(copiar(ultima(f[f.length - 1])), suma(col.frentes));
+      col.frentes = col.frentes.flatMap((fila) => {
+        fila.columnas.splice(izq ? 0 : fila.columnas.length - 1, 1);
+        if (fila.columnas.length > 1) return [fila];
+        const adentro = fila.columnas[0].frentes, total = suma(adentro) || 1; // quedó una sola parte: sus filas suben un nivel
+        for (const x of adentro) x.alto = +x.alto * fila.alto / total;
+        if (fila.division != null) adentro[adentro.length - 1].division = fila.division;
+        return adentro;
+      });
+      col.ancho = +col.ancho - w;
+      m.columnas.splice(izq ? k : k + 1, 0, { ancho: w, frentes: [puerta] });
+    });
+    m.puertas_manual = true; // los anchos se quedan como estaban
+    return izq ? k : k + 1;
+  }
+  // varias puertas una sobre otra: se juntan en una
+  if (col.frentes.length > 1 && col.frentes.every((f) => !esSub(f)) && soloPuertas(col.frentes) && +col.ancho <= max) {
+    reindexar(m, (copiar) => { col.frentes = [unaPuerta(copiar(col.frentes[col.frentes.length - 1]), suma(col.frentes))]; });
+    return k;
+  }
+  return null;
+}
+
 // Convierte la puerta de un lado en un basal (con la misma puerta de partida, que abre desde el extremo de afuera)
 export function armarBrazo(modelo, e, l) {
   if (!admiteBrazo(e, l)) return { error: e.aereo || !['2a', '2b', '3'].includes(e.solucion) ? 'Los brazos se arman en los esquineros de piso 2a, 2b y space corner.' : 'Ese lado comparte su compartimento con otro space corner: sepáralos para armar el brazo.' };
