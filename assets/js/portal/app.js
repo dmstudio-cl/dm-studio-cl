@@ -7,6 +7,7 @@ import { frenteDe, nombreFila } from '../editor/secciones.js';
 import { SOLUCIONES } from '../editor/esquinero.js';
 import { evaluarCocina } from '../editor/reglas-cocina.js';
 import { RETIRADAS } from '../editor/colores.js';
+import { melaminasDelPortal } from './catalogo.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,12 +35,15 @@ export async function startApp(api) {
 
   // ----- opciones disponibles
   const permitidas = proyecto.opciones?.melaminas?.length ? new Set(proyecto.opciones.melaminas) : null;
-  // sin plancha en la configuración de precios = sin stock: no se muestra (salvo la que el proyecto ya usa)
+  // Con la lista de links (Worker): una melamina por nombre y las sin link o sin stock apagadas (ver catalogo.js).
+  // Con un Worker anterior no llega esa lista: sin plancha en la configuración de precios no se muestra.
+  const conLink = Array.isArray(proyecto.opciones?.con_link) ? new Set(proyecto.opciones.con_link) : null;
   const conPlancha = proyecto.opciones?.con_plancha?.length ? new Set(proyecto.opciones.con_plancha) : null;
   const usada = new Set([proyecto.opciones?.melamina_inicial, proyecto.seleccion?.melamina, ...Object.values(proyecto.seleccion?.materiales || {})]);
   // las blancas retiradas solo aparecen si un proyecto publicado antes todavía las usa como general
-  const melaminas = catalogo.filter((m) => (!permitidas || permitidas.has(m.id)) && (!conPlancha || conPlancha.has(m.id) || usada.has(m.id)) && (!RETIRADAS.has(m.id) || usada.has(m.id)));
-  const sinStock = new Set(proyecto.opciones?.sin_stock || []); // sin stock en Imperial ni Homecenter: bloqueadas
+  const candidatas = catalogo.filter((m) => (!permitidas || permitidas.has(m.id)) && (conLink || !conPlancha || conPlancha.has(m.id) || usada.has(m.id)) && (!RETIRADAS.has(m.id) || usada.has(m.id)));
+  const sinStock = new Set(proyecto.opciones?.sin_stock || []); // sin stock en Imperial ni Homecenter
+  const { melaminas, bloqueadas } = conLink ? melaminasDelPortal(candidatas, { conLink, sinStock, usadas: usada }) : { melaminas: candidatas, bloqueadas: sinStock };
   const tiradores = proyecto.opciones?.tiradores || [];
   const cubiertas = proyecto.opciones?.cubiertas || [];
   const byId = (list, id) => list.find((x) => x.id === id);
@@ -47,7 +51,7 @@ export async function startApp(api) {
   const sel = {
     // la melamina sigue a la del editor (melamina_inicial) salvo que el cliente haya elegido otra después de la
     // última publicación (melamina_propia); mover un mueble o elegir la cubierta no la fija
-    melamina: (proyecto.seleccion?.melamina_propia && proyecto.seleccion.melamina) || proyecto.opciones?.melamina_inicial || proyecto.seleccion?.melamina || melaminas.find((m) => m.tipo === 'madera')?.id || melaminas[0]?.id || '',
+    melamina: (proyecto.seleccion?.melamina_propia && proyecto.seleccion.melamina) || proyecto.opciones?.melamina_inicial || proyecto.seleccion?.melamina || melaminas.find((m) => m.tipo === 'madera' && !bloqueadas.has(m.id))?.id || melaminas.find((m) => !bloqueadas.has(m.id))?.id || '',
     ...(proyecto.seleccion?.melamina_propia ? { melamina_propia: true } : {}),
     tirador: proyecto.seleccion?.tirador || tiradores[0]?.id || '',
     cubierta: proyecto.seleccion?.cubierta || (cubiertas.find((c) => !c.no_disponible) || cubiertas[0])?.id || '',
@@ -89,7 +93,7 @@ export async function startApp(api) {
     $('#mellist').querySelectorAll('[data-t]').forEach((x) => { x.hidden = b.dataset.f !== '*' && x.dataset.t !== b.dataset.f; });
   });
   $('#mellist').innerHTML = melaminas.length ? melaminas.map((m) => `
-    <button type="button" class="sw2${sinStock.has(m.id) ? ' sin-stock' : ''}" data-id="${esc(m.id)}" data-t="${esc(m.tipo)}" aria-pressed="false"${sinStock.has(m.id) ? ' aria-disabled="true"' : ''} title="${esc(m.nombre)}${m.textura ? ' · ' + esc(m.textura) : ''}${sinStock.has(m.id) ? ' · sin stock por ahora' : ''}">
+    <button type="button" class="sw2${bloqueadas.has(m.id) ? ' bloqueada' : ''}" data-id="${esc(m.id)}" data-t="${esc(m.tipo)}" aria-pressed="false"${bloqueadas.has(m.id) ? ' aria-disabled="true"' : ''} title="${esc(m.nombre)}${m.textura && !m.nombre.endsWith(m.textura) ? ' · ' + esc(m.textura) : ''}${bloqueadas.has(m.id) ? ' · sin stock por ahora' : ''}">
       <i style="${m.tipo === 'unicolor' ? `background:${esc(m.hex)}` : `background:${esc(m.hex)} url('${esc(m.imagen)}') center/cover`}"></i>
       <span>${esc(m.nombre)}</span>
     </button>`).join('') : '<p class="small muted">Catálogo de melaminas en preparación.</p>';
@@ -194,7 +198,7 @@ export async function startApp(api) {
   // Arrastrar un color desde la lista y soltarlo sobre una pieza del modelo
   let arrastrado = false;
   $('#mellist').addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('[data-id]'); if (!b || e.button > 0 || sinStock.has(b.dataset.id)) return;
+    const b = e.target.closest('[data-id]'); if (!b || e.button > 0 || bloqueadas.has(b.dataset.id)) return;
     const id = b.dataset.id, x0 = e.clientX, y0 = e.clientY;
     let fantasma = null; arrastrado = false;
     const mover = (ev) => {
@@ -372,7 +376,7 @@ export async function startApp(api) {
   $('#mellist').addEventListener('click', (e) => {
     const b = e.target.closest('[data-id]'); if (!b) return;
     if (arrastrado) { arrastrado = false; return; } // fue un arrastre, no un clic
-    if (sinStock.has(b.dataset.id)) { status(`${byId(melaminas, b.dataset.id)?.nombre || 'Esta melamina'} no tiene stock por ahora en nuestras tiendas. Elige otra o escríbenos.`); return; }
+    if (bloqueadas.has(b.dataset.id)) { status(`${byId(melaminas, b.dataset.id)?.nombre || 'Esta melamina'} no tiene stock por ahora. Elige otra o escríbenos.`); return; }
     if (piezaSel) aplicarPieza(piezaSel, b.dataset.id); else choose('melamina', b.dataset.id);
   });
   document.querySelectorAll('.optlist').forEach((l) => l.addEventListener('click', (e) => {
