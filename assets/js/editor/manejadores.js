@@ -4,7 +4,7 @@
 // Cada manejador: { id, m, c: punto [x, y, z] en cm del mundo, n: hacia dónde crece, titulo, texto, valor, signo (si
 // arrastrar hacia afuera sube o baja el valor), poner(mueble, valor), soloFlecha (la medida ya se ve en las cotas) }.
 import { girar, celdas, cuerpoDe, fondoTotal, cajaPieza, recorteDe, margenPieza, admiteRecorte, cubiertaDe, marcoZocalo, CT } from './modelo.js';
-import { ubicar } from './secciones.js';
+import { ubicar, filaQueCambia, altoMinimoFila } from './secciones.js';
 import { geoEsquinero, frentesEsquinero, hojasEditables, vuelosEsquinero, puntaLibre } from './esquinero.js';
 import { frenteCajonEnUnion } from './union.js';
 
@@ -73,11 +73,12 @@ export function manejadores(m, sel, ed) {
   if (sel.tipo === 'frente') {
     const celda = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila), u = ubicar(m, sel.col, sel.fila); if (!celda || !u) return [];
     const cu = cuerpoDe(m), z = (cu.dz || 0) + fondoTotal(cu.m) + .4, x0 = cu.dx + celda.x0, x1 = cu.dx + celda.x1, y0 = cu.dy + celda.y0, y1 = cu.dy + celda.y1;
-    const columnas = u.padre ? u.padre.columnas : m.columnas, n = u.padre ? u.parte : sel.col, alto = +u.frente.alto, ancho = +columnas[n].ancho;
+    const columnas = u.padre ? u.padre.columnas : m.columnas, n = u.padre ? u.parte : sel.col, ancho = +columnas[n].ancho;
+    const F = filaQueCambia(m, sel.col, sel.fila), alto = +F.frente.alto; // si ocupa toda su parte, manda la fila que la contiene
     const fila = (lado) => (x, v) => { // la fila vecina cede el alto; en el borde del mueble, crece el mueble
-      const q = ubicar(x, sel.col, sel.fila), f = q.frente, d = r1(v) - +f.alto, j = q.i + (lado === 'sup' ? -1 : 1), vec = q.frentes[j];
-      if (v < MIN) return ed.aviso(`Una sección mide al menos ${MIN} cm.`);
-      if (vec) { if (+vec.alto - d < MIN) return ed.aviso(`La sección vecina quedaría con menos de ${MIN} cm.`); f.alto = r1(v); vec.alto = r1(+vec.alto - d); return undefined; }
+      const q = ubicar(x, sel.col, F.id), f = q.frente, d = r1(v) - +f.alto, j = q.i + (lado === 'sup' ? -1 : 1), vec = q.frentes[j];
+      if (v < altoMinimoFila(f, MIN) - .05) return ed.aviso(`Una sección mide al menos ${MIN} cm.`);
+      if (vec) { if (+vec.alto - d < altoMinimoFila(vec, MIN) - .05) return ed.aviso(`La sección vecina quedaría con menos de ${MIN} cm.`); f.alto = r1(v); vec.alto = r1(+vec.alto - d); return undefined; }
       f.alto = r1(v); x.alto = r1(+x.alto + d); if (lado === 'inf') x.elevacion = Math.max(0, r1((+x.elevacion || 0) - d));
       return undefined;
     };
@@ -92,8 +93,8 @@ export function manejadores(m, sel, ed) {
     };
     const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
     // en el borde de una fila partida no hay vecina propia: esa flecha no se ofrece
-    if (u.i > 0 || !u.padre) mas('fila-sup', [xm, y1, z], [0, 1, 0], 'Alto', alto, fila('sup'));
-    if (u.i < u.frentes.length - 1 || (!u.padre && elevado)) mas('fila-inf', [xm, y0, z], [0, -1, 0], 'Alto', alto, fila('inf'));
+    if (F.i > 0 || !F.padre) mas('fila-sup', [xm, y1, z], [0, 1, 0], 'Alto', alto, fila('sup'));
+    if (F.i < F.frentes.length - 1 || (!F.padre && elevado)) mas('fila-inf', [xm, y0, z], [0, -1, 0], 'Alto', alto, fila('inf'));
     if (n > 0 || !u.padre) mas('col-izq', [x0, ym, z], [-1, 0, 0], 'Ancho', ancho, columna('izq'));
     if (n < columnas.length - 1 || !u.padre) mas('col-der', [x1, ym, z], [1, 0, 0], 'Ancho', ancho, columna('der'));
     return out;

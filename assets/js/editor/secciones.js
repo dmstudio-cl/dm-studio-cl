@@ -23,6 +23,21 @@ export function ubicar(m, col, id) {
   return frente ? { frente, frentes: columna.frentes, i, base, columna, padre, idPadre, parte } : null;
 }
 export const frenteDe = (m, col, id) => ubicar(m, col, id)?.frente;
+// La fila que cambia al darle un alto a una sección: ella misma o, si ocupa todo el alto de su parte, la que la contiene
+// (dueño, 2026-11-30: antes no se podía cambiar el alto de un cajón que estaba lado a lado con otros)
+export function filaQueCambia(m, col, id) {
+  let u = ubicar(m, col, id);
+  while (u?.padre && u.frentes.length < 2) { id = u.idPadre; u = ubicar(m, col, id); }
+  return u ? { ...u, id } : null;
+}
+// Alto mínimo de una fila: las de adentro se reparten en proporción y ninguna puede bajar de «min»
+export function altoMinimoFila(f, min) {
+  if (!esSub(f)) return min;
+  return Math.max(min, ...f.columnas.flatMap((c) => {
+    const total = (c.frentes || []).reduce((a, r) => a + (+r.alto || 0), 0);
+    return (c.frentes || []).map((r) => altoMinimoFila(r, min) * total / (+r.alto || total || 1));
+  }));
+}
 // Los frentes finales de una lista (sin las filas divididas, con lo que llevan adentro)
 export const frentesFinales = (frentes) => (frentes || []).flatMap((f) => (esSub(f) ? f.columnas.flatMap((c) => frentesFinales(c.frentes)) : [f]));
 
