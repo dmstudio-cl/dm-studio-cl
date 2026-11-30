@@ -3,7 +3,7 @@
 import { createStage } from '../css3d/engine.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
 import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
-import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES } from './secciones.js';
+import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
@@ -2811,7 +2811,8 @@ function cotasSeccion() {
   const cambia = (k, fila) => (v) => cambiar(() => aplicarCampo(m, k, v, { col, fila }));
   return [
     ...filas.map((c) => ({ cara: caras(c), en: mundo(c.x, c.y), texto: `↕ ${cm(c.h)}`, titulo: `Alto de esta sección (${nombreFila(c.fila)}), en cm`, valor: c.h, elegida: c.fila === sel.fila, escribir: cambia('f.alto', c.fila) })),
-    { cara: caras(abajo), en: mundo(abajo.x, abajo.y0 - 4), texto: `↔ ${cm(abajo.w)}`, titulo: 'Ancho de la columna (cm)', valor: abajo.w, escribir: cambia('c.ancho', abajo.fila) },
+    // si la sección ocupa toda su parte, abajo al centro va la flecha de alto: la cota de ancho se corre a un lado
+    { cara: caras(abajo), en: mundo(filas.length === 1 && ubicar(m, col, sel.fila).padre ? abajo.x0 + abajo.w * .08 : abajo.x, abajo.y0 - 4), texto: `↔ ${cm(abajo.w)}`, titulo: 'Ancho de la columna (cm)', valor: abajo.w, escribir: cambia('c.ancho', abajo.fila) },
   ];
 }
 
@@ -3622,11 +3623,13 @@ function aplicarCampo(m, k, v, s = {}) {
     if (k === 'f.niveles') { if (+v === 3) delete fr[i].niveles; else fr[i].niveles = +v; }
     if (k === 'f.travesano') { if (v < 3) return aviso('Un travesaño mide al menos 3 cm.'); if (+v === TRAVESANO) delete fr[i].travesano; else fr[i].travesano = v; }
     if (k === 'f.alto') { // el vecino de abajo (o de arriba si es el último) absorbe la diferencia
-      const j = i < fr.length - 1 ? i + 1 : i - 1;
-      if (j < 0) return aviso(u?.padre ? 'Esta sección ocupa todo el alto de su parte: cambia el alto de la fila completa.' : 'Este frente ocupa todo el alto: cambia el alto del módulo.');
-      const d = v - +fr[i].alto;
-      if (+fr[j].alto - d < 5 || v < 5) return aviso('No cabe: el frente vecino quedaría con menos de 5 cm.');
-      fr[i].alto = v; fr[j].alto = +fr[j].alto - d;
+      const q = filaQueCambia(m, s.col, s.fila); if (!q) return;
+      const lista = q.frentes, a = q.i, j = a < lista.length - 1 ? a + 1 : a - 1;
+      if (j < 0) return aviso('Este frente ocupa todo el alto: cambia el alto del módulo.');
+      const vecino = r1(+lista[j].alto - (v - +lista[a].alto));
+      if (v < altoMinimoFila(lista[a], 5) - .05 || vecino < altoMinimoFila(lista[j], 5) - .05) return aviso('No cabe: una sección quedaría con menos de 5 cm.');
+      lista[a].alto = v; lista[j].alto = vecino;
+      if (q.id !== s.fila) setTimeout(() => aviso(`Cambió el alto de toda la fila (lo que va lado a lado mide lo mismo): ${cm(v)} cm, y la ${j > a ? 'de abajo' : 'de arriba'} queda en ${cm(vecino)} cm. Ctrl+Z deshace.`), 0);
     }
     if (k === 'c.ancho') { // la columna vecina absorbe la diferencia
       medidaManual(m); // medida a mano: el mueble ya no iguala sus puertas solo
