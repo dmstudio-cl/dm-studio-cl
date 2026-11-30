@@ -102,7 +102,7 @@ export function geoEsquinero(m) {
   // brazo armado como basal (dueño, 2026-11-29): reemplaza la hoja, pero por dentro sigue abierto (no corta el interior)
   const bra = sol && m.brazo_a ? Math.max(0, +m.anexo_a || 0) : 0, brb = sol && m.brazo_b ? Math.max(0, +m.anexo_b || 0) : 0;
   const ana = sol && !m.brazo_a ? Math.max(0, +m.anexo_a || 0) : 0, anb = sol && !m.brazo_b ? Math.max(0, +m.anexo_b || 0) : 0;
-  // trasera de cada lado (dueño, 2026-11-28): cholguán 3 mm (por detrás) o melamina 15 mm (sobre la base). trA: grosor
+  // trasera de cada lado: cholguán 3 mm o melamina 15 mm, las dos por detrás (dueño, 2026-11-30). trA: grosor
   // de la del lado 1 (muro de atrás, z = 0); trB: la del lado 2 (muro del costado, x = W)
   const melA = m.trasera_a === 'melamina', melB = m.trasera_b === 'melamina', trA = melA ? T : CHOL, trB = melB ? T : CHOL;
   return { m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, bra, brb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? 7 : 1, X: (x) => (izq ? W - x : x) };
@@ -338,17 +338,18 @@ export function dibujarEsquinero(G, m, o) {
   if (ver('cuerpo')) {
     // cada pieza con el material que se le soltó (dueño, 2026-11-28: el despiece ya lo cobraba, el dibujo lo ignoraba)
     const MP = propio('cuerpo|piso') || MC, MI = propio('cuerpo|izq') || MC, MD = propio('cuerpo|der') || MC, MT = propio('cuerpo|techo') || MC;
-    B(0, W, Z, Z + T, 0, fa, MP, `${id}|cuerpo|piso`); B(xb, W, Z, Z + T, fa, L, MP, `${id}|cuerpo|piso`); // base en L
+    const zr = g.melA ? T : 0, xr = g.melB ? T : 0; // la melamina va por detrás: base, techo y laterales parten delante de ella
+    B(0, W - xr, Z, Z + T, zr, fa, MP, `${id}|cuerpo|piso`); B(xb, W - xr, Z, Z + T, fa, L, MP, `${id}|cuerpo|piso`); // base en L
     const yl = g.aereo ? H - T : H; // en el aéreo los laterales van entre la base y el techo
     const uA = m.union?.lado === 'a', uB = m.union?.lado === 'b'; // compartimento compartido: sin el costado del encuentro
-    if (!uA) B(0, T, Z + T, yl, 0, fa, MI, `${id}|cuerpo|izq`); if (!uB) B(xb, W, Z + T, yl, L - T, L, MD, `${id}|cuerpo|der`); // laterales
-    if (g.aereo) { B(0, W, H - T, H, 0, fa, MT, `${id}|cuerpo|techo`); B(xb, W, H - T, H, fa, L, MT, `${id}|cuerpo|techo`); } // techo en L
-    // traseras (dueño, 2026-11-28): la de melamina va sobre la base, entre el lateral y el rincón (la del lado 1 pasa,
-    // la del lado 2 topa contra ella); el cholguán va por detrás y tapa el canto de la melamina del otro lado
-    const yTr = g.aereo ? H - T : H, MA = propio('cuerpo|fondo') || MC, MB = propio('cuerpo|fondo_b') || MC;
-    const iA = uA ? 0 : T, iL = uB ? L : L - T; // hasta dónde llegan por dentro traseras y soportes en cada punta
-    if (g.melA) B(iA, W - (g.melB ? 0 : CHOL), Z + T, yTr, 0, T, MA, `${id}|cuerpo|fondo`); else B(0, W, Z, H, 0, CHOL, MA, `${id}|cuerpo|fondo`);
-    if (g.melB) B(W - T, W, Z + T, yTr, g.trA, iL, MB, `${id}|cuerpo|fondo_b`); else B(W - CHOL, W, Z, H, g.melA ? 0 : CHOL, L, MB, `${id}|cuerpo|fondo_b`);
+    if (!uA) B(0, T, Z + T, yl, zr, fa, MI, `${id}|cuerpo|izq`); if (!uB) B(xb, W - xr, Z + T, yl, L - T, L, MD, `${id}|cuerpo|der`); // laterales
+    if (g.aereo) { B(0, W - xr, H - T, H, zr, fa, MT, `${id}|cuerpo|techo`); B(xb, W - xr, H - T, H, fa, L, MT, `${id}|cuerpo|techo`); } // techo en L
+    // traseras: las 2 van por detrás y tapan los cantos (dueño, 2026-11-30). La de melamina del lado 1 pasa hasta el
+    // rincón y la del lado 2 topa contra ella; el cholguán de un lado tapa la punta de la melamina del otro
+    const MA = propio('cuerpo|fondo') || MC, MB = propio('cuerpo|fondo_b') || MC;
+    const iA = uA ? 0 : T, iL = uB ? L : L - T; // hasta dónde llegan por dentro los soportes en cada punta
+    if (g.melA) B(0, W - (g.melB ? 0 : CHOL), Z, H, 0, T, MA, `${id}|cuerpo|fondo`); else B(0, W, Z, H, 0, CHOL, MA, `${id}|cuerpo|fondo`);
+    if (g.melB) B(W - T, W, Z, H, g.trA, L, MB, `${id}|cuerpo|fondo_b`); else B(W - CHOL, W, Z, H, g.melA ? 0 : CHOL, L, MB, `${id}|cuerpo|fondo_b`);
     for (const d of divisionesEsquinero(m, g)) { // divisiones diagonales (space corner): un tablero girado 45°
       const gd = G.group({ x: d.cx, y: (Z + T + H) / 2, z: d.cz, ry: d.ry });
       gd.box({ w: d.largo, h: H - Z - T, d: T, x: 0, y: 0, z: 0, tex: propio('esq|div', 'cuerpo') || MC, ref: `${id}|esq|div` });
@@ -633,10 +634,10 @@ function dibujarInterior(G, m, g, o, top) {
 // Devuelve la ficha del esquinero para el Worker: { m, solucion, factor, platos, retenes, barra_cm, confirmar }.
 export function despieceEsquinero(m, ctx) {
   const g = geoEsquinero(m), { T, W, L, H, Z, fa, fb, xb, sol, melA, melB, trA, trB } = g, { add, pino, herrajes, mat, cuerpoDef, frente, BLANCA, colorCholguan } = ctx;
-  const bW = W - (melB ? 0 : CHOL), bL = L - (melA ? 0 : CHOL); // la base llega hasta atrás en el lado con trasera de melamina
+  const bW = Math.round((W - trB) * 10) / 10, bL = Math.round((L - trA) * 10) / 10; // la base llega hasta la trasera de cada lado
   const r1 = (v) => Math.round(v * 10) / 10, Hc = H - Z, hs = Hc - T, cuerpo = mat('cuerpo', cuerpoDef);
   const ficha = { m: m.id, solucion: sol, platos: 0, retenes: 0, barra_cm: 0, tiradores: 0, confirmar: !sol };
-  // base rectangular (W × L sin el cholguán); el calado en L y su tapacanto se hacen en el taller
+  // base rectangular (W × L sin las traseras); el calado en L y su tapacanto se hacen en el taller
   add('cuerpo|piso', 'Base en L (se pide rectangular; calado y tapacanto del calado en el taller)', mat('cuerpo|piso', cuerpo), r1(bW), r1(bL), undefined, 'tablero',
     { nota: `Calado: quitar ${r1(xb)} × ${r1(L - fa)} cm en el rincón del frente`, tapacanto_taller: r1(xb + L - fa) });
   // aéreo (dueño, 2026-11-25): lleva techo igual a la base y los laterales van entre ambos
@@ -645,15 +646,15 @@ export function despieceEsquinero(m, ctx) {
   const hl = g.aereo ? hs - T : hs;
   // compartimento compartido (union.js): sin el costado del encuentro; traseras y soportes llegan hasta ahí
   const u = sol === '3' ? m.union : null, uA = u?.lado === 'a', uB = u?.lado === 'b';
-  if (!uA) add('cuerpo|izq', 'Lateral del lado 1', mat('cuerpo|izq', cuerpo), r1(fa - (melA ? 0 : CHOL)), r1(hl), { ancho: 0, alto: 1 });
-  if (!uB) add('cuerpo|der', 'Lateral del lado 2', mat('cuerpo|der', cuerpo), r1(fb - (melB ? 0 : CHOL)), r1(hl), { ancho: 0, alto: 1 });
-  // traseras de cada lado (dueño, 2026-11-28): cholguán por detrás (tapa el canto de la melamina del otro lado) o
-  // melamina 15 mm sobre la base (la del lado 1 pasa hasta el rincón; la del lado 2 topa contra ella)
+  if (!uA) add('cuerpo|izq', 'Lateral del lado 1', mat('cuerpo|izq', cuerpo), r1(fa - trA), r1(hl), { ancho: 0, alto: 1 });
+  if (!uB) add('cuerpo|der', 'Lateral del lado 2', mat('cuerpo|der', cuerpo), r1(fb - trB), r1(hl), { ancho: 0, alto: 1 });
+  // traseras de cada lado: cholguán o melamina 15 mm, las dos por detrás tapando los cantos (dueño, 2026-11-30). La
+  // melamina del lado 1 pasa hasta el rincón y la del lado 2 topa contra ella; el cholguán tapa la punta de la otra
   const colorTr = (k) => { const f = m.materiales?.[k] || m.materiales?.cuerpo, fc = f ? String(f).replace(/^liston:/, '') : ''; return { ch: `cholguan:${!fc || /^blanc/.test(fc) ? 'blanco' : fc}`, mel: mat(k, cuerpo) }; }; // las blancas usan el cholguán blanco
-  const tA = colorTr('cuerpo|fondo'), tB = colorTr('cuerpo|fondo_b'), hm = g.aereo ? hs - T : hs;
-  if (melA) add('cuerpo|fondo', 'Trasera del lado 1 (melamina 15 mm, sobre la base, del lateral al rincón)', tA.mel, r1(W - (uA ? 0 : T) - (melB ? 0 : CHOL)), r1(hm), { ancho: 0, alto: 0 });
+  const tA = colorTr('cuerpo|fondo'), tB = colorTr('cuerpo|fondo_b'), c4t = { ancho: 2, alto: 2 };
+  if (melA) add('cuerpo|fondo', 'Trasera del lado 1 (melamina 15 mm, por detrás: tapa los cantos)', tA.mel, r1(W - (melB ? 0 : CHOL)), Hc, c4t);
   else add('cuerpo|fondo', 'Fondo del lado 1 (cholguán)', tA.ch, W, Hc, undefined, 'cholguan');
-  if (melB) add('cuerpo|fondo_b', 'Trasera del lado 2 (melamina 15 mm, sobre la base, topa contra la del lado 1)', tB.mel, r1(L - (uB ? 0 : T) - trA), r1(hm), { ancho: 0, alto: 0 });
+  if (melB) add('cuerpo|fondo_b', `Trasera del lado 2 (melamina 15 mm, por detrás${melA ? ', topa contra la del lado 1' : ': tapa los cantos'})`, tB.mel, r1(L - trA), Hc, c4t);
   else add('cuerpo|fondo_b', 'Fondo del lado 2 (cholguán)', tB.ch, r1(L - (melA ? 0 : CHOL)), Hc, undefined, 'cholguan');
   // soportes: delanteros desde el interior de cada lateral hasta la punta larga del inglete; traseros hasta la esquina del muro
   const sop = mat('soporte', cuerpo);
