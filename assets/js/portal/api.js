@@ -66,13 +66,15 @@ export function demoApi() {
       if (sel?.tirador && /acero|laton|latón/.test(sel.tirador)) base += 45000;
       if (sel?.cubierta && /roble|piedra/.test(sel.cubierta)) base += 120000;
       demoP ||= fetch(`${window.DM.base}/assets/data/proyecto-demo.json`).then((r) => r.json());
-      const mods = ((await demoP).modulos || []).map((m, i) => ({ id: m.id || `m${i}`, nombre: m.nombre, peso: (+m.ancho || 60) * (+m.alto || 90) }));
+      const crudos = ((await demoP).modulos || []).map((m, i) => ({ ...m, id: m.id || `m${i}` })), area = (m) => (+m.ancho || 60) * (+m.alto || 90);
+      // como el Worker: el brazo de un esquinero va con él
+      const mods = crudos.filter((m) => !m.anexo?.brazo).map((m) => { const b = crudos.filter((x) => x.anexo?.brazo && x.anexo.esq === m.id); return { id: m.id, nombre: m.nombre, peso: b.reduce((s, x) => s + area(x), area(m)), ...(b.length ? { con: b.map((x) => x.id) } : {}) }; });
       const extras = 90000, pt = mods.reduce((s, m) => s + m.peso, 0) || 1, todos = mods.map((m) => m.id);
       const elegidos = sel?.modulos?.length ? sel.modulos.filter((id) => todos.includes(id)) : todos;
       const parcial = elegidos.length < todos.length;
       const modulos = mods.map((m) => {
         const incluido = elegidos.includes(m.id);
-        return { id: m.id, nombre: m.nombre, incluido, precio: Math.round((base - extras) * m.peso / pt * (incluido && parcial ? 1.15 : 1) / 10) * 10 };
+        return { id: m.id, nombre: m.nombre, incluido, ...(m.con ? { con: m.con } : {}), precio: Math.round((base - extras) * m.peso / pt * (incluido && parcial ? 1.15 : 1) / 10) * 10 };
       });
       // despacho a la comuna de «Mis datos» con la tabla pública (igual que el Worker)
       demoD ||= fetch(`${window.DM.base}/assets/data/despacho.json`).then((r) => r.json()).catch(() => null);

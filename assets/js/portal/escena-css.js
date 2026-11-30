@@ -58,7 +58,8 @@ export function createScene(el) {
   function modelo(s) {
     // muebles que el cliente desmarcó en «Muebles a cotizar»: desaparecen (las cocinas de piso no se cotizan y quedan)
     const elegidos = Array.isArray(s.modulos) && s.modulos.length ? new Set(s.modulos) : null;
-    const visible = (m, i) => !elegidos || m.artefacto || elegidos.has(m.id || `m${i}`) || !(proyecto.modulos || []).some((x) => x.id === m.id); // uno que reaparece con el tipo de esquina se ve
+    const duenio = (m, i) => (m.anexo?.brazo ? m.anexo.esq : m.id || `m${i}`); // el brazo de un esquinero va con él
+    const visible = (m, i) => !elegidos || m.artefacto || elegidos.has(duenio(m, i)) || !(proyecto.modulos || []).some((x) => x.id === m.id); // uno que reaparece con el tipo de esquina se ve
     return {
       espacio: espacioPortal(proyecto.espacio),
       objetos: soloMuebles ? [] : proyecto.objetos || [], // «Solo muebles»: sin electrodomésticos ni referencias
@@ -78,7 +79,10 @@ export function createScene(el) {
     dibujar(st, modeloActual, { capas: { muros: roomVisible, cantoMuro: false }, mats: mats(sel), sel: piezaSel, interior: foco, abrir: foco }); // el cliente no ve el borde superior de los muros
     if (foco) { // con un mueble enfocado, lo demás queda tenue y no toma los toques (no lo tapa ni se lleva el clic)
       animarGiro(st.rig, foco.abiertos.includes('auto')); // la puerta giratoria enfocada gira sola
-      for (const f of st.rig.querySelectorAll('.c3-f[data-ref]')) { const r = f.dataset.ref; if (!r.startsWith(`${foco.id}|`) && !r.startsWith('muro|') && !r.startsWith('vano|')) f.classList.add('c3-tenue'); }
+      // un esquinero y sus brazos son una sola pieza: ninguno atenúa al otro y se pasa de uno a otro con un toque
+      const raiz = (x) => (x?.anexo?.brazo ? x.anexo.esq : x?.id), de = raiz(modeloActual.modulos.find((x) => x.id === foco.id));
+      const juntos = [foco.id, ...modeloActual.modulos.filter((x) => raiz(x) === de).map((x) => x.id)];
+      for (const f of st.rig.querySelectorAll('.c3-f[data-ref]')) { const r = f.dataset.ref; if (!juntos.some((i) => r.startsWith(`${i}|`)) && !r.startsWith('muro|') && !r.startsWith('vano|')) f.classList.add('c3-tenue'); }
     }
     listeners.forEach((fn) => fn());
   }

@@ -289,9 +289,10 @@ export async function startApp(api) {
   $('#pmuebles').addEventListener('change', (e) => {
     const id = e.target.dataset?.mod; if (!id || !lastQuote) return;
     if (aprobado() && !isOwner) { e.target.checked = !e.target.checked; return; }
-    const todos = lastQuote.modulos.map((m) => m.id);
+    const junto = (m) => [m.id, ...(m.con || [])]; // un esquinero va con sus brazos
+    const todos = lastQuote.modulos.flatMap(junto), grupo = junto(lastQuote.modulos.find((m) => m.id === id) || { id });
     let elegidos = sel.modulos.length ? sel.modulos.filter((x) => todos.includes(x)) : [...todos];
-    elegidos = e.target.checked ? [...new Set([...elegidos, id])] : elegidos.filter((x) => x !== id);
+    elegidos = elegidos.filter((x) => !grupo.includes(x)); if (e.target.checked) elegidos.push(...grupo);
     if (!elegidos.length) { e.target.checked = true; status('Elige al menos un mueble para cotizar.'); return; }
     sel.modulos = elegidos.length === todos.length ? [] : elegidos;
     e.target.closest('.pmueble')?.classList.toggle('fuera', !e.target.checked);
@@ -574,10 +575,11 @@ export async function startApp(api) {
     const box = $('#pfoco'); if (!box) return;
     const id = scene.foco;
     box.hidden = !id; if (!id) { box.innerHTML = ''; return; }
-    const q = lastQuote?.modulos?.find((m) => m.id === id), abiertos = scene.abiertos(), partes = scene.partesEsquinero();
+    const q = lastQuote?.modulos?.find((m) => m.id === id || m.con?.includes(id)), abiertos = scene.abiertos(), partes = scene.partesEsquinero(); // un brazo muestra el precio de su esquinero
     const conTipos = !!esquineroFoco(); // el esquinero con tipos para elegir muestra solo el precio de cada tipo
+    const entero = q?.con?.length ? '<p class="small muted" style="margin:0">Precio del esquinero completo, con sus brazos.</p>' : '';
     box.innerHTML = `<div class="pfoco-cab"><b>${esc(scene.nombreFoco() || 'Mueble')}</b>${q && !conTipos ? `<span class="mono">${q.por_confirmar ? 'desde ' : ''}${clp(q.precio)}</span>` : ''}</div>
-      <p class="small muted" style="margin:0">Toca una puerta o un cajón para abrirlo o cerrarlo. Para cambiar el color de una pieza, tócala o arrastra un color encima.</p>
+      ${entero}<p class="small muted" style="margin:0">Toca una puerta o un cajón para abrirlo o cerrarlo. Para cambiar el color de una pieza, tócala o arrastra un color encima.</p>
       ${tiposEsquina(id)}
       <div class="pfoco-btns">${partes.length
         ? partes.map((p) => `<button type="button" data-foco="${esc(p.key)}" aria-pressed="${abiertos.includes(p.key)}">${esc(p.nombre)}</button>`).join('')
