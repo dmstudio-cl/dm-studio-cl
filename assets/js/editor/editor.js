@@ -539,7 +539,7 @@ function escribirRecorte(m, k, campo, v, antes) {
     if (!Object.keys(r).length) delete m.recortes[k];
     if (!Object.keys(m.recortes).length) delete m.recortes;
   });
-  aviso(nuevo < 0 ? (k === 'cuerpo|fondo' && lado === 'inf' && m.trasera === 'melamina' ? `La trasera baja ${cm(-nuevo)} cm por detrás de la base: la base se corta 15 mm menos de fondo. Ctrl+Z deshace.` : `La pieza crece ${cm(-nuevo)} cm ${NOMBRE_LADO_COTA[lado]}: se corta a la medida nueva. Ctrl+Z deshace.`) : nuevo ? `${cm(nuevo)} cm libres ${NOMBRE_LADO_COTA[lado]}: la pieza se corta a la medida nueva. Ctrl+Z deshace.` : `La pieza vuelve a llegar hasta el borde ${NOMBRE_LADO_COTA[lado]}.`);
+  aviso(nuevo < 0 ? (k === 'cuerpo|fondo' && lado === 'inf' && m.trasera === 'melamina' ? `La trasera baja ${cm(-nuevo)} cm bajo la base, por delante del zócalo. Ctrl+Z deshace.` : `La pieza crece ${cm(-nuevo)} cm ${NOMBRE_LADO_COTA[lado]}: se corta a la medida nueva. Ctrl+Z deshace.`) : nuevo ? `${cm(nuevo)} cm libres ${NOMBRE_LADO_COTA[lado]}: la pieza se corta a la medida nueva. Ctrl+Z deshace.` : `La pieza vuelve a llegar hasta el borde ${NOMBRE_LADO_COTA[lado]}.`);
 }
 // ----- lista de piezas del panel (dueño, 2026-11-28): material y cantos se cambian desde ahí
 let despiecePanel = [];
@@ -646,11 +646,11 @@ function bloqueTechoSoportes(m) {
     <p class="ed-ayuda">El techo es una placa de melamina arriba del mueble (ej. sobre el nicho del microondas o una torre).${lleva && m.cubierta ? ' <b>Este mueble lleva cubierta: el techo queda debajo de ella</b> (desmarca «Lleva cubierta» si quieres verlo).' : ''} Se guardan en este mueble y se cotizan en su melamina.</p></div>`;
 }
 // Trasera (dueño, 2026-11-28): cholguán 3 mm por detrás (tapa los cantos y el soporte de pino; solo colores de cholguán)
-// o melamina 15 mm entre los costados (cualquier color, va a la plancha de esa melamina; el interior pierde 1,5 cm)
+// o melamina 15 mm, también por detrás (cualquier color, va a la plancha de esa melamina; el interior pierde 1,5 cm)
 function bloqueTrasera(m) {
   if (m.tipo === 'isla' || m.tipo === 'esquinero' || m.anexo) return '';
-  return `<div class="ed-campos">${opciones('trasera', 'Trasera', m.trasera === 'melamina' ? 'melamina' : '', { '': 'Cholguán 3 mm (por detrás)', melamina: 'Melamina 15 mm (entre los costados)' }, 'ancho2')}</div>
-    <p class="ed-ayuda">${m.trasera === 'melamina' ? 'Melamina: acepta cualquier color y se cotiza en la plancha de esa melamina. Va entre los costados, sobre la base: el interior pierde 1,5 cm de fondo.' : 'Cholguán: se atornilla por detrás de los costados, desde abajo del cuerpo hasta arriba, y tapa el soporte de pino. Solo acepta colores que existen en cholguán (blanco, carvalo, cerezo, nogal amazónico…).'} En 3D, los números sobre la trasera son sus medidas: tócalos para dejar espacio por un lado.</p>`;
+  return `<div class="ed-campos">${opciones('trasera', 'Trasera', m.trasera === 'melamina' ? 'melamina' : '', { '': 'Cholguán 3 mm (por detrás)', melamina: 'Melamina 15 mm (por detrás)' }, 'ancho2')}</div>
+    <p class="ed-ayuda">${m.trasera === 'melamina' ? 'Melamina: acepta cualquier color y se cotiza en la plancha de esa melamina. Va por detrás, en una sola pieza que tapa los cantos de costados, base y divisiones: el mueble mide lo mismo y todo lo de adelante se corta 1,5 cm menos de fondo. Lleva tapacanto en sus 4 bordes (quita el que no se vea).' : 'Cholguán: se atornilla por detrás de los costados, desde abajo del cuerpo hasta arriba, y tapa el soporte de pino. Solo acepta colores que existen en cholguán (blanco, carvalo, cerezo, nogal amazónico…).'} En 3D, los números sobre la trasera son sus medidas: tócalos para dejar espacio por un lado.</p>`;
 }
 // Repisas de cada sección del mueble (sin cajones), con − y + (también se cambian tocando la sección)
 function bloqueRepisas(m) {
@@ -3243,7 +3243,7 @@ function props() {
   } else if (sel.tipo === 'pieza') {
     const quitable = ['piso', 'techo', 'fondo', 'izq', 'der'].includes(sel.p);
     const esTrasera = sel.p === 'fondo', tmS = traseraMelamina(m);
-    h = `<p class="tit">${esTrasera ? 'Trasera' : NOMBRE_PIEZA[sel.p] || (/^brt/.test(sel.p) ? 'Tira de ajuste del rincón' : /^br\d/.test(sel.p) ? 'División del brazo (la pone la sección que se afirma)' : sel.p)}</p><p class="sub">${esc(m.nombre)} · ${esTrasera ? (tmS ? 'melamina de 15 mm entre los costados' : 'cholguán de 3 mm por detrás') : `tablero de ${+m.tablero || 15} mm`}</p>
+    h = `<p class="tit">${esTrasera ? 'Trasera' : NOMBRE_PIEZA[sel.p] || (/^brt/.test(sel.p) ? 'Tira de ajuste del rincón' : /^br\d/.test(sel.p) ? 'División del brazo (la pone la sección que se afirma)' : sel.p)}</p><p class="sub">${esc(m.nombre)} · ${esTrasera ? (tmS ? 'melamina de 15 mm por detrás' : 'cholguán de 3 mm por detrás') : `tablero de ${+m.tablero || 15} mm`}</p>
       ${esTrasera ? bloqueTrasera(m) : ''}
       ${sel.p === 'piso' ? '<p class="ed-ayuda">Si el mueble va apoyado sobre una cubierta u otro mueble, puedes quitar la base: el interior llega hasta abajo.</p>' : ''}
       ${sel.p === 'izq' || sel.p === 'der' ? bloquePartes(m, sel) : quitable ? '<div class="ed-botones"><button data-a="quitar-pieza" class="peligro">Quitar esta pieza (Supr)</button></div>' : ''}${bloqueMaterial()}`;
