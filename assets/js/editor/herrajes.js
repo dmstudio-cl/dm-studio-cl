@@ -18,8 +18,9 @@ export const PLURAL_BISAGRA = { recta: 'bisagras_rectas', semicurva: 'bisagras_s
 // color (modelo.tapacanto); cada borde de una pieza puede llevar otro o ir sin canto (m.cantos, 0 = sin canto).
 export const ESPESORES_CANTO = [.45, 1, 1.5];
 export const CANTO_DE_PARTIDA = { blanco: .45, color: 1 };
+export const ESPESORES_DE = { blanco: [.45, 1.5], color: ESPESORES_CANTO }; // el blanco de 1 mm no se vende (dueño, 2026-11-30)
 export function cantoGeneral(modelo) {
-  const de = (k) => (ESPESORES_CANTO.includes(+modelo?.tapacanto?.[k]) ? +modelo.tapacanto[k] : CANTO_DE_PARTIDA[k]);
+  const de = (k) => (ESPESORES_DE[k].includes(+modelo?.tapacanto?.[k]) ? +modelo.tapacanto[k] : CANTO_DE_PARTIDA[k]);
   return { blanco: de('blanco'), color: de('color') };
 }
 export const textoMm = (v) => `${v}`.replace('.', ',');

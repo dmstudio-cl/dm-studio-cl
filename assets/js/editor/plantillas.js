@@ -158,7 +158,7 @@ export function generar(tipo, p, gid = uid('g')) {
 function generarIsla(tipo, p, meta) {
   const util = p.alto - p.zocalo, D = p.fondo, out = [], objetos = [];
   const cols = (L) => repartir(L).map((w, i) => columnasPara(w, util, i === 0 && L >= 60 ? 'cajonera' : 'puerta', i)[0]);
-  const madera = 'liston:color:#a97d4d';
+  const madera = 'liston:coigue'; // los listones se cortan y cobran como melamina
   const modulo = (o) => ({ id: uid(), tipo: 'isla', zocalo: p.zocalo, zocalo_retiro: 5, elevacion: 0, cubierta: true, tiradores: [], plantilla: meta, alto: p.alto, profundidad: D, ...o });
   const luz = (lado) => (p.luz ? [{ id: uid('l'), en: 'cubierta', lado, tono: 'calida', intensidad: .85 }] : []);
   const z0 = p.z + D + T; // atrás del cuerpo de cocina (lado de las sillas)

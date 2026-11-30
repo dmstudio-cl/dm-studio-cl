@@ -176,9 +176,9 @@
   pagina: 59
   imagen: /assets/img/melaminas/vison-ultra-mate.webp
 - id: blanco-alto-brillo
-  nombre: "Blanco"
+  nombre: "Blanca lisa"
   linea: "Unicolor"
-  textura: "Alto Brillo"
+  textura: "Basic"
   tipo: unicolor
   hex: "#f0f3eb"
   pagina: 61

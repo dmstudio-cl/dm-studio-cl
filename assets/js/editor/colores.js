@@ -23,6 +23,13 @@ export const PALETA = {
     acero: ['Acero inoxidable', '#b9bdc0'], negro: ['Negra', '#232325'], blanco: ['Blanca', '#e6e3dd'] } },
 };
 
+// Los colores son solo referencia visual (dueño, 2026-11-30): un tablero se corta y se cobra como melamina. El antiguo
+// básico «Blanco» sobre una pieza pasa a la melamina blanca.
+const A_MELAMINA = { 'color:#f2f0eb': 'blanco-alto-brillo' };
+export const aMelamina = (v) => A_MELAMINA[v] || v;
+// materiales de un mueble sin los colores que ya son melamina (el pino del zócalo se sigue pintando)
+export const sinColoresViejos = (mats) => (mats ? Object.fromEntries(Object.entries(mats).map(([k, v]) => [k, k === 'zocalo' ? v : String(v).replace(/color:#f2f0eb/, A_MELAMINA['color:#f2f0eb'])])) : mats);
+
 export const colorDe = (c, k) => (PALETA[k].opciones[c?.[k]] ? c[k] : PALETA[k].def);
 
 // Materiales para dibujar(): fondos CSS de cada parte. frente = fondo CSS de la melamina elegida.

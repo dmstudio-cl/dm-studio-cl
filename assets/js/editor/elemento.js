@@ -2,7 +2,7 @@
 // que sirve para comprar sus materiales — bisagras, tapacanto de cada borde, tiradores y el resumen de compra.
 import { bordesPieza, bisagrasSeccion, cantosPorColor } from './despiece.js';
 import { celdas, tablero, TIRADORES, tiradorDef } from './modelo.js';
-import { TIPOS_BISAGRA, ESPESORES_CANTO, ALTO_TENSOR_15, ANCHO_BISAGRA_EXTRA, cantoGeneral, textoMm } from './herrajes.js';
+import { TIPOS_BISAGRA, ESPESORES_DE, ALTO_TENSOR_15, ANCHO_BISAGRA_EXTRA, cantoGeneral, textoMm } from './herrajes.js';
 
 const cm = (v) => `${Math.round(v * 10) / 10}`.replace('.', ',');
 const LADO = { sup: 'Arriba', inf: 'Abajo', izq: 'Izquierda', der: 'Derecha', frente: 'Delante', atras: 'Atrás' };
@@ -38,11 +38,11 @@ function bisagras(m, col, fila, f, { elegir, esc }) {
 
 function tapacantos(m, piezas, { modelo, elegir, esc, esfera, nombre }) {
   if (!piezas.length) return '';
-  const general = cantoGeneral(modelo), mm = ESPESORES_CANTO.map((v) => [v, `${textoMm(v)} mm`]);
+  const general = cantoGeneral(modelo), mmDe = (tono) => ESPESORES_DE[tono].map((v) => [v, `${textoMm(v)} mm`]);
   const bloques = piezas.filter((p) => p.tipo === 'tablero').map((p, _, todas) => {
     const filas = bordesPieza(m, p, general).map((e) => {
       const lleva = e.dePartida || e.mid, dePartida = lleva ? `General (${textoMm(general[e.tono])} mm)` : 'Sin canto (de partida)';
-      const lista = [['', dePartida], ...mm, ...(lleva ? [[0, 'Sin canto']] : [])];
+      const lista = [['', dePartida], ...mmDe(e.tono), ...(lleva ? [[0, 'Sin canto']] : [])];
       const color = e.mid || (p.material === 'frente' ? modelo.frente : p.material);
       return `<div class="ed-el-canto"><button type="button" data-elc="${esc(e.clave)}" title="Color del canto: ${esc(e.mid ? nombre(e.mid) : 'el de la pieza')} · tocar para cambiar"${e.lleva ? '' : ' disabled'}><i class="ed-esfera" style="${e.lleva ? esfera(color) : 'background: transparent'}"></i></button>
         ${elegir(`el.tc|${e.clave}`, LADO[e.lado], e.propio ?? '', lista)}</div>`;
@@ -51,7 +51,7 @@ function tapacantos(m, piezas, { modelo, elegir, esc, esfera, nombre }) {
   }).join('');
   if (!bloques) return '';
   return `<div class="ed-plantilla ed-el"><p class="sub">Tapacanto de cada borde</p>${bloques}
-    <p class="ed-el-hoja">Espesor general del proyecto</p><div class="ed-campos">${elegir('el.tcg.blanco', 'Blanco', general.blanco, mm)}${elegir('el.tcg.color', 'Color', general.color, mm)}</div>
+    <p class="ed-el-hoja">Espesor general del proyecto</p><div class="ed-campos">${elegir('el.tcg.blanco', 'Blanco', general.blanco, mmDe('blanco'))}${elegir('el.tcg.color', 'Color', general.color, mmDe('color'))}</div>
     <p class="ed-ayuda">La medida de corte descuenta el espesor de cada canto. Los bordes distintos al general van marcados en el Excel de Imperial para elegirlos en su optimizador.</p></div>`;
 }
 
