@@ -2,11 +2,14 @@
 // así app.js no cambia. Dibuja con el mismo código que el editor de modelos (editor/modelo.js),
 // por lo que el cliente ve exactamente lo que el estudio diseñó: muros, muebles y tiradores.
 import { createStage } from '../css3d/engine.js';
-import { dibujar, limites, tiradoresCliente, espacioPortal, huella } from '../editor/modelo.js';
+import { dibujar, limites, tiradoresCliente, espacioPortal, huella, muros } from '../editor/modelo.js';
 import { geoEsquinero, animarGiro, vueltaGiro, partesInterior } from '../editor/esquinero.js';
 import { matsColores } from '../editor/colores.js';
+import { sombrear, SOL, solDeMuro } from '../css3d/lamina.js';
 
 const VISTAS = { 'tres-cuartos': [-24, -32], frente: [-6, 0], planta: [-88, 0] };
+// apariencia «lámina»: axonométrica (más desde arriba) y el frente como una elevación recta
+const VISTAS_LAMINA = { 'tres-cuartos': [-30, -34], frente: [-2, 0], planta: [-88, 0] };
 
 export function createScene(el) {
   // Contenedor propio para el escenario (el visor tiene otros hijos: pines, avisos)
@@ -21,6 +24,16 @@ export function createScene(el) {
   let deNoche = false; try { deNoche = localStorage.getItem('dm-portal-noche') === '1'; } catch {}
   let proyecto = null, sel = {}, roomVisible = true, zoom = 1, modeloActual = null, catalogo = [], piezaSel = null;
   let foco = null; // mueble enfocado (dueño, 2026-11-25): { id, abiertos: [claves de puertas y cajones abiertos] }
+  // vista «Lámina» (dueño, 2026-11-30): sol fijo, sombras duras y sin perspectiva. Es la vista del portal; un proyecto la
+  // apaga en Decap (desactivar_lamina)
+  let lamina = true, sol = SOL, sombraPend = 0; // sol: entra por el muro marcado en el editor; sin marca, el de partida
+  const vistas = () => (lamina ? VISTAS_LAMINA : VISTAS);
+  // sombras: se recalculan cada vez que cambia el modelo, justo después de mostrarlo (el cambio se ve al instante y las
+  // sombras llegan enseguida); con puertas moviéndose, cuando terminan
+  function sombras(espera = 60) {
+    clearTimeout(sombraPend); if (!lamina) return;
+    sombraPend = setTimeout(() => { if (lamina && modeloActual) sombrear(st.rig, st.caras, limites(modeloActual, { conMuros: roomVisible }), sol); }, espera);
+  }
   // Fondo CSS de un material por pieza: melamina del catálogo (id) o color ('color:#rrggbb')
   const fondoMaterial = (mid) => {
     if (!mid) return null;
@@ -37,7 +50,8 @@ export function createScene(el) {
   function mats(s) {
     const m = s.melamina;
     const frente = m ? (m.imagen && m.tipo !== 'unicolor' ? `url('${m.imagen}') center / 60em 60em, ${m.hex}` : m.hex) : '#cfc6b8';
-    return { ...matsColores(proyecto?.colores, frente), cubierta: s.cubierta?.color || '#cfc9bc', borde: s.borde?.perfil || 'recto', material: fondoMaterial };
+    return { ...matsColores(proyecto?.colores, frente), cubierta: s.cubierta?.color || '#cfc9bc', borde: s.borde?.perfil || 'recto', material: fondoMaterial,
+      ...(lamina ? { muro: '#a9a69e', piso: '#aaa393' } : {}) }; // lámina: hormigón y suelo claros (los acabados del proyecto mandan)
   }
   // Tipo de esquina elegido por el cliente, si es uno de los que ofrece el proyecto (dueño, 2026-11-25)
   function esquinaElegida(m, i, s) {
@@ -84,6 +98,7 @@ export function createScene(el) {
       const juntos = [foco.id, ...modeloActual.modulos.filter((x) => raiz(x) === de).map((x) => x.id)];
       for (const f of st.rig.querySelectorAll('.c3-f[data-ref]')) { const r = f.dataset.ref; if (!juntos.some((i) => r.startsWith(`${i}|`)) && !r.startsWith('muro|') && !r.startsWith('vano|')) f.classList.add('c3-tenue'); }
     }
+    sombras();
     listeners.forEach((fn) => fn());
   }
   // Encuadre de un mueble (centro y tamaño, cm)
@@ -107,7 +122,7 @@ export function createScene(el) {
   function marcoGeneral() {
     const L = limites(modeloActual, { conMuros: roomVisible }), diag = Math.hypot(L.w, L.h, L.d), Wp = host.clientWidth || 800, Hp = host.clientHeight || 600;
     const px = (Math.min(Wp, Hp) / (diag * (Wp < Hp ? 1.05 : 1.2))) * zoom;
-    return { c: [(L.x0 + L.x1) / 2, L.h / 2, (L.z0 + L.z1) / 2], size: Math.min(Wp, Hp) / px };
+    return { c: [(L.x0 + L.x1) / 2, L.h / 2, (L.z0 + L.z1) / 2], size: Math.min(Wp, Hp) / px / (lamina ? 1.15 : 1) };
   }
   function encuadrar() {
     if (foco) { const m = modeloActual.modulos.find((x) => x.id === foco.id); if (m) { const f = marcoDe(m); st.frame(f.c, f.size / zoom, 1); encuadreAct = { c: f.c, size: f.size / zoom }; return; } }
@@ -115,7 +130,7 @@ export function createScene(el) {
     const L = limites(modeloActual, { conMuros: roomVisible });
     const diag = Math.hypot(L.w, L.h, L.d);
     const Wp = host.clientWidth || 800, Hp = host.clientHeight || 600;
-    const px = (Math.min(Wp, Hp) / (diag * (Wp < Hp ? 1.05 : 1.2))) * zoom; // px por cm
+    const px = (Math.min(Wp, Hp) / (diag * (Wp < Hp ? 1.05 : 1.2))) * zoom * (lamina ? 1.15 : 1); // px por cm (sin perspectiva se acerca un poco)
     st.frame([(L.x0 + L.x1) / 2, L.h / 2, (L.z0 + L.z1) / 2], Math.min(Wp, Hp) / px, 1);
   }
   new ResizeObserver(() => { if (modeloActual) encuadrar(); }).observe(host);
@@ -179,11 +194,18 @@ export function createScene(el) {
   }
 
   return {
-    setProject(p, s, cat = []) { proyecto = p; sel = s || {}; catalogo = cat; build(); encuadrar(); st.set(...VISTAS['tres-cuartos']); },
+    setProject(p, s, cat = []) {
+      proyecto = p; sel = s || {}; catalogo = cat;
+      lamina = p?.desactivar_lamina !== true;
+      const ventana = muros(espacioPortal(p?.espacio)).find((w) => w.sol); sol = ventana ? solDeMuro(ventana.n) : SOL;
+      st.sol(lamina ? sol : null); st.ortho(lamina);
+      build(); encuadrar(); st.set(...vistas()['tres-cuartos']);
+    },
+    get esLamina() { return lamina; },
     // Pieza seleccionada para cambiarle el color (ref "idMódulo|pieza"; se resalta)
     seleccionar(ref) { piezaSel = ref || null; build(); },
     update(s) { sel = s || {}; build(); },
-    view(nombre = 'tres-cuartos') { zoom = 1; encuadrar(); st.view(...(VISTAS[nombre] || VISTAS['tres-cuartos'])); },
+    view(nombre = 'tres-cuartos') { zoom = 1; encuadrar(); st.view(...(vistas()[nombre] || vistas()['tres-cuartos'])); },
     toggleRoom() { roomVisible = !roomVisible; build(); encuadrar(); return roomVisible; },
     toggleSolo() { soloMuebles = !soloMuebles; try { localStorage.setItem('dm-portal-solo', soloMuebles ? '1' : '0'); } catch {} build(); return soloMuebles; },
     get soloMuebles() { return soloMuebles; },
@@ -210,7 +232,7 @@ export function createScene(el) {
     },
     desenfocar() {
       if (!foco) return; foco = null; zoom = 1; st.yawLimits(); build();
-      const f = marcoGeneral(); st.resetPan(); volarA(f.c, f.size); st.view(...VISTAS['tres-cuartos']);
+      const f = marcoGeneral(); st.resetPan(); volarA(f.c, f.size); st.view(...vistas()['tres-cuartos']);
     },
     // abre o cierra una puerta o cajón del mueble enfocado (clave = data-esq-anim del grupo)
     alternar(key, hoja) {
@@ -221,6 +243,7 @@ export function createScene(el) {
       foco.abiertos = abierto ? [...foco.abiertos, key] : foco.abiertos.filter((k) => k !== key);
       if (key === 'auto') { animarGiro(st.rig, abierto); return; }
       for (const g of st.rig.querySelectorAll('[data-esq-anim]')) if (g.dataset.esqAnim === key) g.style.transform = abierto ? g.dataset.abierto : g.dataset.cerrado;
+      sombras(900);
     },
     // abrir o cerrar todo lo del mueble enfocado
     todos(abrir) {
@@ -229,6 +252,7 @@ export function createScene(el) {
       foco.abiertos = abrir ? claves : [];
       animarGiro(st.rig, false);
       for (const g of st.rig.querySelectorAll('[data-esq-anim]')) g.style.transform = abrir && g.dataset.esqAnim !== 'giro' ? g.dataset.abierto : g.dataset.cerrado;
+      sombras(900);
     },
     nombreFoco() { return foco && modeloActual.modulos.find((x) => x.id === foco.id)?.nombre || ''; },
     partesEsquinero() { const m = foco && modeloActual.modulos.find((x) => x.id === foco.id); return m?.tipo === 'esquinero' ? partesInterior(m).filter((p) => p.key !== 'giro') : []; },

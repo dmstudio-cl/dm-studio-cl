@@ -3121,6 +3121,8 @@ function props() {
         ${num('w.alto', 'Alto de este muro', w.alto)}${num('e.alto', 'Alto general', modelo.espacio.alto || 240)}
       </div>
       <label class="ed-check"><input type="checkbox" data-k="e.cerrado"${modelo.espacio.cerrado ? ' checked' : ''}> Espacio cerrado (une el último muro con el primero)</label>
+      <label class="ed-check"><input type="checkbox" data-k="w.sol"${w.sol ? ' checked' : ''}> ☀ La luz entra por este muro</label>
+      <p class="ed-ayuda">Define desde dónde caen las sombras en el portal (tuyo y del cliente): la luz entra por este muro y las sombras van hacia el otro lado; los frentes apoyados en él quedan a contraluz. Se marca un solo muro (también uno eliminado, para un lado abierto). Sin marca, la luz entra por delante y a la izquierda. En Planta lo muestra un sol.</p>
       <div class="ed-botones">${w.oculto
         ? '<button data-a="restaurar-muro" class="ed-primario">Restaurar este muro</button>'
         : `<button data-a="ver-muro" class="ed-primario">Ver de frente</button>${w.tramo != null ? '<button data-a="invertir-muro" title="Cambia hacia qué lado mira la cara interior">Invertir lado</button>' : ''}<button data-a="eliminar-muro" class="peligro">Eliminar este muro</button>`}<button data-a="borrar-muros" class="peligro">Borrar todos los muros</button></div>
@@ -3816,6 +3818,7 @@ function alCambiarPanel(e) {
       if (k === 'w.largo') planta.cambiarLargo(e, s.i, v);
       if (k === 'e.alto' && v > 0) e.alto = v;
       if (k === 'e.cerrado') e.cerrado = !!v;
+      if (k === 'w.sol') { for (const q of [...(e.muros || []), ...(e.tramos || [])]) if (q) delete q.sol; if (v) metaMuro(e, s.i).sol = true; }
     });
     return;
   }

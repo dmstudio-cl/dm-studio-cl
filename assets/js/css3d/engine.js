@@ -18,6 +18,13 @@ const STYLE = `
 .c3-f.c3-luz { pointer-events: none; backface-visibility: visible; } /* ilusión de luz: degradado translúcido sin sombra (mix-blend-mode aplanaría el 3D) */
 .c3-floor { backface-visibility: hidden; border-radius: 50%; }
 .c3-g > * { left: 0; top: 0; transform-origin: 0 0; } /* grupos (p. ej. un tirador girado): sus caras se ubican igual que en el rig */
+/* apariencia «lámina» (css3d/lamina.js): caras mates sin canto iluminado, sin sombras difusas, y la capa de sombra */
+.c3.c3-lamina .c3-f { box-shadow: inset 0 0 0 .12em rgba(38, 28, 18, .26); } /* junta fina y oscura entre piezas */
+.c3.c3-lamina .c3-floor:not(.c3-piso):not(.c3-som-piso) { display: none; }
+.c3.c3-lamina .c3-som-piso { border-radius: 0; pointer-events: none; }
+.c3-rig .c3-som, .c3-rig .c3-som * { left: 0; top: 0; transform-style: flat; pointer-events: none; }
+.c3-rig .c3-som { width: 100%; height: 100%; overflow: hidden; }
+.c3-som path { fill: #2b2318; opacity: .4; }
 .c3.c3-pan { touch-action: none; }
 .c3-mover { position: absolute; left: 12px; bottom: var(--c3-mover-abajo, 12px); z-index: 5; display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: 3px; }
 .c3-mover[hidden] { display: none; }
@@ -169,13 +176,15 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
   const angY = () => curY + extY;
 
   let noche = 0;
+  let sol = null; // dirección de la luz fija en la habitación (apariencia lámina); null = la luz de siempre, fija al espectador
   function shadeAll() {
     const ax = rad(angX()), ay = rad(angY());
     for (const f of faces) {
       const n = rotX(rotY(f.n, ay), ax);
       if (n[2] < -0.02) continue; // de espaldas: el navegador no la dibuja
-      const lambert = Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]); // L apunta hacia la luz
-      const b = Math.min(1, ambient + diffuse * lambert) * (1 - noche); // noche: oscurece todo menos las luces
+      const lambert = sol ? Math.max(0, -(f.n[0] * sol[0] + f.n[1] * sol[1] + f.n[2] * sol[2])) // el sol no gira con la vista
+        : Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]); // L apunta hacia la luz
+      const b = Math.min(1, sol ? .66 + .46 * lambert : ambient + diffuse * lambert) * (1 - noche); // noche: oscurece todo menos las luces
       const o = (1 - b).toFixed(3);
       if (f.o !== o) { f.shade.style.opacity = o; f.o = o; }
     }
@@ -262,6 +271,10 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
     limits(min, max) { minRx = min; maxRx = max; },
     // Límites del giro horizontal (grados, absolutos); sin argumentos, libre.
     yawLimits(min = null, max = null) { yawMin = min == null ? null : Math.min(min, max); yawMax = max == null ? null : Math.max(min, max); },
+    // Apariencia lámina: luz fija en la habitación (dirección en que viaja) y caras mates; null = la de siempre.
+    sol(d) { sol = d || null; el.classList.toggle('c3-lamina', !!sol); for (const f of faces) f.o = null; shadeAll(); },
+    // Caras dibujadas (para calcular sombras proyectadas)
+    get caras() { return faces.map((f) => f.el); },
     // Vista ortogonal (sin perspectiva): el frente se ve como un plano a escala.
     ortho(on) { ortho = !!on; resize(); },
     // Escala actual en píxeles por centímetro y centro encuadrado (cm).
