@@ -8,6 +8,8 @@
 // - Luz fija respecto al espectador: al girar se recalcula el sombreado de cada cara
 //   (solo cambia la opacidad de una capa negra → no repinta texturas).
 
+import { sombrear, quitarSombras } from './lamina.js';
+
 const STYLE = `
 .c3 { position: relative; width: 100%; height: 100%; perspective: 1800px; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; outline: none; }
 .c3.dragging { cursor: grabbing; }
@@ -18,7 +20,12 @@ const STYLE = `
 .c3-f.c3-luz { pointer-events: none; backface-visibility: visible; } /* ilusión de luz: degradado translúcido sin sombra (mix-blend-mode aplanaría el 3D) */
 .c3-floor { backface-visibility: hidden; border-radius: 50%; }
 .c3-g > * { left: 0; top: 0; transform-origin: 0 0; } /* grupos (p. ej. un tirador girado): sus caras se ubican igual que en el rig */
-/* apariencia «lámina» (css3d/lamina.js): caras mates sin canto iluminado, sin sombras difusas, y la capa de sombra */
+/* vista «Lámina» (css3d/lamina.js): papel con grano, caras mates sin canto iluminado, sin sombras difusas, y la capa de sombra */
+.c3.c3-lamina { background-color: #d8d5ce; isolation: isolate; transition: background-color .35s ease; }
+.c3.c3-lamina::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: .5; mix-blend-mode: multiply;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .45 0 0 0 0 .42 0 0 0 0 .36 0 0 0 .9 -.18'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E"); }
+.c3.c3-lamina.c3-noche { background-color: #2a2927; }
+.c3.c3-lamina.c3-noche .c3-piso { filter: brightness(.4); } /* el piso claro también se apaga */
 .c3.c3-lamina .c3-f { box-shadow: inset 0 0 0 .12em rgba(38, 28, 18, .26); } /* junta fina y oscura entre piezas */
 .c3.c3-lamina .c3-floor:not(.c3-piso):not(.c3-som-piso) { display: none; }
 .c3.c3-lamina .c3-som-piso { border-radius: 0; pointer-events: none; }
@@ -128,16 +135,6 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
     }
   }
 
-  // Sombra de contacto: plano en el piso con degradado difuso (no recibe sombreado).
-  function floorShadow({ w, d, y = 0, x = 0, z = 0, opacity = .55 }) {
-    const f = document.createElement('div');
-    f.className = 'c3-floor';
-    f.style.width = w + 'em'; f.style.height = d + 'em';
-    f.style.background = `radial-gradient(closest-side, rgba(0,0,0,${opacity}), rgba(0,0,0,${opacity * .55}) 55%, transparent)`;
-    f.style.transform = `translate3d(${x}em, ${-y + .05}em, ${z}em) rotateX(90deg) translate(-50%, -50%)`;
-    rig.append(f);
-  }
-
   // ----- desplazamiento (dueño, 2026-11-25): además de girar, la cámara se mueve por el entorno hasta panMax cm del
   // centro (clic derecho o 2 dedos arrastrando, o las flechas en pantalla). pan = [x, z] en cm, sumado al centro.
   let panMax = 0, pan = [0, 0], tgtPan = [0, 0], pad = null;
@@ -176,7 +173,15 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
   const angY = () => curY + extY;
 
   let noche = 0;
-  let sol = null; // dirección de la luz fija en la habitación (apariencia lámina); null = la luz de siempre, fija al espectador
+  let sol = null; // dirección de la luz fija en la habitación (vista «Lámina»); null = luz fija al espectador (dibujo técnico)
+  // sombras proyectadas: se calculan un momento después de dibujar (el cambio se ve al instante) y se rehacen cuando
+  // termina de moverse una puerta o un cajón
+  let sombraPend = 0, sombraLim = null;
+  function sombras(limites, espera = 60) {
+    clearTimeout(sombraPend); sombraLim = limites; if (!sol) return;
+    sombraPend = setTimeout(() => { if (sol) sombrear(rig, faces.map((f) => f.el), limites, sol); }, espera);
+  }
+  rig.addEventListener('transitionend', (e) => { if (e.propertyName === 'transform' && e.target !== rig && sombraLim) sombras(sombraLim); });
   function shadeAll() {
     const ax = rad(angX()), ay = rad(angY());
     for (const f of faces) {
@@ -262,19 +267,19 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) spinning = false;
 
   return {
-    box, prism, floorShadow, group, rig,
+    box, prism, group, rig,
     // Borra todas las piezas (para reconstruir el modelo tras un cambio en el editor).
-    clear() { rig.replaceChildren(); faces.length = 0; },
+    clear() { rig.replaceChildren(); faces.length = 0; clearTimeout(sombraPend); sombraLim = null; },
     // Bloquea el giro con el mouse/teclado (vistas fijas del editor).
     lock(on) { locked = !!on; },
     // Límites de inclinación vertical (grados).
     limits(min, max) { minRx = min; maxRx = max; },
     // Límites del giro horizontal (grados, absolutos); sin argumentos, libre.
     yawLimits(min = null, max = null) { yawMin = min == null ? null : Math.min(min, max); yawMax = max == null ? null : Math.max(min, max); },
-    // Apariencia lámina: luz fija en la habitación (dirección en que viaja) y caras mates; null = la de siempre.
-    sol(d) { sol = d || null; el.classList.toggle('c3-lamina', !!sol); for (const f of faces) f.o = null; shadeAll(); },
-    // Caras dibujadas (para calcular sombras proyectadas)
-    get caras() { return faces.map((f) => f.el); },
+    // Vista «Lámina»: luz fija en la habitación (dirección en que viaja) y caras mates; null = la de dibujo técnico.
+    sol(d) { sol = d || null; el.classList.toggle('c3-lamina', !!sol); if (!sol) { clearTimeout(sombraPend); quitarSombras(rig); } for (const f of faces) f.o = null; shadeAll(); },
+    // Sombras del sol sobre lo dibujado; limites { x0, x1, z0, z1 } = suelo cuando no hay piso. Sin sol no hace nada
+    sombras,
     // Vista ortogonal (sin perspectiva): el frente se ve como un plano a escala.
     ortho(on) { ortho = !!on; resize(); },
     // Escala actual en píxeles por centímetro y centro encuadrado (cm).
@@ -337,7 +342,7 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
     // Fija el ángulo sin animación (útil para capturas y mediciones).
     set(x, y) { curX = tgtX = x; curY = tgtY = y; spinning = false; apply(); },
     // Oscurece la escena (0 = día, ~0,6 = noche) para que se luzcan las caras emisivas (luces).
-    noche(k = 0) { noche = Math.max(0, Math.min(.85, +k || 0)); for (const f of faces) f.o = null; shadeAll(); },
+    noche(k = 0) { noche = Math.max(0, Math.min(.85, +k || 0)); el.classList.toggle('c3-noche', noche > 0); for (const f of faces) f.o = null; shadeAll(); },
     reset() { tgtX = rx0; tgtY = ry0; request(); },
     // Desplazamiento por el entorno: radio máximo en cm alrededor del centro (0 = apagado, vuelve al centro y oculta
     // las flechas en pantalla).

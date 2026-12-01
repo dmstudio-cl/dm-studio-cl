@@ -50,7 +50,6 @@ collections:
           - { label: "Archivado (acceso revocado)", value: archivado }
       - { label: Versión de la propuesta, name: version, widget: number, value_type: int, default: 1 }
       - { label: Precio válido hasta, name: vigencia, widget: datetime, date_format: "DD-MM-YYYY", time_format: false, format: "YYYY-MM-DD", required: false }
-      - { label: "Desactivar la vista «Lámina»", name: desactivar_lamina, widget: boolean, default: false, required: false, hint: "Apagado (normal): el portal muestra el modelo como una lámina de arquitectura, con sombras de sol. Enciéndelo solo si en este proyecto se ve mal o va lento: cliente y estudio vuelven a la vista anterior. Se ve en alrededor de un minuto." }
       - label: Cliente
         name: cliente
         widget: object

@@ -1,5 +1,6 @@
 // Aparador de autor en CSS 3D: mismas piezas y medidas que la versión Three.js (three/pieces.js).
 import { createStage } from './engine.js';
+import { SOL } from './lamina.js';
 
 const TEX_CM = 60; // una repetición de la textura = 60 × 60 cm (igual que en Three.js)
 const PRESETS = {
@@ -75,7 +76,7 @@ export function mountAparador(el, { w = 160, h = 58, d = 45, legH = 20, wood = '
   const t = 1.8, y0 = legH;
   const B = (o, grain = 'x') => st.box({ ...o, tex: woodTex(tx, grain) });
 
-  st.floorShadow({ w: w * 1.08, d: d * 1.7, opacity: .6 });
+  st.ortho(true); st.sol(SOL); // vista «Lámina», como los portales
   // tapa, base, costados y fondo
   B({ w, h: t, d, y: y0 + h - t / 2 });
   B({ w: w - 2 * t, h: t, d: d - 1, y: y0 + t / 2, z: -.5 });
@@ -94,6 +95,7 @@ export function mountAparador(el, { w = 160, h = 58, d = 45, legH = 20, wood = '
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     st.prism({ r1: 1.6, r2: 1.1, h: legH, x: sx * (w / 2 - inset), y: legH / 2, z: sz * (d / 2 - inset), sides: 8, bg: `${legTx.v} 0 0 / ${TEX_CM}em ${TEX_CM}em` });
   }
-  st.frame([0, (legH + h) / 2, 0], w * 1.08);
+  st.frame([0, (legH + h) / 2, 0], w * 1.16); // con aire para que quepa su sombra
+  st.sombras({ x0: -w / 2, x1: w / 2, z0: -d / 2, z1: d / 2 }, 0);
   return st;
 }

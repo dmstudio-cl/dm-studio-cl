@@ -16,6 +16,8 @@ export function solDeMuro([nx, nz]) {
   return normalizar([x * .67, .74, z * .67]);
 }
 const SVG = 'http://www.w3.org/2000/svg';
+// muros de hormigón y suelo claros cuando el proyecto no tiene acabados (los del proyecto mandan)
+export const MATS_LAMINA = { muro: '#a9a69e', piso: '#aaa393' };
 
 function normalizar(v) { const l = Math.hypot(...v) || 1; return v.map((c) => c / l); }
 const resta = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -104,7 +106,7 @@ export function sombrear(rig, caras, limites, sol = SOL) {
   const E = ejesSol(sol);
   const planos = [];
   for (const el of caras) {
-    if (el.classList.contains('c3-tenue')) continue;
+    if (el.classList.contains('c3-tenue') || el.classList.contains('c3-tenue-ed')) continue; // lo atenuado no da ni recibe sombra
     const p = plano(el, rig); if (p) planos.push(vistaSol(p, E));
   }
   // Tapan el sol las caras que lo miran (en un tablero cerrado bastan para dibujar toda su sombra: la mitad de trabajo).
