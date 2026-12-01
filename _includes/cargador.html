@@ -1,6 +1,6 @@
 {%- comment -%}
-  Cargador de página (solo en la portada). Plano técnico del logo en líneas negras sobre blanco;
-  el círculo se llena de rojo a medida que la página carga y luego el logo viaja a la cabecera.
+  Cargador de página (solo en la portada). Plano técnico del logo como una lámina (papel con grano y líneas de tinta,
+  sin sombras); el círculo se llena de rojo a medida que la página carga y luego el logo viaja a la cabecera.
   La firma "Dm" es un vector trazado del logo original (potrace). Coordenadas: el círculo del logo
   mide 912 de diámetro y está centrado en (500, 500).
   Si el JavaScript falla, una animación CSS esconde el cargador a los pocos segundos.
@@ -79,9 +79,11 @@
     </svg>
   </div>
   <p class="cg-pie"><span>DM Studio · Mobiliario de autor</span><span class="cg-pct">000%</span></p>
+  <div class="cg-grano"></div>
 </div>
 <style>
-  .cargador { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #f7f5f1; color: #111;
+  /* mismo papel y grano que la vista «Lámina» del 3D (assets/js/css3d/engine.js); sin sombras: es un dibujo técnico */
+  .cargador { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #d8d5ce; color: #2b2318;
     animation: cg-fuera .5s 6s forwards; /* respaldo si el JavaScript no llega */ }
   html.cargando, html.cargando body { overflow: hidden; }
   @keyframes cg-fuera { to { opacity: 0; visibility: hidden; } }
@@ -97,8 +99,10 @@
   .cg-textos { font: 500 34px/1 "JetBrains Mono", Consolas, ui-monospace, monospace; letter-spacing: .06em; }
   .cg-avance { stroke: #8e0f12; stroke-width: 8; }
   .cg-firma-llena { opacity: 0; }
+  .cg-grano { position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .45 0 0 0 0 .42 0 0 0 0 .36 0 0 0 .9 -.18'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E"); }
   .cg-pie { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 18px clamp(16px, 4vw, 48px); display: flex; justify-content: space-between; gap: 16px;
-    font: 500 .72rem/1.4 "JetBrains Mono", Consolas, ui-monospace, monospace; letter-spacing: .2em; text-transform: uppercase; color: #555; }
-  .cg-pct { color: #111; font-variant-numeric: tabular-nums; }
+    font: 500 .72rem/1.4 "JetBrains Mono", Consolas, ui-monospace, monospace; letter-spacing: .2em; text-transform: uppercase; color: #4a4238; }
+  .cg-pct { color: #2b2318; font-variant-numeric: tabular-nums; }
 </style>
 <script type="module" src="{{ '/assets/js/cargador.js' | relative_url }}"></script>

@@ -126,6 +126,7 @@ function iniciar({ animate, createTimeline, svg, stagger }) {
 
     const tl = createTimeline({ defaults: { ease: 'inOutQuart' }, onComplete: fin }); // al terminar llama a fin()
     tl.add($('.cg-firma-llena'), { opacity: [0, 1], duration: 250 }, T.firma)       // firma blanca sólida (tapa el calado)
+      .add($('.cg-grano'), { opacity: 0, duration: T.oscuroDur, ease: 'inExpo' }, T.oscuro) // el papel se apaga: fuera su grano
       .add($$('.cg-dib > *, .cg-marcas, .cg-regla, .cg-textos, .cg-grilla'),         // todas las líneas del plano…
         { opacity: 0, duration: 450, delay: stagger(25, { from: 'last' }) }, T.borrar) // …se borran, de la última a la primera
       .add($('.cg-pie'), { opacity: 0, duration: 300 }, T.borrar)                    // texto inferior y porcentaje
