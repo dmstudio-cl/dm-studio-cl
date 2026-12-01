@@ -45,6 +45,8 @@ body.ed { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto
 .ed-lienzo { position: relative; min-height: 0; overflow: hidden;
   background: radial-gradient(70% 70% at 50% 45%, #1b191b, var(--ink)); }
 .ed-escena { position: absolute; inset: 0; }
+.ed-lienzo.lamina .ed-estado { z-index: 3; color: #3a332b; } /* la ayuda se lee sobre el papel de la vista «Lámina» */
+.ed-lienzo.lamina:has(.c3-noche) .ed-estado { color: var(--muted); }
 .ed-plano { position: absolute; inset: 0; width: 100%; height: 100%; display: none; touch-action: none; }
 .ed-lienzo.frente .ed-plano, .ed-lienzo.planta .ed-plano, .ed-lienzo.inferior .ed-plano { display: block; }
 .ed-lienzo.frente .ed-escena { cursor: default; }
@@ -559,7 +561,7 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-set svg .apertura, .ed-fantasma-set .apertura { fill: none; stroke: rgba(236, 231, 221, .45); stroke-width: .7; stroke-dasharray: 3 2; }
 .ed-fantasma-set { position: fixed; z-index: 90; width: 56px; height: 70px; transform: translate(-50%, -50%); pointer-events: none; opacity: .85; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .6)); }
 .ed-fantasma-set svg { width: 100%; height: 100%; }
-.c3-f.ed-set-destino { outline: 2px solid var(--red-accent, #b4322e); outline-offset: -2px; box-shadow: inset 0 0 0 100px rgba(180, 50, 46, .35); }
+.c3-f.ed-set-destino { outline: 2px solid var(--red-accent, #b4322e); outline-offset: -2px; box-shadow: inset 0 0 0 100px rgba(180, 50, 46, .35) !important; }
 .ed-plano .ed-set-destino { fill: rgba(180, 50, 46, .35) !important; stroke: #b4322e; stroke-width: 2; }
 @media (max-width: 1000px) { .ed-main.con-sets, .ed-main.con-sets.izq-cerrado { grid-template-columns: 1fr; } }
 .ed-banda { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; overflow: hidden; }

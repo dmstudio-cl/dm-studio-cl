@@ -4,6 +4,7 @@
 //   data-autorotate              → gira solo hasta que el usuario lo toca
 // Usa el mismo dibujo que el editor y el portal (editor/modelo.js).
 import { createStage } from './engine.js';
+import { SOL } from './lamina.js';
 
 export async function mountVisor(el) {
   const autorotate = el.dataset.autorotate !== undefined;
@@ -29,8 +30,9 @@ export async function mountVisor(el) {
     };
     dibujar(st, mod, { capas: { muros: false }, mats: { frente } }); // en el catálogo se muestra solo el mueble
     const L = limites(mod, { conMuros: false });
-    st.floorShadow({ w: L.w * 1.15, d: L.d * 1.6, x: (L.x0 + L.x1) / 2, z: (L.z0 + L.z1) / 2, opacity: .55 });
-    st.frame([(L.x0 + L.x1) / 2, L.h / 2, (L.z0 + L.z1) / 2], Math.hypot(L.w, L.h, L.d) * 1.05, .95);
+    st.ortho(true); st.sol(SOL); // vista «Lámina», como los portales
+    st.frame([(L.x0 + L.x1) / 2, L.h / 2, (L.z0 + L.z1) / 2], Math.hypot(L.w, L.h, L.d) * .95, .95);
+    st.sombras(L);
     return st;
   } catch (e) {
     console.error(e);

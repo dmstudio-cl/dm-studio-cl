@@ -1,6 +1,7 @@
 // Editor de modelos CSS 3D por capas (zócalo → cuerpo → frentes → tiradores).
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { createStage } from '../css3d/engine.js';
+import { SOL, solDeMuro, MATS_LAMINA } from '../css3d/lamina.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
 import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
@@ -48,6 +49,7 @@ const CLAVE = 'dm-editor-modelo';
 const lienzo = $('#lienzo'), escena = $('#escena'), plano = $('#plano'), estadoEl = $('#estado');
 const INCLINA = 35; // grados que la cámara 3D puede mirar desde abajo
 const st = createStage(escena, { rx: -20, ry: -30, minRx: -70, maxRx: 35 });
+st.ortho(true); // sin perspectiva en todas las vistas
 
 // ===================== estado =====================
 let modelo = cargar() || ejemplo();
@@ -315,7 +317,7 @@ function mats() {
   const frente = f ? (f.imagen ? `url(${window.DM.base}${f.imagen}) center / 60em 60em, ${f.hex}` : f.hex) : '#cfc6b8';
   const cli = capas.cliente ? proyActual?.cliente : null, s = cli?.sel; // cubierta y borde que eligió el cliente
   return { ...matsColores(modelo.colores, frente), cubierta: (s && cli.cubiertas.find((c) => c.id === s.cubierta)?.color) || '#cfc9bc',
-    ...(s?.borde ? { borde: cli.bordes.find((b) => b.id === s.borde)?.perfil || 'recto' } : {}), material: fondoMaterial };
+    ...(s?.borde ? { borde: cli.bordes.find((b) => b.id === s.borde)?.perfil || 'recto' } : {}), material: fondoMaterial, ...(vista === '3d' ? MATS_LAMINA : {}) };
 }
 // ===================== elección del cliente (portal) =====================
 // Muebles que el cliente no cotiza (desmarcados en su portal): se ven atenuados
@@ -1598,7 +1600,7 @@ function render({ panel = true } = {}) {
   if (v34 && (vista !== '3d' || !modulo(v34.id) || !geoEsquinero(modulo(v34.id)).sol)) salir34(false);
   const fo = focoEditor(); if (abiertosEd.id !== fo) abiertosEd = { id: fo, claves: [], activo: false }; // otro mueble: todo cerrado
   const abrirFoco = fo && abiertosEd.activo ? { id: fo, abiertos: abiertosEd.claves } : null;
-  dibujar(st, conCliente(mv), { abrir: abrirFoco, capas: vista === 'frente' || vista === 'inferior' ? { ...capas, muros: false } : v34 ? { ...capas, cantoMuro: false } : capas, mats: mats(), sel: v34 ? null : selRef(), fabricacion: true, interior: v34, pisoClic: true });
+  dibujar(st, conCliente(mv), { abrir: abrirFoco, capas: vista === 'frente' || vista === 'inferior' ? { ...capas, muros: false } : vista === '3d' ? { ...capas, cantoMuro: false } : capas, mats: mats(), sel: v34 ? null : selRef(), fabricacion: true, interior: v34, pisoClic: true });
   const socio = (id) => modulo(id)?.union?.con; // quien comparte compartimento no se atenúa
   const ve = fo ? [fo, socio(fo), modulo(fo)?.anexo?.brazo ? modulo(fo).anexo.esq : null].filter(Boolean) : v34 ? [v34.id, socio(v34.id), ...modelo.modulos.filter((x) => x.anexo?.esq === v34.id).map((x) => x.id)].filter(Boolean) : null; // vista 3/4: el esquinero y sus secciones
   if (ve) st.rig.querySelectorAll('.c3-f[data-ref]').forEach((f) => { const r = f.dataset.ref; if (!ve.some((id) => r.startsWith(`${id}|`)) && !/^(muro|vano|suelo)(\||$)/.test(r)) f.classList.add('c3-tenue-ed'); }); // los demás, semitransparentes
@@ -1606,6 +1608,7 @@ function render({ panel = true } = {}) {
   if (fuera.size) st.rig.querySelectorAll('[data-ref]').forEach((f) => { if (fuera.has(f.dataset.ref.split('|')[0])) f.classList.add('c3-fuera'); });
   if (vista !== 'inferior' && (vista === 'frente' || !murosDe(modelo.espacio).length || !capas.muros)) pisoGrilla(mv); // desde abajo el piso taparía el mueble
   if (vista !== 'frente' && vista !== 'inferior') dibujarPines();
+  ponerLamina(mv);
   encuadrar(false);
   dibujarPlano();
   if (panel) { arbol(); props(); pintarAcabTab(); pintarRevision(); }
@@ -1615,6 +1618,15 @@ function render({ panel = true } = {}) {
   cotas3d?.pintar();
   flechas?.pintar();
   $('#nombre').value = modelo.nombre || '';
+}
+
+// Vista «Lámina» del 3D, igual que en los portales (dueño, 2026-12-01): luz por el muro marcado y sombras proyectadas.
+// Frente, Planta y Abajo siguen como dibujo técnico; en la vista 3/4 por dentro no hay sombras, para ver el interior
+function ponerLamina(mv) {
+  const lam = vista === '3d', ventana = lam ? murosDe(modelo.espacio).find((w) => w.sol) : null;
+  st.sol(lam ? (ventana ? solDeMuro(ventana.n) : SOL) : null);
+  lienzo.classList.toggle('lamina', lam);
+  if (lam && !v34) st.sombras(limites(mv, { conMuros: capas.muros }), 150); // al arrastrar, se calculan al soltar o detenerse
 }
 
 // Pines de comentarios del cliente (posición 3D en cm, igual que en el portal)
@@ -1663,7 +1675,7 @@ function encuadrar(forzar = true) {
   if (vista === 'frente') px = Math.min(Wp / ((L.w + 60) * 1.15), Hp / ((L.h + 50) * 1.15));
   else if (vista === 'planta') px = Math.min(Wp / ((L.w + 110) * 1.1), Hp / ((L.d + 110) * 1.1));
   else if (vista === 'inferior') px = Math.min(Wp / ((L.w + 70) * 1.15), Hp / ((L.d + 70) * 1.15));
-  else { const diag = Math.hypot(L.w, L.h, L.d); px = Math.min(Wp, Hp) / (diag * 1.25); }
+  else { const diag = Math.hypot(L.w, L.h, L.d); px = Math.min(Wp, Hp) / (diag * 1.25) * 1.15; } // sin perspectiva se acerca un poco
   px *= zoom;
   if (vista === 'planta') st.frame([(L.x0 + L.x1) / 2 + pv[0], 0, (L.z0 + L.z1) / 2 + pv[1]], s0 / px, 1);
   else if (vista === 'frente') st.frame([(L.x0 + L.x1) / 2 + pv[0], L.h / 2 + 5 + pv[1], (L.z0 + L.z1) / 2], s0 / px, 1);
@@ -3122,7 +3134,7 @@ function props() {
       </div>
       <label class="ed-check"><input type="checkbox" data-k="e.cerrado"${modelo.espacio.cerrado ? ' checked' : ''}> Espacio cerrado (une el último muro con el primero)</label>
       <label class="ed-check"><input type="checkbox" data-k="w.sol"${w.sol ? ' checked' : ''}> ☀ La luz entra por este muro</label>
-      <p class="ed-ayuda">Define desde dónde caen las sombras en el portal (tuyo y del cliente): la luz entra por este muro y las sombras van hacia el otro lado; los frentes apoyados en él quedan a contraluz. Se marca un solo muro (también uno eliminado, para un lado abierto). Sin marca, la luz entra por delante y a la izquierda. En Planta lo muestra un sol.</p>
+      <p class="ed-ayuda">Define desde dónde caen las sombras en el 3D (aquí y en el portal): la luz entra por este muro y las sombras van hacia el otro lado; los frentes apoyados en él quedan a contraluz. Se marca un solo muro (también uno eliminado, para un lado abierto). Sin marca, la luz entra por delante y a la izquierda. En Planta lo muestra un sol.</p>
       <div class="ed-botones">${w.oculto
         ? '<button data-a="restaurar-muro" class="ed-primario">Restaurar este muro</button>'
         : `<button data-a="ver-muro" class="ed-primario">Ver de frente</button>${w.tramo != null ? '<button data-a="invertir-muro" title="Cambia hacia qué lado mira la cara interior">Invertir lado</button>' : ''}<button data-a="eliminar-muro" class="peligro">Eliminar este muro</button>`}<button data-a="borrar-muros" class="peligro">Borrar todos los muros</button></div>
@@ -4143,7 +4155,7 @@ function setVista(v) {
   if (v === 'frente') { st.lock(true); st.limits(-89, 89); st.ortho(true); st.set(0, 0); if (herr === 'muros') setHerr('sel'); }
   else if (v === 'planta') { st.lock(true); st.limits(-90, 90); st.ortho(true); st.set(-90, 0); if (herr.startsWith('div')) setHerr('sel'); }
   else if (v === 'inferior') { st.lock(true); st.limits(-90, 90); st.ortho(true); st.set(90, 0); if (herr !== 'sel') setHerr('sel'); }
-  else { st.lock(false); st.limits(-70, INCLINA); st.ortho(false); st.set(-24, -30); if (herr !== 'sel') setHerr('sel'); }
+  else { st.lock(false); st.limits(-70, INCLINA); st.ortho(true); st.set(-30, -34); if (herr !== 'sel') setHerr('sel'); }
   render({ panel: salia34 }); // al salir de la vista 3/4 el panel vuelve a mostrar «Ver por dentro»
   encuadrar(true); dibujarPlano();
   referencias.pintarPanel();

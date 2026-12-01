@@ -125,11 +125,6 @@ em { font-style: italic; color: var(--bone-2); }
 .hero-copy p { color: var(--muted); max-width: 42ch; font-size: 1.05rem; }
 .hero-copy h1 em { color: var(--wood); }
 .hero-stage { position: relative; aspect-ratio: 1 / 1; max-height: 78vh; width: 100%; }
-.hero-stage::before {
-  content: ""; position: absolute; inset: 8%; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(90, 1, 1, .55), rgba(51, 0, 0, .25) 60%, transparent);
-  filter: blur(10px);
-}
 .hero-meta { display: flex; gap: 28px; margin-top: 40px; flex-wrap: wrap; }
 .hero-meta div { border-left: 1px solid var(--line-2); padding-left: 14px; }
 .hero-meta b { display: block; font: 400 1.6rem/1 var(--serif); }
@@ -150,6 +145,8 @@ em { font-style: italic; color: var(--bone-2); }
 }
 .viewer-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font: .75rem var(--mono); letter-spacing: .14em; }
 .viewer[data-ready] .viewer-loading { display: none; }
+.viewer.c3-lamina { border-radius: var(--r); } /* vista «Lámina»: el modelo sobre su papel */
+.viewer.c3-lamina .viewer-hint { z-index: 3; color: #4a4238; }
 
 /* ---------- grillas y tarjetas ---------- */
 .grid { display: grid; gap: clamp(14px, 2vw, 24px); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
