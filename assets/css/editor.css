@@ -657,3 +657,6 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-cub-grupo p.ed-cub-carac { color: var(--muted); }
 .ed-cub-esfera[aria-pressed="true"] { border-color: var(--bone); box-shadow: 0 0 0 1px var(--bone); }
 .ed-cub-esfera { font: inherit; color: inherit; }
+
+.ed-cub-off .ed-esfera { filter: grayscale(.6); opacity: .5; }
+.ed-cub-off span::after { content: ' · sin stock'; color: #e8a39a; }
