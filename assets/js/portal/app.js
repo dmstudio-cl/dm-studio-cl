@@ -62,10 +62,11 @@ export async function startApp(api) {
     // muebles que el cliente quiere cotizar (vacío = todos); si ya aprobó, los aprobados
     modulos: [...(proyecto.aprobacion?.modulos || proyecto.seleccion?.modulos || [])],
     esquineros: { ...(proyecto.seleccion?.esquineros || {}) }, // tipo de esquina elegido en cada esquinero
+    cubiertas_mueble: { ...(proyecto.seleccion?.cubiertas_mueble || {}) }, // cubierta elegida solo para un mueble: { idMódulo: idCubierta }
     ...(proyecto.seleccion?.union_cubierta ? { union_cubierta: proyecto.seleccion.union_cubierta } : {}), // unión del rincón de la cubierta
   };
   // modulos: los muebles elegidos para cotizar (vacío = todos); los demás no se dibujan
-  const resolved = () => ({ melamina: byId(melaminas, sel.melamina), tirador: byId(tiradores, sel.tirador), cubierta: byId(cubiertas, sel.cubierta), cubiertas, cubierta_propia: !!sel.cubierta_propia, borde: byId(bordes, sel.borde), materiales: sel.materiales, modulos: sel.modulos });
+  const resolved = () => ({ melamina: byId(melaminas, sel.melamina), tirador: byId(tiradores, sel.tirador), cubierta: byId(cubiertas, sel.cubierta), cubiertas, cubierta_propia: !!sel.cubierta_propia, cubiertas_mueble: sel.cubiertas_mueble, borde: byId(bordes, sel.borde), materiales: sel.materiales, modulos: sel.modulos });
   const aprobado = () => !!proyecto.aprobacion;
 
   // ----- cabecera
@@ -108,7 +109,8 @@ export async function startApp(api) {
   // (vuelo o lavaplatos bajo cubierta, según las reglas del material) se ven pero no se pueden elegir
   const NIVEL = { baja: 'baja', media: 'media', alta: 'alta' };
   // con más de 100 colores (laminados Arredondo) se filtra por material y por texto (nombre, código o terminación)
-  let cubQ = '', cubMatF = '';
+  let cubQ = '', cubMatF = '', cubMueble = null; // cubMueble: mueble cuya cubierta se tocó en el modelo (el color elegido vale solo para él)
+  const cubActiva = () => { const m = cubMueble && (proyecto.modulos || []).find((x) => x.id === cubMueble); return m ? sel.cubiertas_mueble?.[cubMueble] || (!sel.cubierta_propia && m.cubierta_mat) || sel.cubierta : sel.cubierta; };
   const matsCub = [...new Set(cubiertas.map((c) => c.material).filter(Boolean))];
   if (matsCub.length > 1 || cubiertas.length > 12) {
     $('#cublist').insertAdjacentHTML('beforebegin', `<div class="cub-filtros"><input type="search" id="cub-buscar" placeholder="Buscar color, código o terminación…" aria-label="Buscar color de cubierta">
@@ -129,9 +131,9 @@ export async function startApp(api) {
         ${c.caracteristicas ? `<small class="muted cub-carac">${esc(c.caracteristicas)}</small>` : ''}
         ${c.no_disponible ? `<small class="cub-no">${esc(c.no_disponible)}</small>` : (c.avisos || []).map((a) => `<small class="cub-aviso">${esc(a)}</small>`).join('')}</span>
     </button>`).join('') || '<p class="small muted">Ningún color coincide.</p>';
-    document.querySelectorAll('#cublist .opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === sel.cubierta)));
+    document.querySelectorAll('#cublist .opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === cubActiva())));
   }
-  pintarCubiertas();
+  pintarAlcanceCub();
   // Bordes de cubierta: foto si la hay; si no, el ícono del perfil
   $('#bordelist').innerHTML = bordes.map((b) => `
     <button type="button" class="opt opt-borde" data-id="${esc(b.id)}" data-kind="borde" aria-pressed="false">
@@ -144,7 +146,7 @@ export async function startApp(api) {
 
   function paintSelection() {
     document.querySelectorAll('#mellist [data-id]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === sel.melamina)));
-    document.querySelectorAll('.opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === sel[b.dataset.kind])));
+    document.querySelectorAll('.opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === (b.dataset.kind === 'cubierta' ? cubActiva() : sel[b.dataset.kind]))));
     const r = resolved();
     $('#psel').innerHTML = [
       r.melamina && `Melamina: <b>${esc(r.melamina.nombre)}</b>`,
@@ -384,10 +386,26 @@ export async function startApp(api) {
     for (const [k, v] of Object.entries(sel.materiales)) cambiar(k, v);
     sel.materiales = nuevos;
   }
+  // Alcance del color de cubierta: con una cubierta tocada en el modelo vale solo para ese mueble; sin ella, para todas
+  function pintarAlcanceCub() {
+    let box = $('#cub-alcance');
+    if (!box) { $('#cublist').insertAdjacentHTML('beforebegin', '<p class="small cub-alcance" id="cub-alcance"></p>'); box = $('#cub-alcance'); }
+    const m = cubMueble && (proyecto.modulos || []).find((x) => x.id === cubMueble);
+    box.innerHTML = m ? `Cubierta de <b>${esc(m.nombre || 'este mueble')}</b>: el color elegido vale solo para ella. <button type="button" class="btn btn-ghost small" id="cub-todas">Cambiar todas</button>`
+      : '<span class="muted">El color vale para todas las cubiertas. Toca la cubierta de un mueble en el modelo para cambiar solo esa.</span>';
+    $('#cub-todas')?.addEventListener('click', () => { cubMueble = null; pintarAlcanceCub(); pintarCubiertas(); });
+    pintarCubiertas();
+  }
   function choose(kind, id) {
     if (aprobado() && !isOwner) { status('La propuesta ya fue aprobada. Para cambios, escríbenos en la conversación.'); return; }
     if (kind === 'melamina') { recolorear(id); sel.melamina_propia = true; } // elegida por el cliente: se respeta hasta la próxima publicación
-    if (kind === 'cubierta') sel.cubierta_propia = true; // elegida por el cliente: se respeta hasta la próxima publicación
+    if (kind === 'cubierta') {
+      if (cubMueble) { // solo la cubierta del mueble tocado (dueño, 2026-12-03); tocar de nuevo la misma vuelve a la general
+        const nueva = { ...sel.cubiertas_mueble }; if (nueva[cubMueble] === id) delete nueva[cubMueble]; else nueva[cubMueble] = id;
+        sel.cubiertas_mueble = nueva; paintSelection(); scene.update(resolved()); schedule(); return;
+      }
+      sel.cubierta_propia = true; sel.cubiertas_mueble = {}; // elegida por el cliente para todas: se respeta hasta la próxima publicación
+    }
     sel[kind] = id;
     paintSelection();
     scene.update(resolved());
@@ -572,10 +590,12 @@ export async function startApp(api) {
       const mid = (ref || '').split('|')[0];
       if (scene.esMueble(mid) && scene.foco !== mid) { scene.enfocar(mid); mostrarFoco(); irA('personalizar', 'melamina'); if (esquineroFoco() && !lastQuote?.esquinas_precio?.[mid]) quote(); return; }
       if (scene.foco && mid === scene.foco && (mueve || hojaGiro)) { scene.alternar(mueve, hojaGiro); mostrarFoco(); return; }
+      if (!ref && cubMueble) { cubMueble = null; pintarAlcanceCub(); }
       if (!ref && scene.foco) { scene.desenfocar(); mostrarFoco(); return; }
       if (/^obj\|/.test(ref || '')) { mostrarElectro(ref.slice(4)); return; } // un electrodoméstico: sus productos recomendados
       if (refPintable(ref)) { elegirPieza(ref); return; } // una pieza: se le cambia el color
       if (!/\|cubierta$/.test(ref || '')) { if (piezaSel) { piezaSel = null; scene.seleccionar(null); pintarPiezas(); } return; } // fondo: suelta la pieza
+      cubMueble = (proyecto.modulos || []).find((x) => x.id === mid && x.cubierta && !x.artefacto) ? mid : null; pintarAlcanceCub();
       irA('personalizar', 'cubierta'); // la cubierta: su material y su borde
       const lista = $('#bordelist');
       lista.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
