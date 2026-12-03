@@ -54,7 +54,9 @@ export async function startApp(api) {
     melamina: (proyecto.seleccion?.melamina_propia && proyecto.seleccion.melamina) || proyecto.opciones?.melamina_inicial || proyecto.seleccion?.melamina || melaminas.find((m) => m.tipo === 'madera' && !bloqueadas.has(m.id))?.id || melaminas.find((m) => !bloqueadas.has(m.id))?.id || '',
     ...(proyecto.seleccion?.melamina_propia ? { melamina_propia: true } : {}),
     tirador: proyecto.seleccion?.tirador || tiradores[0]?.id || '',
-    cubierta: proyecto.seleccion?.cubierta || (cubiertas.find((c) => !c.no_disponible) || cubiertas[0])?.id || '',
+    // la cubierta sigue a la del editor (cubierta_inicial) salvo que el cliente haya elegido otra después de la última publicación
+    cubierta: (proyecto.seleccion?.cubierta_propia && proyecto.seleccion.cubierta) || cubiertas.find((c) => c.id === proyecto.opciones?.cubierta_inicial && !c.no_disponible)?.id || proyecto.seleccion?.cubierta || (cubiertas.find((c) => !c.no_disponible) || cubiertas[0])?.id || '',
+    ...(proyecto.seleccion?.cubierta_propia ? { cubierta_propia: true } : {}),
     borde: proyecto.seleccion?.borde || bordes[0]?.id || '',
     materiales: { ...(proyecto.seleccion?.materiales || {}) }, // color propio por pieza: { "idMódulo|pieza": idMelamina }
     // muebles que el cliente quiere cotizar (vacío = todos); si ya aprobó, los aprobados
@@ -368,6 +370,7 @@ export async function startApp(api) {
   function choose(kind, id) {
     if (aprobado() && !isOwner) { status('La propuesta ya fue aprobada. Para cambios, escríbenos en la conversación.'); return; }
     if (kind === 'melamina') { recolorear(id); sel.melamina_propia = true; } // elegida por el cliente: se respeta hasta la próxima publicación
+    if (kind === 'cubierta') sel.cubierta_propia = true; // elegida por el cliente: se respeta hasta la próxima publicación
     sel[kind] = id;
     paintSelection();
     scene.update(resolved());
