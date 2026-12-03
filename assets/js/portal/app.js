@@ -6,7 +6,7 @@ import { esCholguanZocalo } from '../editor/zocalo.js';
 import { frenteDe, nombreFila } from '../editor/secciones.js';
 import { SOLUCIONES } from '../editor/esquinero.js';
 import { evaluarCocina } from '../editor/reglas-cocina.js';
-import { RETIRADAS } from '../editor/colores.js';
+import { RETIRADAS, fondoCub } from '../editor/colores.js';
 import { melaminasDelPortal } from './catalogo.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -65,7 +65,7 @@ export async function startApp(api) {
     ...(proyecto.seleccion?.union_cubierta ? { union_cubierta: proyecto.seleccion.union_cubierta } : {}), // unión del rincón de la cubierta
   };
   // modulos: los muebles elegidos para cotizar (vacío = todos); los demás no se dibujan
-  const resolved = () => ({ melamina: byId(melaminas, sel.melamina), tirador: byId(tiradores, sel.tirador), cubierta: byId(cubiertas, sel.cubierta), borde: byId(bordes, sel.borde), materiales: sel.materiales, modulos: sel.modulos });
+  const resolved = () => ({ melamina: byId(melaminas, sel.melamina), tirador: byId(tiradores, sel.tirador), cubierta: byId(cubiertas, sel.cubierta), cubiertas, cubierta_propia: !!sel.cubierta_propia, borde: byId(bordes, sel.borde), materiales: sel.materiales, modulos: sel.modulos });
   const aprobado = () => !!proyecto.aprobacion;
 
   // ----- cabecera
@@ -107,14 +107,31 @@ export async function startApp(api) {
   // Cubiertas: material, resistencia al calor y a manchas y sus características; las que el diseño no permite
   // (vuelo o lavaplatos bajo cubierta, según las reglas del material) se ven pero no se pueden elegir
   const NIVEL = { baja: 'baja', media: 'media', alta: 'alta' };
-  $('#cublist').innerHTML = cubiertas.map((c) => `
+  // con más de 100 colores (laminados Arredondo) se filtra por material y por texto (nombre, código o terminación)
+  let cubQ = '', cubMatF = '';
+  const matsCub = [...new Set(cubiertas.map((c) => c.material).filter(Boolean))];
+  if (matsCub.length > 1 || cubiertas.length > 12) {
+    $('#cublist').insertAdjacentHTML('beforebegin', `<div class="cub-filtros"><input type="search" id="cub-buscar" placeholder="Buscar color, código o terminación…" aria-label="Buscar color de cubierta">
+      <select id="cub-mat" aria-label="Material de la cubierta"><option value="">Todos los materiales</option>${matsCub.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select><small class="muted" id="cub-cuenta"></small></div>`);
+    $('#cub-buscar').addEventListener('input', (e) => { cubQ = e.target.value.trim().toLowerCase(); pintarCubiertas(); });
+    $('#cub-mat').addEventListener('change', (e) => { cubMatF = e.target.value; pintarCubiertas(); });
+  }
+  function pintarCubiertas() {
+    const lista = cubiertas.filter((c) => (!cubMatF || c.material === cubMatF) && (!cubQ || `${c.nombre} ${c.codigo || ''} ${c.terminacion || ''}`.toLowerCase().includes(cubQ)));
+    if ($('#cub-cuenta')) $('#cub-cuenta').textContent = `${lista.length} de ${cubiertas.length} colores`;
+    $('#cublist').innerHTML = lista.map((c) => `
     <button type="button" class="opt opt-cub${c.no_disponible ? ' no-disp' : ''}" data-id="${esc(c.id)}" data-kind="cubierta" aria-pressed="false"${c.no_disponible ? ' aria-disabled="true"' : ''}>
-      <i style="background:${esc(c.color || '#333')}"></i>
+      <i style="background:${esc(fondoCub(c, 'cover'))}"></i>
       <span><b>${esc(c.nombre)}</b>${c.material ? `<small class="muted">${esc(c.material)}</small>` : ''}
+        ${c.terminacion || c.formato ? `<small class="muted">${esc([c.terminacion, c.formato].filter(Boolean).join(' · '))}</small>` : ''}
+        ${c.descripcion ? `<small class="muted">${esc(c.descripcion)}</small>` : ''}
         ${c.calor || c.manchas ? `<small class="cub-nivel">${c.calor ? `Calor: ${NIVEL[c.calor] || esc(c.calor)}` : ''}${c.calor && c.manchas ? ' · ' : ''}${c.manchas ? `Manchas: ${NIVEL[c.manchas] || esc(c.manchas)}` : ''}</small>` : ''}
         ${c.caracteristicas ? `<small class="muted cub-carac">${esc(c.caracteristicas)}</small>` : ''}
         ${c.no_disponible ? `<small class="cub-no">${esc(c.no_disponible)}</small>` : (c.avisos || []).map((a) => `<small class="cub-aviso">${esc(a)}</small>`).join('')}</span>
-    </button>`).join('');
+    </button>`).join('') || '<p class="small muted">Ningún color coincide.</p>';
+    document.querySelectorAll('#cublist .opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === sel.cubierta)));
+  }
+  pintarCubiertas();
   // Bordes de cubierta: foto si la hay; si no, el ícono del perfil
   $('#bordelist').innerHTML = bordes.map((b) => `
     <button type="button" class="opt opt-borde" data-id="${esc(b.id)}" data-kind="borde" aria-pressed="false">

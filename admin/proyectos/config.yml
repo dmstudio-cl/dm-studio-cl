@@ -115,6 +115,7 @@ collections:
           - { label: Giro en planta (grados), name: rotacion, widget: number, value_type: float, default: 0, hint: "Lo ajusta el editor. 90 = el frente mira hacia +X." }
           - { label: Lleva cubierta, name: cubierta, widget: boolean, default: false }
           - { label: Zócalo de cubierta (respaldo), name: cubierta_respaldo, widget: boolean, default: false, required: false }
+          - { label: Cubierta de este mueble (material), name: cubierta_mat, widget: string, required: false, hint: "Id de la cubierta del catálogo; vacío = la general. Lo fija el editor (Materiales → Cubiertas)" }
           - { label: Tablero (mm), name: tablero, widget: select, default: "15", options: ["15", "18"], required: false }
           - { label: Techo de melamina, name: techo, widget: select, options: [si, "no"], required: false, hint: "Vacío = automático (basales sin techo; aéreos y torres con techo)" }
           - { label: Artefacto de piso (lo usa el editor), name: artefacto, widget: string, required: false }
@@ -477,6 +478,11 @@ collections:
               - { label: Color, name: color, widget: color, default: "#cfc9bc" }
               - { label: Material, name: material, widget: relation, collection: configuracion, file: constantes, search_fields: ["cubiertas_materiales.*.nombre"], display_fields: ["cubiertas_materiales.*.nombre"], value_field: "cubiertas_materiales.*.id", required: false, hint: "El precio sale del material (m², merma, sacados, respaldo, instalación y margen). Sin material se cobra por metro lineal." }
               - { label: Precio por metro lineal (CLP), name: precio_ml, widget: number, value_type: int, required: false, hint: "Solo si no eliges un material." }
+              - { label: Foto del color, name: imagen, widget: string, required: false, hint: "Ruta de la foto en el sitio (ej. assets/img/cubiertas/postformado/almendra-a5050-textura.webp). Si la tiene, se ve en el 3D y en las listas." }
+              - { label: Código, name: codigo, widget: string, required: false }
+              - { label: Terminación, name: terminacion, widget: string, required: false }
+              - { label: Descripción, name: descripcion, widget: string, required: false }
+              - { label: Formato, name: formato, widget: string, required: false, hint: "Ej. 306 × 122 cm · 0,6 mm" }
           - label: Materiales de cubierta (precio y reglas físicas)
             name: cubiertas_materiales
             widget: list

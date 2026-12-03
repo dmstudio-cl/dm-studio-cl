@@ -1377,7 +1377,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       const G = G0, H = +orig.alto;
       // (dueño, 2026-11-25) el canto va del mismo material que la cubierta, como en el esquinero: sin la franja gris del
       // perfil de borde (el borde que elige el cliente se sigue guardando y se ve en su lista, con su ícono)
-      const MCub = propio('cubierta') || M.cubierta, texC = MCub, cb = cubiertaDe(orig);
+      const MCub = propio('cubierta') || M.cubiertaDe?.(orig) || M.cubierta, texC = MCub, cb = cubiertaDe(orig);
       B({ w: cb.x1 - cb.x0 + .4, h: CT, d: cb.z1 - cb.z0, x: (cb.x0 + cb.x1) / 2, y: H + CT / 2, z: (cb.z0 + cb.z1) / 2 }, texC, `${id}|cubierta`);
       for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M);
     }

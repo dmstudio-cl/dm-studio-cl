@@ -8,7 +8,7 @@ import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, i
 import { ARTEFACTOS, DE_CUBIERTA, caladosLavaplatos } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
-import { PALETA, colorDe, matsColores, aMelamina, sinColoresViejos, BLANCA, RETIRADAS } from './colores.js';
+import { PALETA, colorDe, matsColores, aMelamina, sinColoresViejos, BLANCA, RETIRADAS, fondoCub } from './colores.js';
 import { resumenInsumos, gastosQueFaltan } from './insumos.js';
 import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, unionesL, zocaloL, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
@@ -321,7 +321,9 @@ function mats() {
   const f = MEL.find((x) => x.id === modelo.frente);
   const frente = f ? (f.imagen ? `url(${window.DM.base}${f.imagen}) center / 60em 60em, ${f.hex}` : f.hex) : '#cfc6b8';
   const cli = capas.cliente ? proyActual?.cliente : null, s = cli?.sel; // cubierta y borde que eligió el cliente
-  return { ...matsColores(modelo.colores, frente), cubierta: (s && cli.cubiertas.find((c) => c.id === s.cubierta)?.color) || '#cfc9bc',
+  // color de la cubierta de cada mueble (dueño, 2026-12-03): la del cliente si la cambió; si no, la de ese mueble o la general del editor
+  const cubiertaDe = (m) => { if (s?.cubierta_propia) return null; const id = m?.cubierta_mat || modelo.cubierta_inicial; return (id && fondoCub(catalogoCub.find((x) => slugCub(x.nombre) === id))) || null; };
+  return { ...matsColores(modelo.colores, frente), cubierta: (s && fondoCub(cli.cubiertas.find((c) => c.id === s.cubierta))) || '#cfc9bc', cubiertaDe,
     ...(s?.borde ? { borde: cli.bordes.find((b) => b.id === s.borde)?.perfil || 'recto' } : {}), material: fondoMaterial, ...(vista === '3d' ? MATS_LAMINA : {}) };
 }
 // ===================== elección del cliente (portal) =====================
@@ -810,20 +812,69 @@ let matListon = false, matProducto = 'melamina';
 // y sus reglas físicas. El cliente elige el material en su portal; aquí se ve cuáles hay y qué exige cada uno (sin costos).
 // mismo id que arma el Worker con el nombre de la cubierta
 const slugCub = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Material de cubierta (dueño, 2026-12-03): sin nada elegido, la cubierta cambia en TODO el modelo (cubierta_inicial; borra
+// las de cada mueble); con un mueble o su cubierta elegida, o arrastrada sobre una cubierta, solo en ese mueble
+// (m.cubierta_mat). El cliente puede cambiar cualquiera en su portal. Cada cubierta se cotiza con su material.
+function aplicarCubiertaMat(id, idMueble = null) {
+  const c = catalogoCub.find((x) => slugCub(x.nombre) === id), nom = c?.nombre || id, m = idMueble ? modulo(idMueble) : null;
+  if (m) {
+    if (!m.cubierta || m.artefacto) { aviso(`«${m.nombre}» no tiene cubierta. Márcala en el panel del mueble («Lleva cubierta»).`); return; }
+    const quitar = m.cubierta_mat === id;
+    cambiar(() => { if (quitar) delete modulo(idMueble).cubierta_mat; else modulo(idMueble).cubierta_mat = id; });
+    aviso(quitar ? `«${m.nombre}» vuelve a la cubierta general.` : `Cubierta ${nom} en «${m.nombre}». Se cotiza con su material. Ctrl+Z deshace.`);
+  } else {
+    const quitar = modelo.cubierta_inicial === id && !modelo.modulos.some((x) => x.cubierta_mat);
+    cambiar((d) => { if (quitar) delete d.cubierta_inicial; else d.cubierta_inicial = id; for (const x of d.modulos) delete x.cubierta_mat; });
+    aviso(quitar ? 'Cubierta general quitada: el portal parte con la primera disponible.' : `Cubierta ${nom} en todo el modelo. Al publicar, el portal parte con ella y su precio. Ctrl+Z deshace.`);
+  }
+  pintarMateriales();
+}
+let sinClicCub = false; // tras arrastrar una cubierta no se debe contar también como clic
 $('#materiales').addEventListener('click', (e) => {
   const b = e.target.closest('[data-cub]'); if (!b) return;
-  const id = b.dataset.cub, quitar = modelo.cubierta_inicial === id;
-  cambiar((d) => { if (quitar) delete d.cubierta_inicial; else d.cubierta_inicial = id; });
-  aviso(quitar ? 'Cubierta inicial quitada: el portal parte con la primera disponible.' : `Cubierta elegida: ${b.querySelector('b')?.textContent}. Al publicar, el portal parte con ella y su precio. Ctrl+Z deshace.`);
-  pintarMateriales();
+  if (sinClicCub) { sinClicCub = false; return; }
+  const m = sel?.m && modulo(sel.m) && !modulo(sel.m).artefacto ? sel.m : null;
+  aplicarCubiertaMat(b.dataset.cub, m);
 });
+// arrastrar una cubierta sobre la cubierta de un mueble (3D o Frente)
+$('#materiales').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-cub]'); if (!b || e.button > 0) return;
+  const x0 = e.clientX, y0 = e.clientY, id = b.dataset.cub, color = b.querySelector('i')?.style.background || '#cfc9bc';
+  let fantasma = null;
+  const mueble = (ev) => { const r = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('[data-ref]'); const k = r && lienzo.contains(r) ? r.dataset.ref.split('|') : null; return k && k[1] === 'cubierta' ? k[0] : null; };
+  const mover = (ev) => {
+    if (!fantasma && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 5) { fantasma = document.createElement('div'); fantasma.className = 'ed-fantasma-mat ed-esfera'; fantasma.style.background = color; document.body.append(fantasma); }
+    if (!fantasma) return;
+    fantasma.style.left = ev.clientX + 'px'; fantasma.style.top = ev.clientY + 'px';
+    const mid = mueble(ev); estadoEl.textContent = mid ? `Soltar: cubierta de «${modulo(mid)?.nombre}»` : 'Suelta la cubierta sobre la cubierta de un mueble';
+  };
+  const soltar = (ev) => {
+    window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar);
+    if (!fantasma) return; // fue un clic: lo maneja el de arriba
+    fantasma.remove(); sinClicCub = true; setTimeout(() => { sinClicCub = false; }, 0);
+    const mid = mueble(ev); if (mid) aplicarCubiertaMat(id, mid); else aviso('Suelta la cubierta sobre la cubierta de un mueble.');
+  };
+  window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);
+});
+let cubQ = '', cubMatF = '';
+$('#materiales').addEventListener('input', (e) => {
+  if (e.target.id !== 'cub-buscar') return;
+  cubQ = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; pintarMateriales(); const i = $('#cub-buscar'); i.focus(); i.setSelectionRange(pos, pos);
+});
+$('#materiales').addEventListener('change', (e) => { if (e.target.id === 'cub-mat') { cubMatF = e.target.value; pintarMateriales(); } });
 function fichasCubiertas() {
   if (!catalogoCub.length) return `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando las cubiertas…' : 'Entra con GitHub para ver las cubiertas de la configuración de precios.'}</p>`;
   const NIVEL = { baja: 'baja', media: 'media', alta: 'alta' };
-  return `<p class="ed-mat-ayuda">Así ve el cliente las cubiertas en su portal: cada color con su material. <b>Toca una para elegirla</b>: al publicar, el portal parte con esa cubierta y su precio (el cliente puede cambiarla). Para ver cuáles sirven con una cubierta en particular, tócala en el dibujo.</p>
-  <div class="ed-cub-portal">${catalogoCub.map((c) => { const mt = materialesCub.find((x) => x.id === c.material);
+  const mSel = sel?.m && modulo(sel.m) && !modulo(sel.m).artefacto ? modulo(sel.m) : null, activa = mSel?.cubierta_mat || modelo.cubierta_inicial;
+  // hay más de 100 colores (laminados Arredondo): se filtran por material y por texto (nombre, código o terminación)
+  const lista = catalogoCub.filter((c) => (!cubMatF || c.material === cubMatF) && (!cubQ || `${c.nombre} ${c.codigo || ''} ${c.terminacion || ''}`.toLowerCase().includes(cubQ)));
+  const filtros = `<div class="ed-cub-filtros"><input type="search" id="cub-buscar" placeholder="Buscar color, código o terminación…" value="${esc(cubQ)}">
+    <select id="cub-mat"><option value="">Todos los materiales</option>${materialesCub.filter((x) => catalogoCub.some((c) => c.material === x.id)).map((x) => `<option value="${esc(x.id)}"${x.id === cubMatF ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>
+    <small>${lista.length} de ${catalogoCub.length} colores</small></div>`;
+  return `<p class="ed-mat-ayuda">Así ve el cliente las cubiertas en su portal: cada color con su material. <b>Sin nada elegido, toca una</b> y cambia la cubierta de <b>todo el modelo</b>; con un mueble o su cubierta elegida, solo la de <b>«${esc(mSel?.nombre || 'ese mueble')}»</b>. También puedes <b>arrastrarla</b> sobre la cubierta de un mueble (ej. postformado en una y granito en las otras). Cada cubierta se cotiza con su material; al publicar, el portal parte con esas cubiertas (el cliente puede cambiarlas). Para ver cuáles sirven con una cubierta en particular, tócala en el dibujo.</p>
+  ${filtros}<div class="ed-cub-portal">${lista.map((c) => { const mt = materialesCub.find((x) => x.id === c.material);
     const nivel = mt && (mt.resiste_calor || mt.resiste_manchas) ? `<small>${mt.resiste_calor ? 'Calor: ' + esc(NIVEL[mt.resiste_calor] || mt.resiste_calor) : ''}${mt.resiste_calor && mt.resiste_manchas ? ' · ' : ''}${mt.resiste_manchas ? 'Manchas: ' + esc(NIVEL[mt.resiste_manchas] || mt.resiste_manchas) : ''}</small>` : '';
-    return `<button type="button" class="ed-cub-opt" data-cub="${esc(slugCub(c.nombre))}" aria-pressed="${modelo.cubierta_inicial === slugCub(c.nombre)}" title="Elegir esta cubierta: al publicar, el portal parte con ella y con su precio"><i style="background:${esc(c.color || '#cfc9bc')}"></i><span><b>${esc(c.nombre)}</b>${mt ? `<small>${esc(mt.nombre)}</small>` : ''}${nivel}${mt?.caracteristicas ? `<small>${esc(mt.caracteristicas)}</small>` : ''}</span></button>`; }).join('')}</div>`;
+    return `<button type="button" class="ed-cub-opt" data-cub="${esc(slugCub(c.nombre))}" aria-pressed="${activa === slugCub(c.nombre)}" title="Toca para elegirla (todo el modelo o el mueble elegido) o arrástrala sobre una cubierta"><i${c.imagen ? ' class="img"' : ''} style="background:${esc(fondoCub(c, 'cover'))}"></i><span><b>${esc(c.nombre)}</b>${mt ? `<small>${esc(mt.nombre)}</small>` : ''}${c.terminacion || c.formato ? `<small>${esc([c.terminacion, c.formato].filter(Boolean).join(' · '))}</small>` : ''}${c.descripcion ? `<small>${esc(c.descripcion)}</small>` : ''}${nivel}${mt?.caracteristicas ? `<small>${esc(mt.caracteristicas)}</small>` : ''}</span></button>`; }).join('')}</div>`;
 }
 const nombreCholguan = (c) => { const n = MEL.find((x) => x.id === idCholguan(c))?.nombre || c.replace(/-/g, ' '), fin = /(natural-matt|ultra-mate|alto-brillo|soft)$/.exec(c)?.[1]; return c === 'blanco' ? 'Blanco' : fin ? `${n} ${fin.replace(/-/g, ' ')}` : n; };
 const formatoCholguan = (f) => { const [a, b] = String(f || '').split('x').map(Number); return a && b ? `${(a / 1000).toFixed(2).replace('.', ',')} × ${(b / 1000).toFixed(2).replace('.', ',')} m` : ''; };
