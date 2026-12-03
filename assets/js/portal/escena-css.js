@@ -43,7 +43,7 @@ export function createScene(el) {
     const m = s.melamina;
     const frente = m ? (m.imagen && m.tipo !== 'unicolor' ? `url('${m.imagen}') center / 60em 60em, ${m.hex}` : m.hex) : '#cfc6b8';
     // cubierta de cada mueble: la que fijó el editor (cubierta_mat) salvo que el cliente haya elegido una (dueño, 2026-12-03)
-    const cubiertaDe = (m) => (!s.cubierta_propia && m?.cubierta_mat && fondoCub(s.cubiertas?.find((c) => c.id === m.cubierta_mat))) || null;
+    const cubiertaDe = (m) => { const id = s.cubiertas_mueble?.[m?.id] || (!s.cubierta_propia && m?.cubierta_mat); return (id && fondoCub(s.cubiertas?.find((c) => c.id === id))) || null; };
     return { ...matsColores(proyecto?.colores, frente), cubierta: fondoCub(s.cubierta) || '#cfc9bc', cubiertaDe, borde: s.borde?.perfil || 'recto', material: fondoMaterial, ...MATS_LAMINA };
   }
   // Tipo de esquina elegido por el cliente, si es uno de los que ofrece el proyecto (dueño, 2026-11-25)
