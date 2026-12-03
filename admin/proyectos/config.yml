@@ -513,6 +513,11 @@ collections:
               - { label: Largo máximo sin unión (cm), name: largo_max_sin_union, widget: number, value_type: int, required: false }
               - { label: Vuelo máximo sin apoyo (cm), name: vuelo_max_sin_apoyo, widget: number, value_type: int, required: false, hint: "Sobre esto el editor avisa que necesita refuerzo." }
               - { label: Vuelo máximo con refuerzo (cm), name: vuelo_max_con_refuerzo, widget: number, value_type: int, required: false, hint: "Sobre esto el cliente no puede elegir el material." }
+              - { label: Vuelo máximo con huecos (cm), name: vuelo_max_con_huecos, widget: number, value_type: int, required: false, hint: "Si la cubierta tiene lavaplatos o encimera, sobre esto el editor avisa que hay que reforzar por debajo (La Marma: 20 cm)." }
+              - { label: Permite ranura de escurridor, name: permite_escurridor, widget: boolean, default: true, required: false, hint: "Solo informativo. La sinterizada no admite ranuras ni canales." }
+              - { label: Hueco a mínimo del borde (cm), name: distancia_min_hueco_borde, widget: number, value_type: int, required: false, hint: "Informativo (La Marma: 5 cm)." }
+              - { label: Hueco a mínimo de una unión (cm), name: distancia_min_hueco_union, widget: number, value_type: int, required: false, hint: "Informativo (La Marma: 15 cm)." }
+              - { label: Junta con el muro (mm), name: junta_pared_mm, widget: number, value_type: int, required: false, hint: "Informativo: se rellena con silicona neutra (La Marma: 3 mm)." }
               - { label: Distancia máxima entre apoyos (cm), name: distancia_max_apoyos, widget: number, value_type: int, required: false }
               - { label: Requiere base continua, name: requiere_base_continua, widget: boolean, default: false, required: false }
               - { label: Se trata como postformado, name: similar_postformado, widget: boolean, default: false, required: false, hint: "Trasera y borde como el postformado: usa las reglas que ya tiene el cotizador." }
