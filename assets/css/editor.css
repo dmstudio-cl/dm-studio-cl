@@ -622,3 +622,9 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed .ed-flechas input[type="number"] { width: 82px; padding: 6px; text-align: center; background: #0b0b0d; color: #fff; border: 1px solid #b4322e; border-radius: 7px; }
 
 .ed-sets-aviso { margin: 6px 0; padding: 8px 10px; border-left: 3px solid #b4322e; background: rgba(180,50,46,.14); color: #ece7dd; font-size: 12px; line-height: 1.35; }
+.ed-cub-fichas { display: grid; gap: 6px; margin-top: 8px; }
+.ed-cub-ficha { border: 1px solid rgba(236,231,221,.14); border-radius: 6px; padding: 6px 10px; font-size: 12px; }
+.ed-cub-ficha summary { cursor: pointer; line-height: 1.3; }
+.ed-cub-datos { margin-top: 6px; }
+.ed-cub-datos li::before { display: none; }
+.ed-cub-datos li { padding-left: 0; }
