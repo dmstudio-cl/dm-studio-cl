@@ -318,7 +318,7 @@ export async function startApp(api) {
     box.hidden = !d;
     if (!d) return;
     const irDatos = '<button type="button" data-ir-datos>Mis datos</button>';
-    box.innerHTML = d.estado === 'ok' ? `<span>Despacho a <b>${esc(d.comuna)}</b> <small>(incluido)</small></span><span>${clp(d.monto)}</span>`
+    box.innerHTML = d.estado === 'ok' ? `<span>Despacho e instalación a <b>${esc(d.comuna)}</b> <small>(incluido)</small></span><span>${clp(d.monto)}</span>`
       : d.estado === 'coordinar' ? `<span>Despacho ${/^otra/i.test(d.comuna) ? 'fuera de Santiago' : `a ${esc(d.comuna)}`}: <b>a coordinar</b></span><span></span>`
         : `<span>${isOwner ? 'El cliente aún no indica su comuna: despacho sin calcular.' : `Indica tu comuna en ${irDatos} para sumar el despacho.`}</span><span></span>`;
   }
