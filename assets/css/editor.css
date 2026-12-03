@@ -643,3 +643,9 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-mat-razon b { display: block; color: #e07a6c; margin-bottom: 2px; }
 .ed-mat-off:hover .ed-mat-razon, .ed-mat-off:focus .ed-mat-razon { display: block; }
 .ed-aviso-mat { color: #e0b44c; }
+
+/* Colores de cubierta con foto (laminados Arredondo) y sus filtros */
+.ed-cub-opt i.img { border-radius: 6px; width: 44px; height: 44px; }
+.ed-cub-filtros { display: grid; gap: 6px; margin: 8px 0; }
+.ed-cub-filtros input, .ed-cub-filtros select { width: 100%; padding: 6px 8px; font: inherit; font-size: 12px; background: rgba(236,231,221,.06); color: inherit; border: 1px solid rgba(236,231,221,.2); border-radius: 6px; }
+.ed-cub-filtros small { opacity: .65; font-size: 11px; }

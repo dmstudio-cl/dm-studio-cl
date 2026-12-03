@@ -224,3 +224,8 @@
 .ptool-luz .ptool[aria-pressed="true"] { background: var(--bone); color: var(--ink); opacity: 1; }
 .papp-canvas { transition: background-color .35s ease; }
 .papp-canvas.de-noche { background-color: #040405; }
+
+/* Colores de cubierta con foto y filtros */
+.opt-cub i { flex: none; width: 44px; height: 44px; border-radius: 6px; background-size: cover; }
+.cub-filtros { display: grid; gap: 6px; margin: 0 0 10px; }
+.cub-filtros input, .cub-filtros select { width: 100%; padding: 8px 10px; font: inherit; font-size: .85rem; background: rgba(236,231,221,.06); color: inherit; border: 1px solid rgba(236,231,221,.2); border-radius: 6px; }

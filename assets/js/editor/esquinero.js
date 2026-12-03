@@ -379,7 +379,7 @@ export function dibujarEsquinero(G, m, o) {
     });
   }
   if (ver('cubierta') && m.cubierta) { // cubierta en L: el lado A completo y el resto del lado B
-    const tex = propio('cubierta') || M.cubierta, u = vuelosEsquinero(m), f = fa + T + u.a;
+    const tex = propio('cubierta') || M.cubiertaDe?.(m) || M.cubierta, u = vuelosEsquinero(m), f = fa + T + u.a;
     B(-u.finA, W, H, H + CT, 0, f, tex, `${id}|cubierta`); B(xb - T - u.b, W, H, H + CT, f, L + u.finB, tex, `${id}|cubierta`);
   }
 }

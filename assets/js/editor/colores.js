@@ -49,3 +49,6 @@ export function matsColores(c = {}, frente = '#cfc6b8') {
     lavaplatos: colorDe(c, 'lavaplatos'), cocina: colorDe(c, 'cocina'),
   };
 }
+
+// Fondo CSS de una cubierta del catálogo: su foto (si la tiene) sobre el color de respaldo. En el 3D la foto se repite cada 60 cm.
+export const fondoCub = (c, tam = '60em 60em') => (!c ? null : c.imagen ? `url(${window.DM.base}/${String(c.imagen).replace(/^\//, '')}) center / ${tam}, ${c.color || '#cfc9bc'}` : c.color || null);

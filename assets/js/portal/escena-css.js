@@ -4,7 +4,7 @@
 import { createStage } from '../css3d/engine.js';
 import { dibujar, limites, tiradoresCliente, espacioPortal, huella, muros } from '../editor/modelo.js';
 import { geoEsquinero, animarGiro, vueltaGiro, partesInterior } from '../editor/esquinero.js';
-import { matsColores } from '../editor/colores.js';
+import { matsColores, fondoCub } from '../editor/colores.js';
 import { SOL, solDeMuro, MATS_LAMINA } from '../css3d/lamina.js';
 
 // axonométrica (vista «Lámina», sin perspectiva) y el frente como una elevación recta
@@ -42,7 +42,9 @@ export function createScene(el) {
   function mats(s) {
     const m = s.melamina;
     const frente = m ? (m.imagen && m.tipo !== 'unicolor' ? `url('${m.imagen}') center / 60em 60em, ${m.hex}` : m.hex) : '#cfc6b8';
-    return { ...matsColores(proyecto?.colores, frente), cubierta: s.cubierta?.color || '#cfc9bc', borde: s.borde?.perfil || 'recto', material: fondoMaterial, ...MATS_LAMINA };
+    // cubierta de cada mueble: la que fijó el editor (cubierta_mat) salvo que el cliente haya elegido una (dueño, 2026-12-03)
+    const cubiertaDe = (m) => (!s.cubierta_propia && m?.cubierta_mat && fondoCub(s.cubiertas?.find((c) => c.id === m.cubierta_mat))) || null;
+    return { ...matsColores(proyecto?.colores, frente), cubierta: fondoCub(s.cubierta) || '#cfc9bc', cubiertaDe, borde: s.borde?.perfil || 'recto', material: fondoMaterial, ...MATS_LAMINA };
   }
   // Tipo de esquina elegido por el cliente, si es uno de los que ofrece el proyecto (dueño, 2026-11-25)
   function esquinaElegida(m, i, s) {
