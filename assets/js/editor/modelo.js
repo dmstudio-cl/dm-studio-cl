@@ -21,7 +21,7 @@
 
 import { fondoAcabado } from '../css3d/acabados.js';
 import { dibujarObjeto, OBJETOS } from './objetos.js';
-import { ARTEFACTOS, cubiertaCoccion, acabado, cubaDe, escurridorDe, partesLavaplatos, ajustarArtefacto } from './artefactos.js';
+import { ARTEFACTOS, cubiertaCoccion, acabado, cubaDe, escurridorDe, partesLavaplatos, caladosLavaplatos, ajustarArtefacto } from './artefactos.js';
 import { dibujarEsquinero, geoEsquinero, zonasCubiertaEsq } from './esquinero.js';
 import { placasZocalo, marcoZocaloL, pinturaZocalo } from './zocalo.js';
 import { esSub, frenteDe, recorrer, codigoDivision } from './secciones.js';
@@ -1450,6 +1450,11 @@ function dibujarArtefacto(G, a, y, ref, M) {
   const fz = a.fondo - 10; // cubas y escurridor: dejan 4 cm atrás (llave) y 6 adelante
   for (const p of partesLavaplatos(a, def)) {
     G.box({ w: p.x1 - p.x0, h: .1, d: fz, x: a.x0 + (p.x0 + p.x1) / 2, y: y + .35, z: a.z0 + 4 + fz / 2, tex: { bg: p.tipo === 'cuba' ? cubaDe(M.lavaplatos) : escurridorDe(M.lavaplatos) }, ref, caras: ['top'] });
+  }
+  // cubeta que baja por el calado de la cubierta hacia el mueble (la cubierta tiene 3 cm; la cuba llega a 18 cm bajo su cara)
+  for (const c of caladosLavaplatos(a, def)) {
+    const w = c.x1 - c.x0, d = c.z1 - c.z0, X = a.x0 + (c.x0 + c.x1) / 2, Zc = a.z0 + (c.z0 + c.z1) / 2, tex = { bg: acabado(M.lavaplatos).cuba[0] };
+    G.box({ w, h: 18, d, x: X, y: y - 9, z: Zc, tex, ref, caras: ['front', 'back', 'left', 'right'] });
   }
   // llave (grifería) detrás de la primera cuba
   const cuba = partesLavaplatos(a, def).find((p) => p.tipo === 'cuba');
