@@ -20,6 +20,8 @@ export const SETS = [ // filas de arriba hacia abajo; la que no trae alto se rep
   { id: 'escondida-izq', grupo: 'Puertas', nombre: 'Escondida a la izquierda', filas: [{ ...puerta('izquierda'), escondida: true }] },
   { id: 'escondida-der', grupo: 'Puertas', nombre: 'Escondida a la derecha', filas: [{ ...puerta('derecha'), escondida: true }] },
   { id: 'escondidas-2', grupo: 'Puertas', nombre: '2 escondidas', filas: [{ tipo: 'puerta_doble', hojas: 2, bisagra: 'izquierda', escondida: true }] },
+  { id: 'rincon-2', grupo: 'Puertas', nombre: 'Esquina: puerta + placa fija, 2 repisas extraíbles por lado', rincon: 2, filas: [puerta('derecha')] },
+  { id: 'rincon-3', grupo: 'Puertas', nombre: 'Esquina: puerta + placa fija, 3 repisas extraíbles por lado', rincon: 3, filas: [puerta('derecha')] },
   { id: 'abatible-arriba', grupo: 'Puertas', nombre: 'Abatible hacia arriba', filas: [puerta('arriba')] },
   { id: 'abatible-abajo', grupo: 'Puertas', nombre: 'Abatible hacia abajo', filas: [puerta('abajo')] },
   { id: 'abierto-1', grupo: 'Abiertos', nombre: 'Abierto con 1 repisa', filas: [{ tipo: 'abierto', repisas: 1 }] },
@@ -46,6 +48,12 @@ export function silueta(set) {
   const A = 56, W = set.largo ? 19 : A, H = 70, filas = filasDeSet(set, H) || set.filas.map((f) => ({ ...f, alto: H / set.filas.length }));
   const l = (x1, y1, x2, y2, c = 'tirador') => `<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
   const apertura = (p) => `<polyline class="apertura" points="${p.map((q) => q.join(',')).join(' ')}"/>`;
+  if (set.rincon) { // placa fija (con su cruz) a la izquierda y la puerta de 180° a la derecha, con las repisas que salen
+    const x1 = A / 2 - .5, x2 = A / 2 + .5, m = H / 2; let r = `<rect class="frente" x="1" y="1" width="${x1 - 1}" height="${H - 2}"/>` + l(1, 1, x1, H - 1, 'bolsillo') + l(x1, 1, 1, H - 1, 'bolsillo');
+    r += `<rect class="frente" x="${x2}" y="1" width="${A - x2 - 1}" height="${H - 2}"/>` + apertura([[A - 1, 1], [x2, m], [A - 1, H - 1]]) + l(A - 5, m - 7, A - 5, m + 7);
+    for (let i = 1; i <= set.rincon; i++) r += l(x2 + 3, (H * i) / (set.rincon + 1), A - 8, (H * i) / (set.rincon + 1), 'repisa');
+    return `<svg viewBox="0 0 ${A} ${H}" aria-hidden="true">${r}</svg>`;
+  }
   let y = 0, s = '';
   for (const f of filas) {
     const a = y + 1, b = y + f.alto - 1, m = (a + b) / 2;

@@ -26,12 +26,13 @@ import { dibujarEsquinero, geoEsquinero, zonasCubiertaEsq } from './esquinero.js
 import { placasZocalo, marcoZocaloL, pinturaZocalo } from './zocalo.js';
 import { esSub, frenteDe, recorrer, codigoDivision } from './secciones.js';
 import { BLANCA } from './colores.js';
+import { rincones, dibujarRincon } from './rincon.js';
 
 export const T = 1.5;     // espesor de tablero por defecto: melamina de 15 mm
 export const tablero = (m) => (+m?.tablero || 15) / 10; // espesor del módulo en cm (15 o 18 mm)
-export const MAX_HOJA = 45; // ancho máximo de una hoja de puerta (cm): más ancha daña las bisagras
+export const MAX_HOJA = 60; // ancho máximo de una hoja de puerta (cm): más ancha daña las bisagras
 export const MAX_HOJA_BRAZO = 60; // en el brazo de un esquinero se puede pedir 1 sola puerta hasta este ancho (como la del esquinero)
-// Hojas de una sección con puertas (puerta_doble): al menos 2 y las necesarias para no pasar de 45 cm cada una
+// Hojas de una sección con puertas (puerta_doble): al menos 2 y las necesarias para no pasar de 60 cm cada una
 export const hojasMin = (w) => Math.max(2, Math.ceil(w / MAX_HOJA - 1e-6));
 export const hojasDe = (fr, w) => Math.max(hojasMin(w), Math.round(+fr?.hojas || 0));
 export const GAP = .3;    // luz entre frentes
@@ -1171,6 +1172,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     // Mueble enfocado en el portal (dueño, 2026-11-25): sus puertas abren según su bisagra (recta 90°, semicurva 110°) y
     // sus cajones salen lo que mide su corredera. Cada parte que se mueve va en un grupo con su posición cerrada y abierta.
     const abre = abrir?.id === id && !m.artefacto, abiertos = abrir?.abiertos || [], grupos = {};
+    // esquina con cajones escondidos: entre la placa y su puerta no va división ni repisas
+    const rinc = rincones(orig, zT).filter((r) => !r.error), sinDiv = new Set(rinc.map((r) => Math.min(r.col, r.puerta))), sinRep = new Set(rinc.flatMap((r) => [r.col, r.puerta]));
     const placaZ = (p) => B({ w: p.x1 - p.x0, h: Z, d: p.z1 - p.z0, x: (p.x0 + p.x1) / 2, y: Z / 2, z: (p.z0 + p.z1) / 2 }, deMaterial(p.v) || M.zocalo, `${id}|zocalo|${p.cara}`);
     const MZ = (pinturaZocalo(m) && propio('zocalo')) || (fab ? PINO : M.zocalo); // el pino: a la vista o pintado
     if (anexo) { /* sin zócalo propio: va el del esquinero */ } else if (ver('zocalo') && Z > 0 && uA) { // mueble en L: un solo zócalo en L (6 tablas) bajo los dos
@@ -1281,25 +1284,26 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             // regla del dueño (2026-11-25): repisas y divisiones horizontales van siempre DENTRO de los costados (y de las
             // divisiones verticales); los costados son piezas completas y no se ve el canto de ninguna repisa por fuera
             const xa = c.x0 + (c.x0 < .05 ? TC : T / 2), xb = c.x1 - (c.x1 > W - .05 ? TC : T / 2);
-            if (c.x0 > .05 && !isla && bordeDeColumna(m, c.col, c.x0)) B({ w: T, h: c.h, d: Di, x: c.x0, y: c.y, z: zi }, canto(propio(`div|${c.col - 1}`, 'cuerpo') || M.cuerpo, `div|${c.col - 1}`), `${id}|cuerpo|dv${c.col - 1}`);  // división vertical izq. (la isla las dibuja enteras)
-            if (c.x1 < W - .05 && !isla && bordeDeColumna(m, c.col, c.x1)) B({ w: T, h: c.h, d: Di, x: c.x1, y: c.y, z: zi }, canto(propio(`div|${c.col}`, 'cuerpo') || M.cuerpo, `div|${c.col}`), `${id}|cuerpo|dv${c.col}`); // división vertical der.
-            repisas(c, k, ref, xa, xb); // las divisiones de arriba y abajo van en divisionesH()
+            if (c.x0 > .05 && !isla && !sinDiv.has(c.col - 1) && bordeDeColumna(m, c.col, c.x0)) B({ w: T, h: c.h, d: Di, x: c.x0, y: c.y, z: zi }, canto(propio(`div|${c.col - 1}`, 'cuerpo') || M.cuerpo, `div|${c.col - 1}`), `${id}|cuerpo|dv${c.col - 1}`);  // división vertical izq. (la isla las dibuja enteras)
+            if (c.x1 < W - .05 && !isla && !sinDiv.has(c.col) && bordeDeColumna(m, c.col, c.x1)) B({ w: T, h: c.h, d: Di, x: c.x1, y: c.y, z: zi }, canto(propio(`div|${c.col}`, 'cuerpo') || M.cuerpo, `div|${c.col}`), `${id}|cuerpo|dv${c.col}`); // división vertical der.
+            if (!sinRep.has(c.col)) repisas(c, k, ref, xa, xb); // las divisiones de arriba y abajo van en divisionesH()
           }
         } else if (abre) { // mueble enfocado: divisiones y repisas a la vista al abrir, puertas que giran y cajones que salen
           if (ver('cuerpo')) {
-            if (c.x0 > .05 && !isla && bordeDeColumna(m, c.col, c.x0)) B({ w: T, h: c.h, d: Di, x: c.x0, y: c.y, z: zi }, propio(`div|${c.col - 1}`, 'cuerpo') || M.cuerpo, `${id}|cuerpo|dv${c.col - 1}`);
-            if (c.x1 < W - .05 && !isla && bordeDeColumna(m, c.col, c.x1)) B({ w: T, h: c.h, d: Di, x: c.x1, y: c.y, z: zi }, propio(`div|${c.col}`, 'cuerpo') || M.cuerpo, `${id}|cuerpo|dv${c.col}`);
+            if (c.x0 > .05 && !isla && !sinDiv.has(c.col - 1) && bordeDeColumna(m, c.col, c.x0)) B({ w: T, h: c.h, d: Di, x: c.x0, y: c.y, z: zi }, propio(`div|${c.col - 1}`, 'cuerpo') || M.cuerpo, `${id}|cuerpo|dv${c.col - 1}`);
+            if (c.x1 < W - .05 && !isla && !sinDiv.has(c.col) && bordeDeColumna(m, c.col, c.x1)) B({ w: T, h: c.h, d: Di, x: c.x1, y: c.y, z: zi }, propio(`div|${c.col}`, 'cuerpo') || M.cuerpo, `${id}|cuerpo|dv${c.col}`);
             let xa = c.x0 + (c.x0 < .05 ? TC : T / 2), xb = c.x1 - (c.x1 > W - .05 ? TC : T / 2); // dentro de los costados
             for (const bo of bolsillos(m)) if (bo.col === c.col && bo.fila === c.fila) { if (bo.lado === 'izq') xa = bo.x + T / 2; else xb = bo.x - T / 2; }
             divHojas();
-            if (c.tipo !== 'cajon') repisas(c, k, ref, xa, xb);
+            if (c.tipo !== 'cajon' && !sinRep.has(c.col)) repisas(c, k, ref, xa, xb);
           }
           const fr = frenteDe(m, c.col, c.fila) || {}, x0f = FI ? FI.x0 : c.x - fw / 2;
           const hh = FI ? FI.y1 - FI.y0 : fh, yy = FI ? (FI.y0 + FI.y1) / 2 : cy;
           const hoja = (x0, x1, lado, ang, key) => { // bisagra en el canto izquierdo o derecho; abre hacia afuera
-            const w = x1 - x0, izq = lado === 'izq', base = { x: izq ? x0 : x1, y: 0, z: ZF };
+            const w = x1 - x0, izq = lado === 'izq', base = { x: izq ? x0 : x1, y: 0, z: ZF }, rd = rinc.find((q) => q.puerta === c.col);
             const bo = esEscondida(fr) && bolsillos(m).find((b) => b.col === c.col && b.fila === c.fila && b.lado === lado); // escondida: gira 90° y entra
-            const abierta = bo ? { x: bo.centro + (izq ? -T / 2 : T / 2), y: 0, z: ZF - w + 1, ry: izq ? -90 : 90 } : { ...base, ry: (izq ? -1 : 1) * ang };
+            const abierta = bo ? { x: bo.centro + (izq ? -T / 2 : T / 2), y: 0, z: ZF - w + 1, ry: izq ? -90 : 90 } // rincón: 180°, apoyada sobre los tiradores de al lado
+              : rd ? { ...base, z: ZF + rd.tirador, ry: (izq ? -1 : 1) * 180 } : { ...base, ry: (izq ? -1 : 1) * ang };
             const gr = grupoMovil(G, key, base, abierta, .9, abiertos);
             gr.box({ w, h: hh, d: T, x: izq ? w / 2 : -w / 2, y: yy, z: -T / 2, tex: MF, ref });
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0, x1, ox: base.x, oz: base.z });
@@ -1342,13 +1346,17 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             }
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0: c.x0, x1: c.x1, ox: 0, oz: 0 });
           } else B({ w: fw, h: fh, d: T, x: c.x, y: cy, z: zf }, MF, ref);
-        } else if (c.tipo === 'puerta_doble') { // n hojas iguales (máx. 45 cm cada una)
+        } else if (c.tipo === 'puerta_doble') { // n hojas iguales (máx. 60 cm cada una)
           const n = c.hojas, lw = (fw - (n - 1) * GAP) / n;
           for (let i = 0; i < n; i++) B({ w: lw, h: fh, d: T, x: c.x - fw / 2 + lw / 2 + i * (lw + GAP), y: cy, z: zf, hoja: i }, MF, ref); // hoja: cuál puerta es (sus tapacantos)
         } else {
           B({ w: fw, h: fh, d: T, x: c.x, y: cy, z: zf }, MF, ref);
         }
       }
+    }
+    if (abre && ver('cuerpo')) for (const r of rinc) { // la jaula y los cajones escondidos
+      const ke = `f|${r.col}|0`, kq = `f|${r.puerta}|0`;
+      dibujarRincon(G, r, { id, abiertos, grupoMovil, MCe: propio(`${ke}|caja`) || M.cuerpo, MCq: propio(`${kq}|caja`) || M.cuerpo, MFo: { bg: '#e2ddd3' } });
     }
     if (ver('luces') && Array.isArray(m.luces)) { const cs = celdas(m); for (const L of m.luces) if (L && !String(L.en).startsWith('p:')) dibujarLuz(G, m, L, { T, W, H, D, Z, cs }); }
     if (ver('tiradores')) {

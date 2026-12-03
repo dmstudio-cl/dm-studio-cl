@@ -84,7 +84,7 @@ function compra(m, col, fila, { modelo, despiece: d, esc, nombre }) {
   for (const c of cantosPorColor(modelo, piezas)) lista.push(`Tapacanto ${nombre(c.color)} de ${textoMm(c.mm)} mm: ${cm(c.m)} m`);
   const porTipo = {};
   for (const h of bisagrasSeccion(m, col, fila)) porTipo[h.t] = (porTipo[h.t] || 0) + h.n;
-  for (const [t, n] of Object.entries(porTipo)) if (n) lista.push(plural(n, `bisagra ${TIPOS_BISAGRA[t].toLowerCase()}`, `bisagras ${TIPOS_BISAGRA[t].toLowerCase()}s`));
+  for (const [t, n] of Object.entries(porTipo)) if (n) lista.push(plural(n, `bisagra ${TIPOS_BISAGRA[t].toLowerCase()}`, `bisagras ${TIPOS_BISAGRA[t].toLowerCase()}${t === 'g180' ? '' : 's'}`));
   const cajon = (d.cajones || []).find((x) => x.m === m.id && x.k === k);
   if (cajon) lista.push(`${plural(cajon.juegos || 1, 'juego', 'juegos')} de correderas de ${cajon.corredera} cm`);
   const tirs = new Map();

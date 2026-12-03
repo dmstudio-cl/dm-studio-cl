@@ -5,7 +5,7 @@ import { muros, huella, centro, distancias, rotarEnCentro, nuevoModulo, ejeMuro,
 import { ARTEFACTOS } from './artefactos.js';
 import { solDeMuro } from '../css3d/lamina.js';
 import { OBJETOS } from './objetos.js';
-import { cubiertaDe, tablero, celdas, fondoTotal, GAP } from './modelo.js';
+import { cubiertaDe, tablero, celdas, fondoTotal, GAP, cuerpoDe, bolsillos } from './modelo.js';
 import { huellaEsquinero, frentesPlanta, geoEsquinero, divisionesEsquinero, bandejaGiratoria, holgurasBandeja } from './esquinero.js';
 import { frenteDe } from './secciones.js';
 
@@ -57,6 +57,8 @@ export function crearPlanta(ctx) {
     for (let x = xa; x <= xb; x += 10) el('line', { x1: M.X(x), y1: 0, x2: M.X(x), y2: M.Hp, class: x % 50 === 0 ? 'g50' : null }, g);
     for (let z = za; z <= zb; z += 10) el('line', { x1: 0, y1: M.Y(z), x2: M.Wp, y2: M.Y(z), class: z % 50 === 0 ? 'g50' : null }, g);
     ctx.fondo?.(plano, M); // imagen de referencia (plano del cliente), debajo de los muros
+    const solo = ctx.solo?.(); // «Ver solo este mueble» en Planta: solo para medir (dueño, 2026-12-01)
+    if (solo) { dibujarSolo(solo, M); medidasPlanta(modelo, sel, M); return; }
 
     // muros
     const W = muros(esp);
@@ -228,9 +230,7 @@ export function crearPlanta(ctx) {
         el('text', { x: M.X((a[0] + b[0]) / 2) + 6, y: M.Y((a[1] + b[1]) / 2) - 6, class: 'editable', 'data-pcota': 'dist-art', 'data-lado': lado, 'data-m': ma.id, 'data-a': sel.a }, dg).textContent = `${cm(Math.max(0, v.d))}`;
       }
     }
-    // medidas de la huincha (Planta)
-    for (const md of (modelo.medidas || []).filter((x) => x?.vista === 'planta')) cotaMedida(md.a, md.b, M, { id: md.id, sel: sel?.tipo === 'medida' && sel.id === md.id });
-    if (med) { cotaMedida([med.x, med.z], cursor ? [cursor.x, cursor.z] : [med.x, med.z], M, { vivo: true }); }
+    medidasPlanta(modelo, sel, M);
     // muros en dibujo
     if (dib?.puntos.length) {
       const pts = [...dib.puntos, ...(cursor ? [cursor] : [])];
@@ -245,6 +245,58 @@ export function crearPlanta(ctx) {
       const a = gesto.a, b = gesto.b;
       el('rect', { x: M.X(Math.min(a.x, b.x)), y: M.Y(Math.min(a.z, b.z)), width: Math.abs(b.x - a.x) * M.s, height: Math.abs(b.z - a.z) * M.s, class: 'borrador' }, plano);
       el('text', { x: M.X((a.x + b.x) / 2), y: M.Y(Math.min(a.z, b.z)) - 8, 'text-anchor': 'middle' }, el('g', { class: 'cota' }, plano)).textContent = `${cm(Math.abs(b.x - a.x))} × ${cm(Math.abs(b.z - a.z))} cm`;
+    }
+  }
+
+  // medidas de la huincha (Planta)
+  function medidasPlanta(modelo, sel, M) {
+    for (const md of (modelo.medidas || []).filter((x) => x?.vista === 'planta')) cotaMedida(md.a, md.b, M, { id: md.id, sel: sel?.tipo === 'medida' && sel.id === md.id });
+    if (med) { cotaMedida([med.x, med.z], cursor ? [cursor.x, cursor.z] : [med.x, med.z], M, { vivo: true }); }
+  }
+
+  // Un mueble solo (o su grupo), visto desde arriba con sus medidas: ancho de cada columna y total, fondo sin y con
+  // puertas, cubierta, bolsillos de puertas escondidas y aperturas. No se mueve nada: es para medir
+  function dibujarSolo(modulos, M) {
+    for (const m of modulos) {
+      const r = +m.rotacion || 0, aM = (lx, lz) => { const [dx, dz] = girar(lx, lz, r); return [+m.x + dx, +m.z + dz]; };
+      const pt = (lx, lz) => { const [x, z] = aM(lx, lz); return `${M.X(x)},${M.Y(z)}`; };
+      const linea = (a, b, class_, g = plano) => { const p = aM(...a), q = aM(...b); el('line', { x1: M.X(p[0]), y1: M.Y(p[1]), x2: M.X(q[0]), y2: M.Y(q[1]), class: class_ }, g); };
+      const texto = (lx, lz, t, class_, g = plano) => { const [x, z] = aM(lx, lz); el('text', { x: M.X(x), y: M.Y(z) + 4, 'text-anchor': 'middle', class: class_ }, g).textContent = t; };
+      if (m.tipo === 'esquinero') {
+        const hl = huellaEsquinero(m);
+        el('polygon', { points: hl.map(([x, z]) => pt(x, z)).join(' '), class: 'huella solo' }, plano);
+        for (const d of divisionesEsquinero(m)) linea(d.a, d.b, 'esq-div');
+        for (const [a, b] of frentesPlanta(m)) linea(a, b, 'frente-linea');
+        const cg = el('g', { class: 'cota' }, plano);
+        hl.forEach((a, i) => { // el largo de cada lado, por fuera
+          const b = hl[(i + 1) % hl.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 5) return;
+          const nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L, off = 12 / M.s;
+          texto((a[0] + b[0]) / 2 + nx * off, (a[1] + b[1]) / 2 + nz * off, cm(L), '', cg);
+        });
+        continue;
+      }
+      const W = +m.ancho, D = fondoTotal(m), P = +m.profundidad, cu = cuerpoDe(m), cols = cu.m.columnas || [];
+      el('polygon', { points: [[0, 0], [W, 0], [W, D], [0, D]].map(([x, z]) => pt(x, z)).join(' '), class: 'huella solo' }, plano);
+      linea([0, D], [W, D], 'frente-linea');
+      const cg = el('g', { class: 'cota' }, plano), px = (n) => n / M.s;
+      const cotaX = (x0, x1, z, t) => { linea([x0, z], [x1, z], '', cg); for (const x of [x0, x1]) linea([x, z - px(5)], [x, z + px(5)], '', cg); texto((x0 + x1) / 2, z - px(9), t, '', cg); };
+      const cotaZ = (z0, z1, x, t) => { linea([x, z0], [x, z1], '', cg); for (const z of [z0, z1]) linea([x - px(5), z], [x + px(5), z], '', cg); texto(x - px(22), (z0 + z1) / 2, t, '', cg); };
+      let x = cu.dx || 0;
+      const atras = m.cubierta ? Math.min(0, cubiertaDe(m).z0) : 0;
+      const suma = cols.reduce((s, c) => s + +c.ancho, 0) || +cu.m.ancho, k = +cu.m.ancho / suma;
+      cols.forEach((c, i) => {
+        const w = +c.ancho * k;
+        if (i) linea([x, 0], [x, P], 'esq-div');
+        if (cols.length > 1) cotaX(x, x + w, atras - px(16), cm(w)); // atrás: adelante van las aperturas
+        x += w;
+      });
+      cotaX(0, W, atras - px(cols.length > 1 ? 46 : 16), `${cm(W)} cm`);
+      cotaZ(0, P, -px(30), cm(P));
+      cotaZ(0, D, -px(78), cm(D));
+      for (const b of bolsillos(m)) { const bx = (cu.dx || 0) + b.x; linea([bx, 0], [bx, P], 'esq-div'); texto((cu.dx || 0) + b.x + px(40), P / 2, `bolsillo ${cm(b.libre)}`, 'nombre'); }
+      if (m.cubierta) { const cb = cubiertaDe(m); el('polygon', { points: [[cb.x0, cb.z0], [cb.x1, cb.z0], [cb.x1, cb.z1], [cb.x0, cb.z1]].map(([a, b]) => pt(a, b)).join(' '), class: 'cub-contorno' }, plano); cotaZ(cb.z0, cb.z1, W + px(48), cm(cb.z1 - cb.z0)); }
+      texto(W / 2, atras - px(cols.length > 1 ? 74 : 44), `${m.nombre} · fondo ${cm(P)} sin puertas, ${cm(D)} con puertas${m.cubierta ? ' · cubierta punteada' : ''}`, 'nombre');
+      aperturas(m, M, null);
     }
   }
 
@@ -429,6 +481,7 @@ export function crearPlanta(ctx) {
     const p = punto(e), modelo = ctx.modelo(), herr = ctx.herr();
     const cota = e.target.closest('[data-pcota]');
     if (cota) { e.preventDefault(); editar(cota); return; }
+    if (ctx.solo?.() && herr !== 'medir') return; // un mueble solo en Planta: no se mueve ni se dibuja, solo se mide
     plano.setPointerCapture(e.pointerId);
     if (herr === 'muros') { // 2 clics = un muro; las puntas se pegan a las de otros muros
       const esp = modelo.espacio || {};
