@@ -1,5 +1,5 @@
 tarifa_base: 6000
-valor_km: 5000
+valor_km: 2500
 comunas:
   - nombre: La Cisterna
     km: 2
