@@ -5,7 +5,7 @@ import { SOL, solDeMuro, MATS_LAMINA } from '../css3d/lamina.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
 import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
-import { ARTEFACTOS, DE_CUBIERTA } from './artefactos.js';
+import { ARTEFACTOS, DE_CUBIERTA, caladosLavaplatos } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
 import { PALETA, colorDe, matsColores, aMelamina, sinColoresViejos, BLANCA, RETIRADAS } from './colores.js';
@@ -3231,6 +3231,7 @@ function props() {
         ${num('a.frente', 'Al canto (frente)', a.frente)}${num('a.atras', 'A la pared (fondo)', r1(a.z0))}`}
         ${def.cubas ? opciones('a.lado', 'Escurridor', a.lado || 'derecha', { derecha: 'A la derecha', izquierda: 'A la izquierda' }, 'ancho2') : ''}
         ${def.cubas ? opciones('a.montaje', 'Montaje (sacado en la cubierta)', a.montaje || 'sobrepuesto', { sobrepuesto: 'Sobrepuesto', bajo: 'Bajo cubierta (pulido)' }, 'ancho2') : ''}
+        ${def.cubas ? (() => { const c0 = caladosLavaplatos(a, def)[0]; return `${num('a.calado_ancho', 'Calado: ancho por cuba', c0.ancho)}${num('a.calado_fondo', 'Calado: fondo', c0.fondo)}`; })() : ''}
       </div>
       <div class="ed-botones">${esq ? '' : '<button data-a="centrar-art">Centrar en el mueble</button>'}<button data-a="borrar-art" class="peligro">Eliminar</button></div>
       <p class="ed-ayuda">Arrástralo en Planta (o hacia los lados en Frente): se mueve libre por las cubiertas y puede quedar sobre la unión de dos muebles si la cubierta sigue. Donde no hay cubierta no se deja. Las flechas lo mueven (Mayús: 10 cm).</p></div>`;
@@ -4058,7 +4059,7 @@ function alCambiarPanel(e) {
   if (s.tipo === 'artefacto') {
     cambiarArtefacto((a, m, { W, Dc }) => {
       const v0 = artefactosDe(m).find((x) => x.id === a.id);
-      if (k === 'a.tipo' && ARTEFACTOS[v]) { a.tipo = v; a.ancho = Math.min(ARTEFACTOS[v].ancho, W); a.fondo = Math.min(ARTEFACTOS[v].fondo, Dc - 2); if (ARTEFACTOS[v].cubas && !a.lado) a.lado = 'derecha'; }
+      if (k === 'a.tipo' && ARTEFACTOS[v]) { a.tipo = v; delete a.calado_ancho; delete a.calado_fondo; a.ancho = Math.min(ARTEFACTOS[v].ancho, W); a.fondo = Math.min(ARTEFACTOS[v].fondo, Dc - 2); if (ARTEFACTOS[v].cubas && !a.lado) a.lado = 'derecha'; }
       if (k === 'a.ancho' && v > 0) a.ancho = v;
       if (k === 'a.fondo' && v > 0) a.fondo = v;
       if (k === 'a.desde' && v >= 0) a.desde = v;
@@ -4067,6 +4068,8 @@ function alCambiarPanel(e) {
       if (k === 'a.atras' && v >= 0) a.frente = Dc - v0.fondo - v;
       if (k === 'a.lado') a.lado = v;
       if (k === 'a.montaje') a.montaje = v;
+      if (k === 'a.calado_ancho' && v > 0) a.calado_ancho = v;
+      if (k === 'a.calado_fondo' && v > 0) a.calado_fondo = v;
     });
     return;
   }
@@ -4626,7 +4629,7 @@ function abrirDespiece() {
       })()}
       ${filasTapacanto(d.piezas)}
     </tbody></table>
-    ${d.cubiertas.length ? `<table class="ed-tabla"><thead><tr><th>Cubierta</th><th class="num">Largo × ancho</th><th class="num">Sacados</th><th>Respaldo</th></tr></thead><tbody>${d.cubiertas.map((c) => `<tr><td>${esc(c.mueble)}</td><td class="num">${cm(c.largo)} × ${cm(c.ancho)} cm${c.ancho < 60 ? ' (cobra 60)' : ''}</td><td class="num">${c.sobrepuestos} sobrep. · ${c.bajo} bajo cub.</td><td>${c.respaldo ? 'Sí' : 'No'}</td></tr>`).join('')}</tbody></table>
+    ${d.cubiertas.length ? `<table class="ed-tabla"><thead><tr><th>Cubierta</th><th class="num">Largo × ancho</th><th class="num">Sacados</th><th class="num">Calado de la cuba</th><th>Respaldo</th></tr></thead><tbody>${d.cubiertas.map((c) => `<tr><td>${esc(c.mueble)}</td><td class="num">${cm(c.largo)} × ${cm(c.ancho)} cm${c.ancho < 60 ? ' (cobra 60)' : ''}</td><td class="num">${c.sobrepuestos} sobrep. · ${c.bajo} bajo cub.</td><td class="num">${(c.calados || []).length ? (c.calados || []).map((k) => `${cm(k.ancho)} × ${cm(k.fondo)} cm`).join(' · ') : '—'}</td><td>${c.respaldo ? 'Sí' : 'No'}</td></tr>`).join('')}</tbody></table>
       <p class="ed-ayuda">La cubierta se cotiza por m² según el material que elija el cliente (Configuración de precios → Materiales de cubierta): merma, instalación estimada, sacados, respaldo y el margen de cada material.</p>` : ''}
     ${(() => { // planchas por melamina (optimizador propio, igual que el de Imperial) y Excel para pedir el corte
       const grupos = optimizarDespiece(d, { frente: modelo.frente });

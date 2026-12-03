@@ -138,6 +138,9 @@ collections:
               - { label: Ancho (cm), name: ancho, widget: number, value_type: float }
               - { label: Fondo (cm), name: fondo, widget: number, value_type: float }
               - { label: Escurridor, name: lado, widget: select, options: [derecha, izquierda], required: false }
+              - { label: Montaje del lavaplatos, name: montaje, widget: select, options: [sobrepuesto, bajo], required: false }
+              - { label: Calado de la cuba, ancho por cuba (cm), name: calado_ancho, widget: number, value_type: float, required: false, hint: "Vacío = la cuba menos 2 cm; lo llena el editor" }
+              - { label: Calado de la cuba, fondo (cm), name: calado_fondo, widget: number, value_type: float, required: false }
           - label: Columnas (de izquierda a derecha)
             name: columnas
             widget: list

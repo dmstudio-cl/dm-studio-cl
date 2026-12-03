@@ -1,6 +1,7 @@
 // Plano técnico para mandar a fabricar: vista en planta general (ubicación de los muebles) y vista frontal de
 // cada mueble con sus cotas. Genera SVG desde las medidas del modelo (1 unidad = 1 cm), pensado para imprimir.
-import { celdas, divisionesV, tablero, huella, muros, marcoZocalo, TIPOS_FRENTE, fondoTotal } from './modelo.js';
+import { celdas, divisionesV, tablero, huella, muros, marcoZocalo, TIPOS_FRENTE, fondoTotal, zonasCubierta, artefactosDe } from './modelo.js';
+import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const cm = (v) => `${r1(v)}`.replace('.', ',');
@@ -51,6 +52,28 @@ export function svgFrente(m) {
   return `<svg class="plano-svg" viewBox="0 0 ${W + mL + mR} ${H + mT + mB}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
 }
 
+// Cubierta vista desde arriba con el calado de cada cuba y sus cotas (dueño, 2026-12-03): para el marmolero o el taller.
+// Medidas desde el costado izquierdo y desde el canto de la cubierta (frente). Solo muebles rectos (el esquinero no).
+export function svgCubierta(m) {
+  const z = zonasCubierta(m)[0]; if (!z || m.tipo === 'esquinero') return '';
+  const lav = artefactosDe(m).filter((a) => String(a.tipo).startsWith('lavaplatos'));
+  const huecos = lav.flatMap((a) => caladosLavaplatos(a, ARTEFACTOS[a.tipo]).map((c) => ({ x0: a.x0 + c.x0, x1: a.x0 + c.x1, z0: a.z0 + c.z0, z1: a.z0 + c.z1 })));
+  if (!huecos.length) return '';
+  const Wc = z.x1 - z.x0, Dc = z.z1 - z.z0, mL = 34, mT = 30, mB = 34, mR = 20;
+  const X = (x) => mL + (x - z.x0), Y = (zz) => mT + (zz - z.z0); // z crece hacia el frente: el frente queda abajo
+  let s = `<rect class="pieza" x="${X(z.x0)}" y="${Y(z.z0)}" width="${Wc}" height="${Dc}"/>`;
+  huecos.forEach((h, i) => {
+    s += `<rect class="calado" x="${X(h.x0)}" y="${Y(h.z0)}" width="${h.x1 - h.x0}" height="${h.z1 - h.z0}" fill="none" stroke="#b4322e" stroke-width="1" stroke-dasharray="4 2"/>`;
+    s += `<text class="et chico" x="${X((h.x0 + h.x1) / 2)}" y="${Y((h.z0 + h.z1) / 2)}" text-anchor="middle">${cm(h.x1 - h.x0)} × ${cm(h.z1 - h.z0)}</text>`;
+    if (i === 0 || huecos[i - 1].x1 < h.x0) s += cota(X(i === 0 ? z.x0 : huecos[i - 1].x1), Y(z.z1) + 12 + (i % 2) * 12, X(h.x0), Y(z.z1) + 12 + (i % 2) * 12, cm(h.x0 - (i === 0 ? z.x0 : huecos[i - 1].x1)), { lado: 'abajo' });
+  });
+  const h0 = huecos[0];
+  s += cota(X(z.x0) - 14, Y(h0.z1), X(z.x0) - 14, Y(z.z1), cm(z.z1 - h0.z1), { lado: 'izq' }); // del calado al canto
+  s += cota(X(z.x0), mT - 12, X(z.x1), mT - 12, `${cm(Wc)} cm`);
+  s += cota(X(z.x1) + 14, Y(z.z0), X(z.x1) + 14, Y(z.z1), `${cm(Dc)} cm`, { lado: 'der' });
+  return `<svg class="plano-svg" viewBox="0 0 ${Wc + mL + mR} ${Dc + mT + mB}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
+}
+
 // Vista en planta general: muros del espacio y huella de cada mueble, con el frente marcado y su medida.
 export function svgPlanta(modelo) {
   const ms = (modelo.modulos || []).filter((m) => m && !m.artefacto);
@@ -82,7 +105,7 @@ export function svgPlanta(modelo) {
 export function planoHTML(modelo, { titulo = 'Plano técnico' } = {}) {
   const ms = (modelo.modulos || []).filter((m) => m && !m.artefacto);
   const planta = svgPlanta(modelo);
-  const frentes = ms.map((m) => `<section class="plano-mueble"><h3>${esc(m.nombre)} <small>${cm(+m.ancho)} × ${cm(+m.alto)} × ${cm(fondoTotal(m))} cm</small></h3>${svgFrente(m)}</section>`).join('');
+  const frentes = ms.map((m) => `<section class="plano-mueble"><h3>${esc(m.nombre)} <small>${cm(+m.ancho)} × ${cm(+m.alto)} × ${cm(fondoTotal(m))} cm</small></h3>${svgFrente(m)}${svgCubierta(m) ? `<h4>Cubierta con calado de la cuba (vista desde arriba)</h4>${svgCubierta(m)}` : ''}</section>`).join('');
   return `<div class="plano-doc">
     <header class="plano-cab"><h2>${esc(titulo)}</h2><p>${esc(modelo.nombre || '')} · ${ms.length} mueble${ms.length === 1 ? '' : 's'} · medidas en cm</p></header>
     ${planta ? `<section class="plano-mueble"><h3>Planta general</h3>${planta}</section>` : ''}

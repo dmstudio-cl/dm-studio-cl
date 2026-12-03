@@ -63,6 +63,20 @@ export function partesLavaplatos(a, def) {
   return piezas.map((p) => { const o = { x0: x, x1: x + p.ancho, tipo: p.tipo }; x += p.ancho + 3; return o; });
 }
 
+// Calado de cada cuba en la cubierta (dueño, 2026-12-03): el lavaplatos queda sobre la cubierta pero la cuba baja hacia
+// el mueble, así que la cubierta lleva un calado por cuba. De partida es la cuba menos 2 cm de ancho y de fondo (el
+// reborde del lavaplatos lo tapa); se cambia con a.calado_ancho y a.calado_fondo (cm, por cuba). Medidas en cm desde el
+// borde izquierdo y desde el borde de atrás del lavaplatos: [{ x0, x1, z0, z1, ancho, fondo }]
+export function caladosLavaplatos(a, def) {
+  if (!def?.cubas) return [];
+  const fz = (+a.fondo || def.fondo) - 10, Z = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  const fondo = Z(+a.calado_fondo > 0 ? +a.calado_fondo : fz - 2, 5, fz);
+  return partesLavaplatos({ ...a, ancho: +a.ancho || def.ancho }, def).filter((p) => p.tipo === 'cuba').map((p) => {
+    const w = p.x1 - p.x0, ancho = Z(+a.calado_ancho > 0 ? +a.calado_ancho : w - 2, 5, w), cx = (p.x0 + p.x1) / 2, z0 = 4 + (fz - fondo) / 2;
+    return { x0: cx - ancho / 2, x1: cx + ancho / 2, z0, z1: z0 + fondo, ancho, fondo };
+  });
+}
+
 // Medidas válidas de un artefacto sobre una cubierta de ancho W y fondo Dc
 export function ajustarArtefacto(a, W, Dc) {
   const def = ARTEFACTOS[a.tipo] || ARTEFACTOS.encimera_gas;
