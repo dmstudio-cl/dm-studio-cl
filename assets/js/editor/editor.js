@@ -31,6 +31,7 @@ import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizar
 import { evaluarCubierta } from './cubiertas.js';
 import { optimizarDespiece, optimizarCholguan, svgPlancha, vetaLibre } from './optimizador.js';
 import { descargarImperial, skuDe, bajoMinimo } from './imperial.js';
+import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos, estadoTapacanto } from './tapacantos.js';
 import { bloqueElemento, nombreElemento, aplicarElemento } from './elemento.js';
 import { cantoGeneral, claveCantoPrecio, textoMm } from './herrajes.js';
 import { planoHTML } from './plano.js';
@@ -356,6 +357,25 @@ const NOMBRES_COLOR = { 'color:#f2f0eb': 'Blanco', 'color:#d9d6cf': 'Hueso', 'co
 // Melaminas que se pueden elegir: las que tienen plancha en la Configuración de precios (sin plancha = sin stock, no se
 // muestran). Sin la sesión de GitHub no se sabe: se muestran todas. Lo que el modelo ya usa no desaparece.
 let conPlancha = null;
+let cfgTapa = null;          // Configuración de precios (rollos de tapacanto y melaminas) cuando hay sesión de GitHub
+let stockPlancha = null;     // { código de plancha: true si alguna tienda la tiene } leído por el Worker
+// Por qué una melamina no se puede elegir (para el pop-up al pasar el mouse): sin link, sin stock de la plancha o sin tapacanto
+function razonesBloqueo(id) {
+  if (!cfgTapa) return [];
+  const r = [], e = (cfgTapa.planchas || []).filter((x) => x?.codigo === id);
+  if (e.length && !e.some((x) => x.url_imperial || x.url_sodimac)) r.push('La plancha no tiene link de Imperial ni de Homecenter en la configuración de precios.');
+  if (stockPlancha && id in stockPlancha && !stockPlancha[id]) r.push('Sin stock de la plancha en las tiendas.');
+  const t = estadoTapacanto(cfgTapa, id);
+  if (t && !t.ok) r.push(`Tapacanto: ${t.motivo}.`);
+  return r;
+}
+async function leerStockPlanchas() {
+  try {
+    const { filas } = await api('precios'), st = {};
+    for (const f of filas || []) if (f.lista === 'planchas') st[f.clave] = st[f.clave] || (f.stock === 1 && !f.error);
+    stockPlancha = st; if (!$('#tab-mat').hidden) pintarMateriales();
+  } catch (e) { /* sin Worker o sin sesión: solo se muestran las razones de la configuración */ }
+}
 function enVenta() {
   const vigentes = MEL.filter((x) => !RETIRADAS.has(x.id)); // una sola blanca: la Clásica
   if (!conPlancha) return vigentes;
@@ -760,7 +780,7 @@ function pintarMateriales() {
   for (const m of modelo.modulos) for (const mid of Object.values(m.materiales || {})) usados.set(mid, (usados.get(mid) || 0) + 1);
   for (const w of [...(modelo.espacio?.muros || []), ...(modelo.espacio?.tramos || [])]) for (const v of w?.vanos || []) if (v.material) usados.set(v.material, (usados.get(v.material) || 0) + 1);
   const q = ($('#mat-buscar')?.value || '').toLowerCase();
-  const tarjeta = (mid, nombre, linea = '') => `<div class="ed-mat" data-mat="${esc(mid)}" title="Arrastra sobre una pieza, o haz clic para aplicarlo a la pieza seleccionada"><i class="ed-esfera" style="${esfera(mid)}"></i><span>${esc(nombre)}${linea ? `<br><small>${esc(linea)}</small>` : ''}</span></div>`;
+  const tarjeta = (mid, nombre, linea = '') => { const raz = /^(durolac|liston|color):/.test(mid) ? [] : razonesBloqueo(mid); return raz.length ? `<div class="ed-mat ed-mat-off" data-bloq="${esc(raz.join(' '))}" data-mat="${esc(mid)}" tabindex="0"><i class="ed-esfera" style="${esfera(mid)}"></i><span>${esc(nombre)}${linea ? `<br><small>${esc(linea)}</small>` : ''}</span><em class="ed-mat-razon" role="tooltip"><b>No disponible</b> ${esc(raz.join(' '))}</em></div>` : `<div class="ed-mat" data-mat="${esc(mid)}" title="Arrastra sobre una pieza, o haz clic para aplicarlo a la pieza seleccionada"><i class="ed-esfera" style="${esfera(mid)}"></i><span>${esc(nombre)}${linea ? `<br><small>${esc(linea)}</small>` : ''}</span></div>`; };
   const venta = enVenta(), lineas = [...new Set(venta.map((x) => x.linea || 'Melaminas'))];
   const filtra = (n) => !q || n.toLowerCase().includes(q);
   $('#materiales').innerHTML = `
@@ -827,6 +847,7 @@ $('#materiales').addEventListener('click', (e) => {
 $('#materiales').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-mat]'); if (!b) return;
   e.preventDefault();
+  if (b.dataset.bloq) { aviso(`Esta melamina no se puede usar: ${b.dataset.bloq}`); return; }
   const mid = (matListon && !/^(liston|durolac):/.test(b.dataset.mat) ? 'liston:' : '') + b.dataset.mat, x0 = e.clientX, y0 = e.clientY;
   let marcado = null;
   const marcar = (c) => { // resalta el canto donde caerá el tapacanto
@@ -3071,6 +3092,7 @@ function aplicarPrecios(cfg) {
   if (cfg) preciosCanto = cfg.herrajes || {};
   if (cfg) precioPlegable = +cfg.herrajes?.bisagra_plegable || 0;
   if (cfg) precioDiagonal = +cfg.herrajes?.bisagra_diagonal || 0;
+  if (cfg) { cfgTapa = cfg; if (!stockPlancha) leerStockPlanchas(); }
   if (cfg) { conPlancha = new Set((cfg.planchas || []).filter((x) => x?.codigo && x.codigo !== '*').map((x) => x.codigo)); pintarSelMel(); }
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
   codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
@@ -4543,6 +4565,27 @@ function imprimirPlano() {
 function abrirDespiece() {
   const d = despiece(modelo);
   const nombreMat = (k) => (k === 'frente' ? `Melamina de frentes (${nombreMaterial(modelo.frente) || 'la que elija el cliente'})` : nombreMaterial(k) || k);
+  // Tapacanto: con los rollos de Imperial cargados, por color se muestra el ancho y espesor elegidos, los rollos enteros
+  // que hay que pedir (con su SKU) y su valor; lo que no tiene color asignado sigue por metro como antes.
+  const filasTapacanto = (piezas) => {
+    const grupos = cantosPorColor(modelo, piezas);
+    const filaVieja = (t) => `<tr><td>Tapacanto ${esc(t.color === 'frente' ? nombreMat('frente') : nombrePieza(t.color))} de ${textoMm(t.mm)} mm</td><td class="num">${t.m.toFixed(1)} m${sinPrecioCanto(t) ? ` · sin precio propio: se cobra como el de ${t.tono === 'blanco' ? '0,45' : '1'} mm` : ''}</td></tr>`;
+    if (!hayRollos(cfgTapa)) return grupos.map(filaVieja).join('');
+    const porColor = new Map(), resto = [];
+    for (const t of grupos) {
+      const id = t.color === 'frente' ? modelo.frente : t.color, col = colorTapacanto(cfgTapa, id);
+      if (!col) { resto.push(t); continue; }
+      const g = porColor.get(col) || { col, id, m: 0 }; g.m += t.m; porColor.set(col, g);
+    }
+    const nombreCol = (g) => esc(g.id === modelo.frente ? nombreMat('frente') : nombrePieza(g.id));
+    const filas = [...porColor.values()].sort((a, b) => b.m - a.m).map((g) => {
+      const el = elegirTapacanto(cfgTapa, g.col, 15);
+      if (el.motivo) return `<tr class="ed-err"><td>Tapacanto ${nombreCol(g)}</td><td class="num">${g.m.toFixed(1)} m · no se puede pedir: ${esc(el.motivo)}</td></tr>`;
+      const r = comprarRollos(el.rollos, g.m), medida = `${el.ancho} × ${String(el.espesor).replace('.', ',')} mm`;
+      return `<tr><td>Tapacanto ${nombreCol(g)} de ${medida}${el.avisos.map((a) => `<br><small class="ed-aviso-mat">⚠ ${esc(a)}</small>`).join('')}</td><td class="num">${g.m.toFixed(1)} m · pedir ${esc(textoRollos(r.rollos))} · $${r.costo.toLocaleString('es-CL')}</td></tr>`;
+    });
+    return filas.join('') + resto.map((t) => filaVieja(t).replace('</td></tr>', ' · sin tapacanto asignado: se cobra por metro y esa melamina queda bloqueada para el cliente</td></tr>')).join('');
+  };
   const grupos = {};
   for (const p of d.piezas) {
     if (p.tipo === 'pino') continue; // el pino se cuenta en tiras
@@ -4581,7 +4624,7 @@ function abrirDespiece() {
           + (br ? `<tr><td>Ejes de barra de acero 3/4" (esquinero)</td><td class="num">${cm(br / 100)} m · ${Math.ceil(br / 600)} barra${br > 600 ? 's' : ''} de 6 m</td></tr>` : '')
           + (pend ? `<tr><td colspan="2" class="ed-ayuda">${pend} esquinero${pend > 1 ? 's' : ''} con precio por confirmar (sin solución elegida o con piezas por definir).</td></tr>` : '');
       })()}
-      ${cantosPorColor(modelo, d.piezas).map((t) => `<tr><td>Tapacanto ${esc(t.color === 'frente' ? nombreMat('frente') : nombrePieza(t.color))} de ${textoMm(t.mm)} mm</td><td class="num">${t.m.toFixed(1)} m${sinPrecioCanto(t) ? ` · sin precio propio: se cobra como el de ${t.tono === 'blanco' ? '0,45' : '1'} mm` : ''}</td></tr>`).join('')}
+      ${filasTapacanto(d.piezas)}
     </tbody></table>
     ${d.cubiertas.length ? `<table class="ed-tabla"><thead><tr><th>Cubierta</th><th class="num">Largo × ancho</th><th class="num">Sacados</th><th>Respaldo</th></tr></thead><tbody>${d.cubiertas.map((c) => `<tr><td>${esc(c.mueble)}</td><td class="num">${cm(c.largo)} × ${cm(c.ancho)} cm${c.ancho < 60 ? ' (cobra 60)' : ''}</td><td class="num">${c.sobrepuestos} sobrep. · ${c.bajo} bajo cub.</td><td>${c.respaldo ? 'Sí' : 'No'}</td></tr>`).join('')}</tbody></table>
       <p class="ed-ayuda">La cubierta se cotiza por m² según el material que elija el cliente (Configuración de precios → Materiales de cubierta): merma, instalación estimada, sacados, respaldo y el margen de cada material.</p>` : ''}
@@ -4658,10 +4701,17 @@ async function exportarImperial(i) {
   try {
     const cfg = await leerPrecios().catch(() => null);
     const e = (cfg?.planchas || []).find((x) => x.codigo === g.material);
-    const sku = skuDe(e?.url_imperial), tapacanto = e?.tapacanto_sku || '';
+    const sku = skuDe(e?.url_imperial); let tapacanto = e?.tapacanto_sku || '', pedido = '';
+    if (hayRollos(cfg)) { // con rollos: el SKU del rollo más grande que se pide para el color de esta melamina, y el pedido completo
+      const col = colorTapacanto(cfg, g.material), el = col && elegirTapacanto(cfg, col, 15);
+      if (el && !el.motivo) {
+        const m = cantosPorColor(modelo, despiece(modelo).piezas).filter((t) => (t.color === 'frente' ? modelo.frente : t.color) === g.material).reduce((n, t) => n + t.m, 0);
+        const r = comprarRollos(el.rollos, m || 1); tapacanto = r.rollos[0]?.sku || tapacanto; pedido = textoRollos(r.rollos);
+      }
+    }
     const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     await descargarImperial(g, { sku, tapacanto, archivo: `imperial-${slug(proyActual?.raw?.titulo || modelo.nombre || 'proyecto')}-${slug(nombreMaterial(g.material))}-${g.espesor}mm` });
-    if (msg) msg.textContent = sku ? `Descargado el Excel de ${nombreMaterial(g.material)} (SKU ${sku}${tapacanto ? `, tapacanto ${tapacanto}` : ''}).`
+    if (msg) msg.textContent = sku ? `Descargado el Excel de ${nombreMaterial(g.material)} (SKU ${sku}${tapacanto ? `, tapacanto ${tapacanto}` : ''}).${pedido ? ` Tapacanto a pedir: ${pedido}.` : ''}`
       : `Descargado el Excel de ${nombreMaterial(g.material)} sin SKU: agrega el link de Imperial de esa plancha en Configuración de precios (o escríbelo en la celda B3).`;
   } catch (err) { if (msg) msg.textContent = `No se pudo crear el Excel: ${err.message}`; }
 }

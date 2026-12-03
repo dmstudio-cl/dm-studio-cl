@@ -636,3 +636,10 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-cub-opt { width: 100%; text-align: left; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .ed-cub-opt:hover { border-color: rgba(236,231,221,.4); }
 .ed-cub-opt[aria-pressed="true"] { border-color: #b4322e; background: rgba(180,50,46,.14); }
+.ed-mat { position: relative; }
+.ed-mat-off { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }
+.ed-mat-off:hover, .ed-mat-off:focus { opacity: .9; }
+.ed-mat-razon { display: none; position: absolute; z-index: 30; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: 210px; padding: 8px 10px; border-radius: 8px; background: #1b1a1c; border: 1px solid #b4322e; color: #ece7dd; font-size: 11.5px; font-style: normal; line-height: 1.35; text-align: left; box-shadow: 0 6px 18px rgba(0,0,0,.5); pointer-events: none; }
+.ed-mat-razon b { display: block; color: #e07a6c; margin-bottom: 2px; }
+.ed-mat-off:hover .ed-mat-razon, .ed-mat-off:focus .ed-mat-razon { display: block; }
+.ed-aviso-mat { color: #e0b44c; }
