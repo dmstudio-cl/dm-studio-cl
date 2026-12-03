@@ -412,8 +412,8 @@ collections:
                 summary: "{{fields.item}} {{fields.largo}}"
                 hint: "Pega el link de la ficha en Imperial y/o Homecenter. Contenido = unidades del paquete (bisagras), pares (correderas) o metros del rollo (tapacanto)."
                 fields:
-                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, bisagra_curva, bisagra_165, plato_giratorio, retenes_caja, barra_eje, bisagra_plegable, bisagra_diagonal, piston_gas, corredera, tapacanto, tapacanto_blanco, soporte_repisa, tapacanto_045, tapacanto_15, tapacanto_blanco_15, pino] }
-                  - { label: Largo (solo correderas, cm), name: largo, widget: select, required: false, options: ["25", "30", "35", "40", "45", "50", "55", "60"] }
+                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, bisagra_curva, bisagra_165, plato_giratorio, retenes_caja, barra_eje, bisagra_plegable, bisagra_diagonal, piston_gas, corredera, corredera_oculta, tapacanto, tapacanto_blanco, soporte_repisa, tapacanto_045, tapacanto_15, tapacanto_blanco_15, pino] }
+                  - { label: Largo (solo correderas, cm), name: largo, widget: select, required: false, options: ["25", "30", "35", "40", "45", "50", "55", "60"], hint: "Corredera oculta: 40, 45 o 50 (el contenido es 1 set = 1 juego)" }
                   - { label: Contenido del paquete, name: contenido, widget: number, value_type: float, default: 1 }
                   - { label: Link Imperial, name: url_imperial, widget: string, required: false }
                   - { label: Link Homecenter, name: url_sodimac, widget: string, required: false }
@@ -424,6 +424,16 @@ collections:
                 fields:
                   - { label: Largo (cm), name: largo, widget: select, options: ["25", "30", "35", "40", "45", "50", "55", "60"] }
                   - { label: Precio por par (CLP), name: precio, widget: number, value_type: int }
+              - label: Correderas ocultas de cierre suave (precio por juego)
+                name: correderas_ocultas
+                widget: list
+                required: false
+                summary: "{{fields.largo}} cm · {{fields.sku}}"
+                hint: "Kutz corredera oculta 2D (Imperial 126171–126173). Van bajo la repisa o el cajón: las repisas de la esquina pasan por sobre ellas. Pega su link en «Productos en las tiendas» (ítem corredera_oculta) para que el precio se actualice solo."
+                fields:
+                  - { label: Largo (cm), name: largo, widget: select, options: ["40", "45", "50"] }
+                  - { label: Precio por juego (CLP), name: precio, widget: number, value_type: int }
+                  - { label: SKU Imperial, name: sku, widget: string, required: false }
           - label: Tiradores
             name: tiradores
             widget: list

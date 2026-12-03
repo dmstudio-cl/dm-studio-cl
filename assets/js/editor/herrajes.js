@@ -11,8 +11,8 @@ export function bisagrasPorMedida(alto, ancho, tablero) {
   const t = mmTablero(tablero);
   return 2 + ALTOS_BISAGRA[t].filter((l) => +alto > l + .05).length + (+ancho > ANCHO_BISAGRA_EXTRA[t] + .05 ? 1 : 0);
 }
-export const TIPOS_BISAGRA = { recta: 'Recta', semicurva: 'Semicurva', curva: 'Curva' };
-export const PLURAL_BISAGRA = { recta: 'bisagras_rectas', semicurva: 'bisagras_semicurvas', curva: 'bisagras_curvas' };
+export const TIPOS_BISAGRA = { recta: 'Recta', semicurva: 'Semicurva', curva: 'Curva', g180: 'De 180°' };
+export const PLURAL_BISAGRA = { recta: 'bisagras_rectas', semicurva: 'bisagras_semicurvas', curva: 'bisagras_curvas', g180: 'bisagras_180' };
 
 // ----- tapacanto: espesores que vende Imperial (mm). Cada proyecto tiene uno general para el blanco y otro para el
 // color (modelo.tapacanto); cada borde de una pieza puede llevar otro o ir sin canto (m.cantos, 0 = sin canto).

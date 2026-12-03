@@ -20,6 +20,7 @@
 //   La medida de corte descuenta el espesor de cada canto, redondeada al mm hacia abajo.
 import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
 import { frenteDe } from './secciones.js';
+import { puertasRincon, BISAGRAS_180, rincones, piezasRincon } from './rincon.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 import { insumosPorModulo } from './insumos.js';
@@ -115,7 +116,9 @@ export function bisagrasSeccion(orig, col, fila) {
   const vecino = (x) => cs.find((o) => o !== c && (Math.abs(o.x1 - x) < .05 || Math.abs(o.x0 - x) < .05) && Math.min(o.y1, c.y1) - Math.max(o.y0, c.y0) > 1);
   const vecinoV = (y) => cs.find((o) => o !== c && (Math.abs(o.y1 - y) < .05 || Math.abs(o.y0 - y) < .05) && Math.min(o.x1, c.x1) - Math.max(o.x0, c.x0) > 1);
   const deLado = (x) => (x > .05 && x < W - .05 && conFrente(vecino(x)) ? 'semicurva' : 'recta');
+  const enRincon = c.tipo === 'puerta' && puertasRincon(m).has(col); // puerta del rincón: 2 de 180° (dueño, 2026-12-01)
   const tipoDe = (i) => {
+    if (enRincon) return 'g180';
     if (isla) return 'semicurva'; // isla: se cotizan semicurvas (el dueño las define al aprobar)
     if (escondida) return 'recta';
     if (abatible) { const y = f.bisagra === 'arriba' ? c.y1 : c.y0; return y > Z + .05 && y < H - .05 && conFrente(vecinoV(y)) ? 'semicurva' : 'recta'; }
@@ -124,7 +127,7 @@ export function bisagrasSeccion(orig, col, fila) {
   };
   const ancho = hojas > 1 ? F.hoja : F.w;
   return Array.from({ length: hojas }, (_, i) => {
-    const auto_n = abatible ? 2 : bisagrasPorMedida(F.h, ancho, tablero(m) * 10), auto_t = tipoDe(i), o = f.bisagras?.[i] || {};
+    const auto_n = enRincon ? BISAGRAS_180 : abatible ? 2 : bisagrasPorMedida(F.h, ancho, tablero(m) * 10), auto_t = tipoDe(i), o = f.bisagras?.[i] || {};
     return { hoja: i, alto: F.h, ancho, abatible, auto_n, auto_t, n: o.n != null ? Math.max(0, Math.round(+o.n) || 0) : auto_n, t: PLURAL_BISAGRA[o.t] ? o.t : auto_t };
   });
 }
@@ -216,7 +219,7 @@ export function despiece(modelo) {
   for (const orig of modelo.modulos || []) {
     if (!orig || orig.artefacto) continue; // artefactos de piso: referencia, no se fabrican
     const m = cuerpoDe(orig).m; // con placas agregadas, el cuerpo se achica por dentro de la medida
-    const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, u: herrajes.bisagras_curvas || 0, p: herrajes.pistones || 0, c: { ...herrajes.correderas } };
+    const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, u: herrajes.bisagras_curvas || 0, g: herrajes.bisagras_180 || 0, p: herrajes.pistones || 0, c: { ...herrajes.correderas } };
     const T = tablero(m), W = +m.ancho, H = +m.alto, D = +m.profundidad;
     const E = estructura(m), Z = E.Z, isla = !!E.isla, G = grosorCostado(m); // G: costado (doble en la isla, crece hacia adentro)
     // trasera de melamina 15 mm por detrás, tapando los cantos (dueño, 2026-11-30); en una sección de un esquinero,
@@ -379,7 +382,9 @@ export function despiece(modelo) {
     const rebaje = isla ? 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás (soportes); va fija a la base, la trasera y los soportes' : E.clase === 'basal' ? 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás'
       : E.clase === 'aereo' ? 'Rebajes de 10 cm: adelante arriba 1,5 cm; atrás arriba y abajo 2 cm' : '';
     const cs = celdas(m), nCol = (m.columnas || []).length;
-    for (let i = 0; i < nCol - 1; i++) add(`div|${i}`, conCanto(`División vertical ${i + 1}`, `div|${i}`), mat(`div|${i}`, mat('cuerpo', cuerpoDef)), Dk, hs, { ancho: 0, alto: 1 }, 'tablero', { ...(rebaje ? { nota: rebaje } : {}), ...(isla ? { canto_color: 1 } : {}), ...cantoDe(`div|${i}`) });
+    // esquina con cajones escondidos: entre la placa y su puerta no va división ni repisas
+    const rinc = rincones(orig, gm).filter((r) => !r.error), sinDiv = new Set(rinc.map((r) => Math.min(r.col, r.puerta))), sinRep = new Set(rinc.flatMap((r) => [r.col, r.puerta]));
+    for (let i = 0; i < nCol - 1; i++) if (!sinDiv.has(i)) add(`div|${i}`, conCanto(`División vertical ${i + 1}`, `div|${i}`), mat(`div|${i}`, mat('cuerpo', cuerpoDef)), Dk, hs, { ancho: 0, alto: 1 }, 'tablero', { ...(rebaje ? { nota: rebaje } : {}), ...(isla ? { canto_color: 1 } : {}), ...cantoDe(`div|${i}`) });
     // divisiones verticales cortas (secciones dentro de secciones): entre la base o la división de abajo y la de arriba
     for (const dv of divisionesV(m)) {
       const k = `div|${dv.code}`, y0 = dv.piso ? Z + (conBase ? T : 0) : dv.y0, y1 = dv.tope ? H - (conTecho ? T : 0) : dv.y1;
@@ -419,7 +424,7 @@ export function despiece(modelo) {
       const Dr = isla && c.tipo !== 'abierto' ? Dk - T : Dk; // isla: las repisas llegan hasta la puerta empotrada
       // repisa fija = justa y atornillada; móvil = 2 mm más corta de ancho y 1 cm menos de fondo (dueño, 2026-11-25)
       const perdido = bols.filter((b) => b.col === c.col && b.fila === c.fila).reduce((s, b) => s + b.libre + T, 0), wr = wi - perdido; // las repisas no entran al bolsillo
-      if (c.tipo !== 'cajon') nivelesRepisa(c).forEach((y, i) => { const fija = repisaFija(m, c, i);
+      if (c.tipo !== 'cajon' && !sinRep.has(c.col)) nivelesRepisa(c).forEach((y, i) => { const fija = repisaFija(m, c, i);
         add(`${k}|rep|${i}`, `Repisa ${i + 1} (${fija ? 'fija, justa' : 'móvil, más corta'})`,
           mat(`${k}|rep|${i}`, mat(`${k}|rep`, mat('cuerpo', cuerpoDef))), fija ? wr : wr - .2, fija ? Dr : Dr - 1, { ancho: 1, alto: 0 }, 'tablero', fija ? {} : { movil: true }); }); // la móvil se cobra con sus soportes
       if (!anexo?.brazo && divsH.some((d) => d.col === c.col && d.fila === c.fila)) { // división fija bajo esta sección (justa, atornillada)
@@ -496,6 +501,7 @@ export function despiece(modelo) {
         cajones.push({ m: m.id, k, corredera: corr, ...(juegos > 1 ? { juegos } : {}) });
       }
     }
+    for (const r of rinc) piezasRincon(r, { id: m.id, add, mat, BLANCA, cajones, herrajes, colorCholguan });
     for (const a of apoyosBrazo(m)) { // brazo de esquinero: división del lado del rincón (solo donde algo se afirma) y su tira
       add(`brazo|${a.i}`, conCanto('División del brazo, del lado del rincón (el resto queda abierto)', `brazo|${a.i}`), mat(`brazo|${a.i}`, mat('cuerpo', cuerpoDef)), Dk, r1(a.y1 - a.y0), { ancho: 0, alto: 1 }, 'tablero',
         { eje_z: true, ...(a.tope ? { nota: 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás' } : {}), ...cantoDe(`brazo|${a.i}`) });
@@ -533,7 +539,7 @@ export function despiece(modelo) {
     const cor = {};
     for (const [l, n] of Object.entries(herrajes.correderas)) { const d = n - (h0.c[l] || 0); if (d) cor[l] = d; }
     porModulo[m.id] = { bisagras: herrajes.bisagras - h0.b, bisagras_rectas: herrajes.bisagras_rectas - h0.r, bisagras_semicurvas: herrajes.bisagras_semicurvas - h0.s, correderas: cor,
-      ...((herrajes.bisagras_curvas || 0) > h0.u ? { bisagras_curvas: herrajes.bisagras_curvas - h0.u } : {}), ...((herrajes.pistones || 0) > h0.p ? { pistones: herrajes.pistones - h0.p } : {}) };
+      ...((herrajes.bisagras_curvas || 0) > h0.u ? { bisagras_curvas: herrajes.bisagras_curvas - h0.u } : {}), ...((herrajes.bisagras_180 || 0) > h0.g ? { bisagras_180: herrajes.bisagras_180 - h0.g } : {}), ...((herrajes.pistones || 0) > h0.p ? { pistones: herrajes.pistones - h0.p } : {}) };
   }
   herrajes.pino = { tiras: tirasPino(pinos), metros: Math.round(pinos.reduce((a, b) => a + b, 0)) / 100 };
   const cubiertas = tirasCubierta(segCub);
