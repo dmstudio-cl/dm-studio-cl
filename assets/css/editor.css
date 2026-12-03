@@ -628,3 +628,11 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-cub-datos { margin-top: 6px; }
 .ed-cub-datos li::before { display: none; }
 .ed-cub-datos li { padding-left: 0; }
+
+.ed-cub-portal { display: grid; gap: 6px; margin-top: 8px; }
+.ed-cub-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid rgba(236,231,221,.14); border-radius: 6px; font-size: 12px; line-height: 1.3; }
+.ed-cub-opt i { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(236,231,221,.3); }
+.ed-cub-opt small { display: block; opacity: .75; }
+.ed-cub-opt { width: 100%; text-align: left; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.ed-cub-opt:hover { border-color: rgba(236,231,221,.4); }
+.ed-cub-opt[aria-pressed="true"] { border-color: #b4322e; background: rgba(180,50,46,.14); }

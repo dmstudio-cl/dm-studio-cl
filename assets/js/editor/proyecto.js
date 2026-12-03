@@ -118,6 +118,7 @@ export function aModelo(raw, uid) {
     nombre: raw.titulo || 'Proyecto',
     frente: aMelamina(raw.opciones?.melamina_inicial || ''),
     union_cubierta: raw.union_cubierta === '45' ? '45' : '90', // unión del rincón de la cubierta (esquinero)
+    ...(raw.opciones?.cubierta_inicial ? { cubierta_inicial: String(raw.opciones.cubierta_inicial) } : {}), // cubierta con la que parte el portal
     ...(+raw.personas_cocina === 2 ? { personas_cocina: 2 } : {}), // revisión de la cocina: cambia el pasillo mínimo
     ...(leerJSON(raw.tapacanto) ? { tapacanto: { ...leerJSON(raw.tapacanto) } } : {}), // espesor general del tapacanto
     espacio: raw.espacio ? JSON.parse(JSON.stringify(raw.espacio)) : null,
@@ -450,6 +451,7 @@ export function iniciarProyectos(ed) {
       // espacio: muros y etiquetas del editor; se conservan los datos que solo viven en Decap (fotos, etc.)
       if (modelo.espacio) raw.espacio = { ...(raw.espacio || {}), ...modelo.espacio };
       raw.opciones = { ...(raw.opciones || {}), melamina_inicial: modelo.frente || raw.opciones?.melamina_inicial };
+      if (modelo.cubierta_inicial) raw.opciones.cubierta_inicial = modelo.cubierta_inicial; else delete raw.opciones.cubierta_inicial;
       raw.version = v;
       if (!silencio && raw.estado === 'cambios') raw.estado = 'propuesta'; // respondiste a los cambios pedidos: vuelve a ser propuesta
       const titulo = silencio ? `Proyecto: «${info.id}» actualizado sin aviso (versión ${v})${msg ? ` · ${msg}` : ''}` : `Proyecto: «${info.id}» versión ${v} · ${msg}`;
@@ -459,13 +461,13 @@ export function iniciarProyectos(ed) {
       pintarBarra();
       if (silencio) { // 2') sin mensaje en el chat ni aviso; el portal del cliente vuelve a la melamina del editor
         let sync = true;
-        try { await api('sincronizar', { method: 'POST', p: info.id, body: { melamina: modelo.frente || '' } }); } catch (e) { sync = false; }
+        try { await api('sincronizar', { method: 'POST', p: info.id, body: { melamina: modelo.frente || '', cubierta: modelo.cubierta_inicial || '' } }); } catch (e) { sync = false; }
         btn.textContent = 'Modelo actualizado';
         out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}), sin avisar al cliente. Lo verá en su portal en alrededor de un minuto.${sync ? '' : ' No se pudo actualizar la melamina del cliente (¿Worker sin desplegar?): la verá cuando publiques una versión.'}${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>${notaGastos}`;
         return;
       }
       // 2) Registro en el chat del proyecto + aviso por correo (lo envía el Worker)
-      const r = await api('mensajes', { method: 'POST', p: info.id, body: { texto: `Versión ${v}: ${msg}`, tipo: 'version', avisar: $('#v-avisar').checked, melamina: modelo.frente || '' } }); // la melamina del editor manda
+      const r = await api('mensajes', { method: 'POST', p: info.id, body: { texto: `Versión ${v}: ${msg}`, tipo: 'version', avisar: $('#v-avisar').checked, melamina: modelo.frente || '', cubierta: modelo.cubierta_inicial || '' } }); // la melamina y la cubierta del editor mandan
       await cargarComentarios();
       btn.textContent = `Versión ${v} publicada`;
       out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}).${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>${notaGastos}`;

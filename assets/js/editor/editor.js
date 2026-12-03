@@ -70,6 +70,7 @@ const pan2d = { planta: [0, 0], frente: [0, 0] }; // desplazamiento de la vista 
 let pad2d = null; // flechas para mover la vista (se crean más abajo)
 const capas = { zocalo: true, cuerpo: true, frentes: true, tiradores: true, cubierta: true, muros: true, acabados: true, repisas: false, luces: true, noche: false, cliente: true };
 let proyActual = null;     // { id, sha, raw } cuando se edita un proyecto de cliente
+let catalogoCub = [];      // cubiertas (color + material) de la Configuración de precios, como las ve el cliente
 let materialesCub = [];    // materiales de cubierta de la Configuración de precios (reglas físicas: vuelo, largo, lavaplatos bajo cubierta)
 let catalogoTir = [];      // tiradores de la Configuración de precios (nombre, forma, color, largo, grosor, precio)
 let pines = [];            // comentarios del cliente con posición en el modelo
@@ -787,12 +788,22 @@ function pintarMateriales() {
 let matListon = false, matProducto = 'melamina';
 // Producto «Cubiertas» de Materiales (dueño, 2026-12-03): los materiales de cubierta de la Configuración de precios con su ficha
 // y sus reglas físicas. El cliente elige el material en su portal; aquí se ve cuáles hay y qué exige cada uno (sin costos).
+// mismo id que arma el Worker con el nombre de la cubierta
+const slugCub = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+$('#materiales').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cub]'); if (!b) return;
+  const id = b.dataset.cub, quitar = modelo.cubierta_inicial === id;
+  cambiar((d) => { if (quitar) delete d.cubierta_inicial; else d.cubierta_inicial = id; });
+  aviso(quitar ? 'Cubierta inicial quitada: el portal parte con la primera disponible.' : `Cubierta elegida: ${b.querySelector('b')?.textContent}. Al publicar, el portal parte con ella y su precio. Ctrl+Z deshace.`);
+  pintarMateriales();
+});
 function fichasCubiertas() {
-  if (!materialesCub.length) return `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando los materiales de cubierta…' : 'Entra con GitHub para ver los materiales de cubierta de la configuración de precios.'}</p>`;
-  const dato = (t, v) => v ? `<li><b>${t}</b> ${esc(v)}</li>` : '';
-  return `<p class="ed-mat-ayuda">Estos son los materiales de <b>cubierta</b> cargados en la configuración de precios. El cliente elige uno en su portal (los que no sirven con los vuelos del diseño quedan bloqueados). Para ver cuáles sirven con una cubierta en particular, tócala en el dibujo.</p>
-  <div class="ed-cub-fichas">${materialesCub.map((mt) => `<details class="ed-cub-ficha"><summary><b>${esc(mt.nombre)}</b>${+mt.espesor_mm ? ` <small>${+mt.espesor_mm} mm</small>` : ''}</summary><ul class="ed-cub-lista ed-cub-datos">
-    ${dato('', mt.caracteristicas)}${dato('Vuelo máximo sin apoyo:', +mt.vuelo_max_sin_apoyo > 0 ? mt.vuelo_max_sin_refuerzo + ' cm' : '')}${dato('Vuelo máximo con refuerzo:', +mt.vuelo_max_con_refuerzo > 0 ? mt.vuelo_max_con_refuerzo + ' cm' : '')}${dato('Largo máximo sin unión:', +mt.largo_max_sin_union > 0 ? mt.largo_max_sin_union + ' cm' : '')}${dato('Lavaplatos bajo cubierta:', mt.permite_bajo === false ? 'no lo admite' : '')}${dato('Instalación:', mt.reglas_instalacion)}</ul></details>`).join('')}</div>`;
+  if (!catalogoCub.length) return `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando las cubiertas…' : 'Entra con GitHub para ver las cubiertas de la configuración de precios.'}</p>`;
+  const NIVEL = { baja: 'baja', media: 'media', alta: 'alta' };
+  return `<p class="ed-mat-ayuda">Así ve el cliente las cubiertas en su portal: cada color con su material. <b>Toca una para elegirla</b>: al publicar, el portal parte con esa cubierta y su precio (el cliente puede cambiarla). Para ver cuáles sirven con una cubierta en particular, tócala en el dibujo.</p>
+  <div class="ed-cub-portal">${catalogoCub.map((c) => { const mt = materialesCub.find((x) => x.id === c.material);
+    const nivel = mt && (mt.resiste_calor || mt.resiste_manchas) ? `<small>${mt.resiste_calor ? 'Calor: ' + esc(NIVEL[mt.resiste_calor] || mt.resiste_calor) : ''}${mt.resiste_calor && mt.resiste_manchas ? ' · ' : ''}${mt.resiste_manchas ? 'Manchas: ' + esc(NIVEL[mt.resiste_manchas] || mt.resiste_manchas) : ''}</small>` : '';
+    return `<button type="button" class="ed-cub-opt" data-cub="${esc(slugCub(c.nombre))}" aria-pressed="${modelo.cubierta_inicial === slugCub(c.nombre)}" title="Elegir esta cubierta: al publicar, el portal parte con ella y con su precio"><i style="background:${esc(c.color || '#cfc9bc')}"></i><span><b>${esc(c.nombre)}</b>${mt ? `<small>${esc(mt.nombre)}</small>` : ''}${nivel}${mt?.caracteristicas ? `<small>${esc(mt.caracteristicas)}</small>` : ''}</span></button>`; }).join('')}</div>`;
 }
 const nombreCholguan = (c) => { const n = MEL.find((x) => x.id === idCholguan(c))?.nombre || c.replace(/-/g, ' '), fin = /(natural-matt|ultra-mate|alto-brillo|soft)$/.exec(c)?.[1]; return c === 'blanco' ? 'Blanco' : fin ? `${n} ${fin.replace(/-/g, ' ')}` : n; };
 const formatoCholguan = (f) => { const [a, b] = String(f || '').split('x').map(Number); return a && b ? `${(a / 1000).toFixed(2).replace('.', ',')} × ${(b / 1000).toFixed(2).replace('.', ',')} m` : ''; };
@@ -3063,7 +3074,7 @@ function aplicarPrecios(cfg) {
   if (cfg) { conPlancha = new Set((cfg.planchas || []).filter((x) => x?.codigo && x.codigo !== '*').map((x) => x.codigo)); pintarSelMel(); }
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
   codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
-  catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id);
+  catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id); catalogoCub = (cfg?.cubiertas || []).filter((x) => x?.nombre);
   pintarBiblio(); if (!$('#tab-mat').hidden) pintarMateriales(); if (sel?.tipo === 'cubierta') props();
 }
 leerPrecios().then(aplicarPrecios).catch(() => {});
