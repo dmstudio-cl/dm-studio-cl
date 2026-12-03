@@ -231,3 +231,17 @@
 .cub-filtros input, .cub-filtros select { width: 100%; padding: 8px 10px; font: inherit; font-size: .85rem; background: rgba(236,231,221,.06); color: inherit; border: 1px solid rgba(236,231,221,.2); border-radius: 6px; }
 .cub-alcance { margin: 0 0 8px; }
 .cub-alcance .btn { margin-left: 6px; }
+.cub-muebles { display: grid; gap: 6px; margin: 0 0 14px; }
+.cub-mueble { display: grid; grid-template-columns: 1fr minmax(0, 1.2fr); gap: 8px; align-items: center; font-size: .85rem; }
+.cub-mueble small { display: block; font-size: .72rem; }
+.cub-mueble select { width: 100%; padding: 6px 8px; font: inherit; font-size: .82rem; background: rgba(236,231,221,.06); color: inherit; border: 1px solid rgba(236,231,221,.2); border-radius: 6px; }
+.cub-mueble select option, .cub-mueble select optgroup { background: #0b0b0d; color: #ece7dd; }
+
+/* Cubiertas como las melaminas: esferas por material, con lo que comparten al comienzo */
+.cub-grupo { margin: 0 0 18px; }
+.cub-grupo-tit { font: 600 .8rem/1.2 var(--mono); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; color: var(--bone); }
+.cub-grupo-info { margin: 0 0 6px; }
+.cub-grupo .swgrid { max-height: none; overflow: visible; margin-top: 8px; }
+.sw2.no-sirve span::after { content: 'No sirve para este diseño'; }
+.cub-detalle { min-height: 1.2em; margin: 4px 0 12px; }
+.cub-detalle .cub-aviso { color: #e0c27a; }

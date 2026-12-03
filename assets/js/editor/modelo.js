@@ -1099,6 +1099,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     frente: { bg: mats.frente || '#cfc6b8' },
     zocalo: { bg: mats.zocalo || '#3a3836' },
     cubierta: { bg: mats.cubierta || '#cfc9bc' },
+    cubiertaDe: mats.cubiertaDe ? (m) => { const bg = mats.cubiertaDe(m); return bg ? { bg } : null; } : null, // fondo propio de la cubierta de cada mueble (cubierta_mat o elegida por mueble); null = la general
     muro: { bg: mats.muro || '#57534e' },     // muros claros sobre el fondo oscuro, para que el espacio se lea
     cantoMuro: { bg: '#b9b2a7' },
     marco: { bg: mats.marco || '#d8d5cf' },
