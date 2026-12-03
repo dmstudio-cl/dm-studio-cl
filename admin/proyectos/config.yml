@@ -377,7 +377,7 @@ collections:
               - { label: Color (id), name: color, widget: string, hint: "Ej: nogal-ceniza. Es el mismo que en «Color de tapacanto» de la melamina." }
               - { label: Ancho (mm), name: ancho_mm, widget: number, value_type: int }
               - { label: Espesor (mm), name: espesor_mm, widget: number, value_type: float }
-              - { label: Largo del rollo (m), name: largo_m, widget: select, options: [25, 50, 100, 300] }
+              - { label: Largo del rollo (m), name: largo_m, widget: select, options: [25, 50, 100, 150, 175, 200, 300] }
               - { label: Precio normal (CLP), name: precio, widget: number, value_type: int }
               - { label: Material, name: tipo, widget: select, required: false, default: pvc, options: [{ label: "PVC (primero)", value: pvc }, { label: "Melamínico (solo si no hay PVC con stock)", value: melaminico }], hint: "El PVC es más resistente a golpes, humedad y desgaste: siempre se toma primero." }
               - { label: Sin stock, name: sin_stock, widget: boolean, required: false, default: false }
@@ -483,6 +483,7 @@ collections:
               - { label: Terminación, name: terminacion, widget: string, required: false }
               - { label: Descripción, name: descripcion, widget: string, required: false }
               - { label: Formato, name: formato, widget: string, required: false, hint: "Ej. 306 × 122 cm · 0,6 mm" }
+              - { label: Sin stock, name: sin_stock, widget: boolean, required: false, default: false, hint: "El cliente la ve apagada y no puede elegirla. Un color de postformado sin foto queda sin stock solo." }
           - label: Materiales de cubierta (precio y reglas físicas)
             name: cubiertas_materiales
             widget: list
