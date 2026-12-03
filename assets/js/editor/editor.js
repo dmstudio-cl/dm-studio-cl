@@ -770,7 +770,7 @@ function pintarMateriales() {
       ${[...usados].map(([mid, n]) => `<div class="ed-mat-usado"><i class="ed-esfera" style="${esfera(mid)}"></i><span>${esc(nombreMaterial(mid))}<small>${n} pieza${n > 1 ? 's' : ''} con este material</small></span><button data-quitar-mat="${esc(mid)}" title="Volver al material general en esas piezas">Quitar</button></div>`).join('')}
     </div>
     <p class="ed-mat-ayuda" style="margin:12px 0 6px"><b>1. Elige el producto</b> · 2. Elige su color</p>
-    <div class="ed-productos" role="tablist">${[['melamina', 'Melamina', '15 y 18 mm'], ['durolac', 'Cholguán / Durolac', '3 mm'], ['colores', 'Pintura y colores', 'zócalo y detalles'], ['muros', 'Muros y suelo', 'la habitación']]
+    <div class="ed-productos" role="tablist">${[['melamina', 'Melamina', '15 y 18 mm'], ['durolac', 'Cholguán / Durolac', '3 mm'], ['colores', 'Pintura y colores', 'zócalo y detalles'], ['muros', 'Muros y suelo', 'la habitación'], ['cubiertas', 'Cubiertas', 'material de la cubierta']]
       .map(([id, n, d]) => `<button type="button" data-producto="${id}" aria-pressed="${matProducto === id}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
     ${matProducto === 'melamina' ? `<input type="search" id="mat-buscar" class="ed-mat-buscar" placeholder="Buscar color de melamina…" value="${esc(q)}">
     <label class="ed-check ed-mat-liston"><input type="checkbox" id="mat-liston"${matListon ? ' checked' : ''}> Aplicar como <b>listones</b> (panel ranurado, ej. el lado de las sillas de una isla)</label>
@@ -778,12 +778,22 @@ function pintarMateriales() {
     ${matProducto === 'durolac' ? `<p class="ed-mat-ayuda">Plancha de <b>3 mm</b> para <b>traseras</b> y <b>fondos de cajón</b>. Estos son los colores cargados en la configuración de precios.</p>
     ${listaCholguan.length ? `<div class="ed-mat-grid">${listaCholguan.map((c) => tarjeta(`durolac:${idCholguan(c.codigo)}`, nombreCholguan(c.codigo), formatoCholguan(c.formato))).join('')}</div>`
       : `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando los colores de Durolac…' : 'Entra con GitHub para ver los colores de Durolac de la configuración de precios.'}</p>`}` : ''}
+    ${matProducto === 'cubiertas' ? fichasCubiertas() : ''}
     ${matProducto === 'colores' ? `<p class="ed-mat-ayuda">Solo de referencia: pintan el zócalo de pino, puertas y ventanas para ver cómo quedan. Los tableros se eligen en <b>Melamina</b>.</p>
     <div class="ed-mat-grid">${BASICOS.map(([mid, n]) => tarjeta(mid, n)).join('')}</div>
     <label class="ed-mat-color">Color específico <input type="color" id="mat-color" value="#b4322e"> <span class="ed-mat" data-mat="color:#b4322e" id="mat-color-muestra" style="padding:4px 8px"><i class="ed-esfera" style="width:26px;height:26px;${esfera('color:#b4322e')}"></i></span></label>` : ''}`;
   const acab = $('#mat-acab'); if (acab) { acab.hidden = matProducto !== 'muros'; if (!acab.hidden) pintarAcabTab(); }
 }
 let matListon = false, matProducto = 'melamina';
+// Producto «Cubiertas» de Materiales (dueño, 2026-12-03): los materiales de cubierta de la Configuración de precios con su ficha
+// y sus reglas físicas. El cliente elige el material en su portal; aquí se ve cuáles hay y qué exige cada uno (sin costos).
+function fichasCubiertas() {
+  if (!materialesCub.length) return `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando los materiales de cubierta…' : 'Entra con GitHub para ver los materiales de cubierta de la configuración de precios.'}</p>`;
+  const dato = (t, v) => v ? `<li><b>${t}</b> ${esc(v)}</li>` : '';
+  return `<p class="ed-mat-ayuda">Estos son los materiales de <b>cubierta</b> cargados en la configuración de precios. El cliente elige uno en su portal (los que no sirven con los vuelos del diseño quedan bloqueados). Para ver cuáles sirven con una cubierta en particular, tócala en el dibujo.</p>
+  <div class="ed-cub-fichas">${materialesCub.map((mt) => `<details class="ed-cub-ficha"><summary><b>${esc(mt.nombre)}</b>${+mt.espesor_mm ? ` <small>${+mt.espesor_mm} mm</small>` : ''}</summary><ul class="ed-cub-lista ed-cub-datos">
+    ${dato('', mt.caracteristicas)}${dato('Vuelo máximo sin apoyo:', +mt.vuelo_max_sin_apoyo > 0 ? mt.vuelo_max_sin_refuerzo + ' cm' : '')}${dato('Vuelo máximo con refuerzo:', +mt.vuelo_max_con_refuerzo > 0 ? mt.vuelo_max_con_refuerzo + ' cm' : '')}${dato('Largo máximo sin unión:', +mt.largo_max_sin_union > 0 ? mt.largo_max_sin_union + ' cm' : '')}${dato('Lavaplatos bajo cubierta:', mt.permite_bajo === false ? 'no lo admite' : '')}${dato('Instalación:', mt.reglas_instalacion)}</ul></details>`).join('')}</div>`;
+}
 const nombreCholguan = (c) => { const n = MEL.find((x) => x.id === idCholguan(c))?.nombre || c.replace(/-/g, ' '), fin = /(natural-matt|ultra-mate|alto-brillo|soft)$/.exec(c)?.[1]; return c === 'blanco' ? 'Blanco' : fin ? `${n} ${fin.replace(/-/g, ' ')}` : n; };
 const formatoCholguan = (f) => { const [a, b] = String(f || '').split('x').map(Number); return a && b ? `${(a / 1000).toFixed(2).replace('.', ',')} × ${(b / 1000).toFixed(2).replace('.', ',')} m` : ''; };
 $('#materiales').addEventListener('click', (e) => { const p = e.target.closest('[data-producto]'); if (p) { matProducto = p.dataset.producto; pintarMateriales(); } });
