@@ -85,6 +85,7 @@ body_class: portal-page
     <div class="pprice panel">
       <div class="row"><span class="muted">Total</span><span class="ptotal" id="ptotal">—</span></div>
       <div class="row"><span class="muted">Anticipo 50%</span><span class="mono" id="panticipo">—</span></div>
+      <p class="small note note-red" id="paviso-precio">El valor total queda sujeto a reajuste según la rectificación definitiva de las medidas en la visita técnica.</p>
       <div class="pdespacho small" id="pdespacho" hidden></div>
       <div class="pmuebles" id="pmuebles" hidden></div>
       <div class="pcostos" id="pcostos" hidden></div>
@@ -116,7 +117,9 @@ body_class: portal-page
     </div>
     <div class="ppanel" data-panel="tirador" hidden><div class="optlist" id="tirlist"></div></div>
     <div class="ppanel" data-panel="cubierta" hidden>
-      <div class="optlist" id="cublist"></div>
+      <div id="cubmuebles"></div>
+      <div class="cub-grupos" id="cublist"></div>
+      <p class="small cub-detalle" id="cub-detalle"></p>
       <div id="punion" hidden></div>
       <h2 class="eyebrow pbordes-tit" id="bordetit">Borde de la cubierta</h2>
       <p class="small muted">Elige el borde aquí o haz clic en la cubierta del modelo.</p>

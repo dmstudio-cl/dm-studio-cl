@@ -25,6 +25,7 @@ export async function startApp(api) {
     fetch(`${window.DM.base}/assets/data/bordes.json`).then((r) => r.json()).catch(() => []),
     fetch(`${window.DM.base}/assets/data/despacho.json`).then((r) => r.json()).catch(() => null),
   ]);
+  (proyecto.modulos || []).forEach((m, i) => { if (!m.id) m.id = `m${i}`; }); // el ejemplo no trae ids: se usa el mismo que arma el dibujo
   // comunas con despacho: lista cerrada en «Mis datos» (así el nombre siempre calza con la tabla de despacho)
   const OTRA = 'Otra (fuera de Santiago)';
   const comunasDesp = [...(despacho?.comunas || [])].map((c) => c.nombre).sort((a, b) => a.localeCompare(b, 'es'));
@@ -118,21 +119,79 @@ export async function startApp(api) {
     $('#cub-buscar').addEventListener('input', (e) => { cubQ = e.target.value.trim().toLowerCase(); pintarCubiertas(); });
     $('#cub-mat').addEventListener('change', (e) => { cubMatF = e.target.value; pintarCubiertas(); });
   }
+  const marcarCub = () => { document.querySelectorAll('#cublist [data-id]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === cubActiva()))); const c = byId(cubiertas, cubActiva()), box = $('#cub-detalle'); if (box) box.innerHTML = c ? `<b>${esc(c.nombre)}</b>${[c.codigo, c.terminacion, c.formato].filter(Boolean).length ? ` · ${esc([c.codigo, c.terminacion, c.formato].filter(Boolean).join(' · '))}` : ''}${c.descripcion ? `<br>${esc(c.descripcion)}` : ''}${(c.avisos || []).map((a) => `<br><span class="cub-aviso">${esc(a)}</span>`).join('')}` : ''; };
   function pintarCubiertas() {
     const lista = cubiertas.filter((c) => (!cubMatF || c.material === cubMatF) && (!cubQ || `${c.nombre} ${c.codigo || ''} ${c.terminacion || ''}`.toLowerCase().includes(cubQ)));
     if ($('#cub-cuenta')) $('#cub-cuenta').textContent = `${lista.length} de ${cubiertas.length} colores`;
-    $('#cublist').innerHTML = lista.map((c) => `
-    <button type="button" class="opt opt-cub${c.no_disponible ? ' no-disp' : ''}" data-id="${esc(c.id)}" data-kind="cubierta" aria-pressed="false"${c.no_disponible ? ' aria-disabled="true"' : ''}>
-      <i style="background:${esc(fondoCub(c, 'cover'))}"></i>
-      <span><b>${esc(c.nombre)}</b>${c.material ? `<small class="muted">${esc(c.material)}</small>` : ''}
-        ${c.terminacion || c.formato ? `<small class="muted">${esc([c.terminacion, c.formato].filter(Boolean).join(' · '))}</small>` : ''}
-        ${c.descripcion ? `<small class="muted">${esc(c.descripcion)}</small>` : ''}
-        ${c.calor || c.manchas ? `<small class="cub-nivel">${c.calor ? `Calor: ${NIVEL[c.calor] || esc(c.calor)}` : ''}${c.calor && c.manchas ? ' · ' : ''}${c.manchas ? `Manchas: ${NIVEL[c.manchas] || esc(c.manchas)}` : ''}</small>` : ''}
-        ${c.caracteristicas ? `<small class="muted cub-carac">${esc(c.caracteristicas)}</small>` : ''}
-        ${c.no_disponible ? `<small class="cub-no">${esc(c.no_disponible)}</small>` : (c.avisos || []).map((a) => `<small class="cub-aviso">${esc(a)}</small>`).join('')}</span>
-    </button>`).join('') || '<p class="small muted">Ningún color coincide.</p>';
-    document.querySelectorAll('#cublist .opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === cubActiva())));
+    // como las melaminas: cada color en una esfera; al comienzo de cada material, lo que comparten sus colores
+    const grupos = [...new Set(lista.map((c) => c.material || ''))];
+    $('#cublist').innerHTML = grupos.map((g) => {
+      const cs = lista.filter((c) => (c.material || '') === g), r = cs[0];
+      const nivel = [r.calor && `Calor: ${NIVEL[r.calor] || r.calor}`, r.manchas && `Manchas: ${NIVEL[r.manchas] || r.manchas}`].filter(Boolean).join(' · ');
+      return `<section class="cub-grupo"><h3 class="cub-grupo-tit">${esc(g || 'Otras')}</h3>
+        ${nivel ? `<p class="small cub-grupo-info">${esc(nivel)}</p>` : ''}${r.caracteristicas ? `<p class="small muted cub-grupo-info">${esc(r.caracteristicas)}</p>` : ''}
+        <div class="swgrid">${cs.map((c) => { const det = [c.codigo, c.terminacion, c.formato, c.descripcion].filter(Boolean).join(' · '), no = c.no_disponible;
+          return `<button type="button" class="sw2${no ? ' bloqueada no-sirve' : ''}" data-id="${esc(c.id)}" aria-pressed="false"${no ? ' aria-disabled="true"' : ''} title="${esc(c.nombre)}${det ? ' · ' + esc(det) : ''}${no ? ' · ' + esc(no) : ''}">
+            <i style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>`; }).join('')}</div></section>`;
+    }).join('') || '<p class="small muted">Ningún color coincide.</p>';
+    marcarCub();
+    pintarCubMuebles();
   }
+  // Cubierta de cada mueble (dueño, 2026-12-03): una fila por mueble con cubierta y un menú con los materiales que se pueden elegir
+  const cubDe = (m) => sel.cubiertas_mueble?.[m.id] || (!sel.cubierta_propia && m.cubierta_mat) || sel.cubierta;
+  function pintarCubMuebles() {
+    const box = $('#cubmuebles'); if (!box) return;
+    const quiere = sel.modulos.length ? new Set(sel.modulos) : null;
+    const ms = (proyecto.modulos || []).filter((m, i) => m.cubierta && !m.artefacto && (!quiere || quiere.has(m.id || `m${i}`)));
+    if (!ms.length || !cubiertas.length) { box.innerHTML = ''; return; }
+    const fijo = aprobado() && !isOwner;
+    const grupos = [...new Set(cubiertas.map((c) => c.material || ''))];
+    const ops = (actual) => grupos.map((g) => `<optgroup label="${esc(g || 'Otras')}">${cubiertas.filter((c) => (c.material || '') === g).map((c) => `<option value="${esc(c.id)}"${c.id === actual ? ' selected' : ''}${c.no_disponible && c.id !== actual ? ' disabled' : ''}>${esc(c.nombre)}${c.no_disponible && c.id !== actual ? ' (no sirve para este diseño)' : ''}</option>`).join('')}</optgroup>`).join('');
+    const nom = (id) => byId(cubiertas, id)?.material || '';
+    box.innerHTML = `<h2 class="eyebrow">Cubierta de cada mueble</h2>
+      <p class="small muted">Elige el material de cada cubierta; cada una se cotiza con el suyo.</p>
+      <div class="cub-muebles">${ms.map((m) => { const id = cubDe(m); return `<label class="cub-mueble"><span><b>${esc(m.nombre || 'Mueble')}</b><small class="muted">${esc(nom(id))}</small></span>
+        <select data-cub-mueble="${esc(m.id)}"${fijo ? ' disabled' : ''} aria-label="Cubierta de ${esc(m.nombre || 'mueble')}">${ops(id)}</select></label>`; }).join('')}</div>`;
+  }
+  let cubArrastrada = false; // tras arrastrar una esfera no se cuenta también como clic
+  $('#cublist').addEventListener('click', (e) => {
+    const b = e.target.closest('.sw2[data-id]'); if (!b) return;
+    if (cubArrastrada) { cubArrastrada = false; return; }
+    if (b.getAttribute('aria-disabled') === 'true') { status(`${byId(cubiertas, b.dataset.id)?.no_disponible || 'Esta opción no está disponible.'} Elige otra o escríbenos.`); return; }
+    choose('cubierta', b.dataset.id);
+  });
+  // Arrastrar una esfera de cubierta y soltarla sobre la cubierta de un mueble: cambia solo la de ese mueble (dueño, 2026-12-03)
+  $('#cublist').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.sw2[data-id]'); if (!b || e.button > 0 || b.getAttribute('aria-disabled') === 'true') return;
+    const id = b.dataset.id, x0 = e.clientX, y0 = e.clientY; let fantasma = null; cubArrastrada = false;
+    const mover = (ev) => {
+      if (!fantasma && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) {
+        if (ev.pointerType !== 'mouse' && Math.abs(ev.clientY - y0) > Math.abs(ev.clientX - x0)) return; // en táctil, deslizar vertical es desplazar la lista
+        fantasma = document.createElement('i'); fantasma.className = 'pfantasma'; fantasma.style.cssText = b.querySelector('i').getAttribute('style'); document.body.append(fantasma); cubArrastrada = true;
+      }
+      if (fantasma) { fantasma.style.left = ev.clientX + 'px'; fantasma.style.top = ev.clientY + 'px'; }
+    };
+    const soltar = (ev) => {
+      window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar);
+      if (!fantasma) return;
+      fantasma.remove(); setTimeout(() => { cubArrastrada = false; }, 0);
+      if (aprobado() && !isOwner) { status('La propuesta ya fue aprobada. Para cambios, escríbenos en la conversación.'); return; }
+      const ref = (document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#pcanvas [data-ref]')?.dataset.ref || '').split('|'), mid = ref[1] === 'cubierta' ? ref[0] : null;
+      const m = mid && (proyecto.modulos || []).find((x) => x.id === mid && x.cubierta && !x.artefacto);
+      if (!m) { status('Suelta la cubierta sobre la cubierta de un mueble.'); return; }
+      sel.cubiertas_mueble = { ...sel.cubiertas_mueble, [mid]: id }; cubMueble = mid;
+      pintarAlcanceCub(); paintSelection(); scene.update(resolved()); schedule();
+      status(`Cubierta ${byId(cubiertas, id)?.nombre || ''} en «${m.nombre || 'el mueble'}».`);
+    };
+    window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);
+  });
+  $('#cubmuebles')?.addEventListener('change', (e) => {
+    const s = e.target.closest('select[data-cub-mueble]'); if (!s) return;
+    if (aprobado() && !isOwner) { status('La propuesta ya fue aprobada. Para cambios, escríbenos en la conversación.'); pintarCubMuebles(); return; }
+    const mid = s.dataset.cubMueble, m = (proyecto.modulos || []).find((x) => x.id === mid), nueva = { ...sel.cubiertas_mueble };
+    if (s.value === sel.cubierta && !(m?.cubierta_mat && !sel.cubierta_propia)) delete nueva[mid]; else nueva[mid] = s.value; // igual a la general = sin elección propia
+    sel.cubiertas_mueble = nueva; paintSelection(); scene.update(resolved()); schedule();
+  });
   pintarAlcanceCub();
   // Bordes de cubierta: foto si la hay; si no, el ícono del perfil
   $('#bordelist').innerHTML = bordes.map((b) => `
@@ -146,7 +205,8 @@ export async function startApp(api) {
 
   function paintSelection() {
     document.querySelectorAll('#mellist [data-id]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === sel.melamina)));
-    document.querySelectorAll('.opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === (b.dataset.kind === 'cubierta' ? cubActiva() : sel[b.dataset.kind]))));
+    document.querySelectorAll('.opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === sel[b.dataset.kind])));
+    marcarCub(); pintarCubMuebles();
     const r = resolved();
     $('#psel').innerHTML = [
       r.melamina && `Melamina: <b>${esc(r.melamina.nombre)}</b>`,
