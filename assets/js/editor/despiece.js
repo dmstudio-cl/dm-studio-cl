@@ -252,23 +252,23 @@ export function despiece(modelo) {
       if (tipo === 'tablero') terminarCantos(piezas[piezas.length - 1], a, b, +extra.tapacanto_taller || 0);
     };
     // Tapacanto de una pieza ya armada: sus 4 bordes (con los colores y espesores propios), la medida de corte, los
-    // metros por tono y espesor y lo que el Worker cobra (p.tc = [cm, espesor propio o 0, tono propio 'b'|'c' o '']).
+    // metros por tono y espesor y lo que el Worker cobra (p.tc = [cm, espesor propio o 0, tono propio 'b'|'c' o '', color propio opcional]).
     const terminarCantos = (p, a, b, taller) => {
       const bordes = bordesPieza(m, p, general), tonoPieza = p.material === BLANCA && !p.canto_color ? 'blanco' : 'color';
       if (bordes.some((e) => e.mid || e.propio != null)) p.cantos_base = p.cantos;
       const lleva = (i) => (bordes[i].lleva ? 1 : 0);
       p.cantos = { ancho: lleva(0) + lleva(1), alto: lleva(2) + lleva(3) };
       p.corte = { ancho: mmHaciaAbajo(r1(a) - (bordes[2].mm + bordes[3].mm) / 10), alto: mmHaciaAbajo(r1(b) - (bordes[0].mm + bordes[1].mm) / 10) };
-      const tc = new Map(), sumar = (largo, tono, mm, propio, tonoPropio) => {
+      const tc = new Map(), sumar = (largo, tono, mm, propio, tonoPropio, midPropio = '') => {
         canto += largo; if (tono === 'blanco') cantoBlanco += largo;
         porCanto[`${tono}|${mm}`] = (porCanto[`${tono}|${mm}`] || 0) + largo;
-        const k = `${propio}|${tonoPropio}`, v = tc.get(k) || [0, propio, tonoPropio]; v[0] += largo; tc.set(k, v);
+        const k = `${propio}|${tonoPropio}|${midPropio}`, v = tc.get(k) || [0, propio, tonoPropio, midPropio]; v[0] += largo; tc.set(k, v);
       };
       const notas = [], marcas = new Set();
       bordes.forEach((e, i) => {
         const lado = NOMBRE_LADO[e.lado] || e.lado;
         if (!e.lleva) { if (e.propio === 0 && (e.dePartida || e.mid)) notas.push(`sin canto ${lado}`); return; }
-        sumar(i < 2 ? a : b, e.tono, e.mm, e.propio || 0, e.mid ? e.tono[0] : '');
+        sumar(i < 2 ? a : b, e.tono, e.mm, e.propio || 0, e.mid ? e.tono[0] : '', e.mid ? limpio(e.mid) : '');
         const grueso = e.propio && e.propio !== general[e.tono] ? ` ${textoMm(e.mm)} mm` : '';
         if (e.mid) notas.push(`canto ${lado} ${limpio(e.mid)}${grueso}`); else if (grueso) notas.push(`canto ${lado}${grueso}`);
         // distinto del tapacanto de su plancha: va marcado para elegirlo en el optimizador de Imperial
@@ -276,7 +276,7 @@ export function despiece(modelo) {
         if (e.mid || e.tono !== dePlancha || e.mm !== general[dePlancha]) marcas.add(`${e.tono === dePlancha && !e.mid ? '' : 'otro color '}${textoMm(e.mm)}`);
       });
       if (taller) sumar(taller, tonoPieza, general[tonoPieza], 0, ''); // cantos que se enchapan en el taller (ej. el calado de la base del esquinero)
-      if (tc.size) p.tc = [...tc.values()].map(([l, e, t]) => [r1(l), e, t]);
+      if (tc.size) p.tc = [...tc.values()].map(([l, e, t, c]) => (c ? [r1(l), e, t, c] : [r1(l), e, t])); // 4.º: color propio del canto (para cobrar sus rollos)
       if (marcas.size) p.canto_aparte = [...marcas].join(' / ');
       if (notas.length) p.nombre = `${p.nombre} · ${notas.join(', ')}`;
     };

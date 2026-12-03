@@ -361,7 +361,23 @@ collections:
               - { label: Precio (CLP), name: precio, widget: number, value_type: int, required: false, hint: "Con el link basta: el precio se lee de la tienda. Mientras no se lea, se usa el de «*»." }
               - { label: Link Imperial (para actualizar precio y stock), name: url_imperial, widget: string, required: false }
               - { label: SKU del tapacanto en Imperial (para el Excel del optimizador), name: tapacanto_sku, widget: string, required: false, hint: "Ej: 130908" }
+              - { label: Color de tapacanto (id de la lista «Rollos de tapacanto»), name: tapacanto_color, widget: string, required: false, hint: "Ej: nogal-ceniza. Sin color, o con un color que no está en la lista de rollos, la melamina queda bloqueada para el cliente." }
               - { label: Link Homecenter (para actualizar precio y stock), name: url_sodimac, widget: string, required: false }
+          - label: Rollos de tapacanto (Imperial; 25, 50, 100 y 300 m)
+            name: tapacantos
+            widget: list
+            required: false
+            hint: "Un rollo por fila. Se elige el ancho más cercano al espesor de la plancha, se parte por 0,45 mm y se cobran los rollos enteros necesarios (los encolados no se usan). Cuando haya link, se leerá el precio y el stock."
+            fields:
+              - { label: SKU, name: sku, widget: string }
+              - { label: Color (id), name: color, widget: string, hint: "Ej: nogal-ceniza. Es el mismo que en «Color de tapacanto» de la melamina." }
+              - { label: Ancho (mm), name: ancho_mm, widget: number, value_type: int }
+              - { label: Espesor (mm), name: espesor_mm, widget: number, value_type: float }
+              - { label: Largo del rollo (m), name: largo_m, widget: select, options: [25, 50, 100, 300] }
+              - { label: Precio normal (CLP), name: precio, widget: number, value_type: int }
+              - { label: Material, name: tipo, widget: select, required: false, default: pvc, options: [{ label: "PVC (primero)", value: pvc }, { label: "Melamínico (solo si no hay PVC con stock)", value: melaminico }], hint: "El PVC es más resistente a golpes, humedad y desgaste: siempre se toma primero." }
+              - { label: Sin stock, name: sin_stock, widget: boolean, required: false, default: false }
+              - { label: Link Imperial (para leer precio y stock más adelante), name: url_imperial, widget: string, required: false }
           - label: Cholguán (traseras y fondos de cajón)
             name: cholguan
             widget: list
