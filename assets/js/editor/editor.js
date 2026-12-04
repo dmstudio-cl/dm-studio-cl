@@ -878,7 +878,7 @@ function fichasCubiertas() {
     const nivel = mt && (mt.resiste_calor || mt.resiste_manchas) ? [mt.resiste_calor && 'Calor: ' + (NIVEL[mt.resiste_calor] || mt.resiste_calor), mt.resiste_manchas && 'Manchas: ' + (NIVEL[mt.resiste_manchas] || mt.resiste_manchas)].filter(Boolean).join(' · ') : '';
     return `<section class="ed-cub-grupo"><h4>${esc(mt?.nombre || g || 'Otras')}</h4>${nivel ? `<p>${esc(nivel)}</p>` : ''}${mt?.caracteristicas ? `<p class="ed-cub-carac">${esc(mt.caracteristicas)}</p>` : ''}
       <div class="ed-mat-grid">${cs.map((c) => { const id = slugCub(c.nombre), det = [c.codigo, c.terminacion, c.formato, c.descripcion].filter(Boolean).join(' · ');
-        const off = c.sin_stock === true || (/postformado/.test(c.material || '') && !c.imagen);
+        const off = c.sin_stock === true;
         return `<button type="button" class="ed-mat ed-cub-esfera${off ? ' ed-cub-off' : ''}" data-cub="${esc(id)}" aria-pressed="${activa === id}" title="${esc(c.nombre)}${det ? ' · ' + esc(det) : ''}${off ? ' · SIN STOCK: el cliente no la puede elegir' : ''}. Toca para elegirla (todo el modelo o el mueble elegido) o arrástrala sobre una cubierta"><i class="ed-esfera" style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>`; }).join('')}</div></section>`; }).join('')}</div>`;
 }
 const nombreCholguan = (c) => { const n = MEL.find((x) => x.id === idCholguan(c))?.nombre || c.replace(/-/g, ' '), fin = /(natural-matt|ultra-mate|alto-brillo|soft)$/.exec(c)?.[1]; return c === 'blanco' ? 'Blanco' : fin ? `${n} ${fin.replace(/-/g, ' ')}` : n; };
@@ -3152,7 +3152,7 @@ function aplicarPrecios(cfg) {
   if (cfg) { conPlancha = new Set((cfg.planchas || []).filter((x) => x?.codigo && x.codigo !== '*').map((x) => x.codigo)); pintarSelMel(); }
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
   codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
-  catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id); catalogoCub = (cfg?.cubiertas || []).filter((x) => x?.nombre);
+  catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id); catalogoCub = (cfg?.cubiertas || []).filter((x) => x?.nombre && x.oculta !== true);
   pintarBiblio(); if (!$('#tab-mat').hidden) pintarMateriales(); if (sel?.tipo === 'cubierta') props();
 }
 leerPrecios().then(aplicarPrecios).catch(() => {});
