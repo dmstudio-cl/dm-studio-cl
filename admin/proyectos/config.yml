@@ -478,11 +478,13 @@ collections:
               - { label: Color, name: color, widget: color, default: "#cfc9bc" }
               - { label: Material, name: material, widget: relation, collection: configuracion, file: constantes, search_fields: ["cubiertas_materiales.*.nombre"], display_fields: ["cubiertas_materiales.*.nombre"], value_field: "cubiertas_materiales.*.id", required: false, hint: "El precio sale del material (m², merma, sacados, respaldo, instalación y margen). Sin material se cobra por metro lineal." }
               - { label: Precio por metro lineal (CLP), name: precio_ml, widget: number, value_type: int, required: false, hint: "Solo si no eliges un material." }
+              - { label: Precio por m² de este color (CLP), name: precio_m2, widget: number, value_type: int, required: false, hint: "Si el color tiene su propio precio, manda sobre el del material (la merma, la instalación, el respaldo, el margen y las uniones siguen siendo las del material). Vacío = usa el precio del material." }
               - { label: Foto del color, name: imagen, widget: string, required: false, hint: "Ruta de la foto en el sitio (ej. assets/img/cubiertas/postformado/almendra-a5050-textura.webp). Si la tiene, se ve en el 3D y en las listas." }
               - { label: Código, name: codigo, widget: string, required: false }
               - { label: Terminación, name: terminacion, widget: string, required: false }
               - { label: Descripción, name: descripcion, widget: string, required: false }
               - { label: Formato, name: formato, widget: string, required: false, hint: "Ej. 306 × 122 cm · 0,6 mm" }
+              - { label: Oculta (no se muestra ni en el editor ni al cliente), name: oculta, widget: boolean, required: false, default: false, hint: "Para colores ya cargados que todavía no se ofrecen (por ejemplo, sin tabla de precios). Desmárcala para que aparezcan." }
               - { label: Sin stock, name: sin_stock, widget: boolean, required: false, default: false, hint: "El cliente la ve apagada y no puede elegirla." }
           - label: Materiales de cubierta (precio y reglas físicas)
             name: cubiertas_materiales

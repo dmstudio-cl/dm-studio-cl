@@ -3152,7 +3152,7 @@ function aplicarPrecios(cfg) {
   if (cfg) { conPlancha = new Set((cfg.planchas || []).filter((x) => x?.codigo && x.codigo !== '*').map((x) => x.codigo)); pintarSelMel(); }
   listaCholguan = (cfg?.cholguan || []).filter((x) => x?.codigo && x.codigo !== '*');
   codigosCholguan = cfg?.cholguan ? new Set(listaCholguan.map((x) => x.codigo)) : null;
-  catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id); catalogoCub = (cfg?.cubiertas || []).filter((x) => x?.nombre);
+  catalogoTir = (cfg?.tiradores || []).filter((t) => t?.nombre); materialesCub = (cfg?.cubiertas_materiales || []).filter((x) => x?.id); catalogoCub = (cfg?.cubiertas || []).filter((x) => x?.nombre && x.oculta !== true);
   pintarBiblio(); if (!$('#tab-mat').hidden) pintarMateriales(); if (sel?.tipo === 'cubierta') props();
 }
 leerPrecios().then(aplicarPrecios).catch(() => {});
