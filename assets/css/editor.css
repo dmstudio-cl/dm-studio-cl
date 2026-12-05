@@ -651,7 +651,14 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-cub-filtros small { opacity: .65; font-size: 11px; }
 
 /* Cubiertas como las melaminas: esferas por material, con lo que comparten al comienzo */
-.ed-cub-grupo { margin: 0 0 16px; }
+.ed-cub-grupo { margin: 0 0 8px; border-bottom: 1px solid rgba(236,231,221,.12); padding-bottom: 6px; }
+.ed-cub-grupo > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ed-cub-grupo > summary::-webkit-details-marker { display: none; }
+.ed-cub-grupo > summary::before { content: '▸'; color: var(--muted); transition: transform .15s; }
+.ed-cub-grupo[open] > summary::before { transform: rotate(90deg); }
+.ed-cub-grupo > summary h4 { margin: 8px 0 6px; }
+.ed-cub-grupo > summary .ed-cub-fab { font: 500 .62rem/1 var(--mono); font-style: normal; color: var(--muted); }
+.ed-cub-grupo > summary small { margin-left: auto; font: 400 .62rem/1 var(--mono); color: var(--muted); }
 .ed-cub-grupo h4 { font: 500 .66rem/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--bone); margin: 14px 0 6px; }
 .ed-cub-grupo p { margin: 0 0 6px; font-size: .72rem; line-height: 1.35; color: var(--bone); }
 .ed-cub-grupo p.ed-cub-carac { color: var(--muted); }

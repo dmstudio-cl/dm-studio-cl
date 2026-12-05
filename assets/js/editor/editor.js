@@ -856,11 +856,13 @@ $('#materiales').addEventListener('pointerdown', (e) => {
   };
   window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);
 });
+const cubAbiertos = new Set(); // materiales de cubierta desplegados
 let cubQ = '', cubMatF = '';
 $('#materiales').addEventListener('input', (e) => {
   if (e.target.id !== 'cub-buscar') return;
   cubQ = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; pintarMateriales(); const i = $('#cub-buscar'); i.focus(); i.setSelectionRange(pos, pos);
 });
+$('#materiales').addEventListener('toggle', (e) => { const g = e.target?.dataset?.g; if (e.target?.classList?.contains('ed-cub-grupo') && g !== undefined) e.target.open ? cubAbiertos.add(g) : cubAbiertos.delete(g); }, true);
 $('#materiales').addEventListener('change', (e) => { if (e.target.id === 'cub-mat') { cubMatF = e.target.value; pintarMateriales(); } });
 function fichasCubiertas() {
   if (!catalogoCub.length) return `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando las cubiertas…' : 'Entra con GitHub para ver las cubiertas de la configuración de precios.'}</p>`;
@@ -876,10 +878,11 @@ function fichasCubiertas() {
     // como las melaminas: cada color en una esfera y, al comienzo de cada material, lo que comparten sus colores
     const mt = materialesCub.find((x) => x.id === g), cs = lista.filter((c) => (c.material || '') === g);
     const nivel = mt && (mt.resiste_calor || mt.resiste_manchas) ? [mt.resiste_calor && 'Calor: ' + (NIVEL[mt.resiste_calor] || mt.resiste_calor), mt.resiste_manchas && 'Manchas: ' + (NIVEL[mt.resiste_manchas] || mt.resiste_manchas)].filter(Boolean).join(' · ') : '';
-    return `<section class="ed-cub-grupo"><h4>${esc(mt?.nombre || g || 'Otras')}</h4>${nivel ? `<p>${esc(nivel)}</p>` : ''}${mt?.caracteristicas ? `<p class="ed-cub-carac">${esc(mt.caracteristicas)}</p>` : ''}
+    const abre = cubAbiertos.has(g) || cubQ || cubMatF || cs.some((c) => slugCub(c.nombre) === activa) ? ' open' : '';
+    return `<details class="ed-cub-grupo" data-g="${esc(g)}"${abre}><summary><h4>${esc(mt?.nombre || g || 'Otras')}</h4>${mt?.fabricante ? `<em class="ed-cub-fab">${esc(mt.fabricante)}</em>` : ''}<small>${cs.length} colores</small></summary>${nivel ? `<p>${esc(nivel)}</p>` : ''}${mt?.caracteristicas ? `<p class="ed-cub-carac">${esc(mt.caracteristicas)}</p>` : ''}
       <div class="ed-mat-grid">${cs.map((c) => { const id = slugCub(c.nombre), det = [c.codigo, c.terminacion, c.formato, c.descripcion].filter(Boolean).join(' · ');
         const off = c.sin_stock === true;
-        return `<button type="button" class="ed-mat ed-cub-esfera${off ? ' ed-cub-off' : ''}" data-cub="${esc(id)}" aria-pressed="${activa === id}" title="${esc(c.nombre)}${det ? ' · ' + esc(det) : ''}${off ? ' · SIN STOCK: el cliente no la puede elegir' : ''}. Toca para elegirla (todo el modelo o el mueble elegido) o arrástrala sobre una cubierta"><i class="ed-esfera" style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>`; }).join('')}</div></section>`; }).join('')}</div>`;
+        return `<button type="button" class="ed-mat ed-cub-esfera${off ? ' ed-cub-off' : ''}" data-cub="${esc(id)}" aria-pressed="${activa === id}" title="${esc(c.nombre)}${det ? ' · ' + esc(det) : ''}${off ? ' · SIN STOCK: el cliente no la puede elegir' : ''}. Toca para elegirla (todo el modelo o el mueble elegido) o arrástrala sobre una cubierta"><i class="ed-esfera" style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>`; }).join('')}</div></details>`; }).join('')}</div>`;
 }
 const nombreCholguan = (c) => { const n = MEL.find((x) => x.id === idCholguan(c))?.nombre || c.replace(/-/g, ' '), fin = /(natural-matt|ultra-mate|alto-brillo|soft)$/.exec(c)?.[1]; return c === 'blanco' ? 'Blanco' : fin ? `${n} ${fin.replace(/-/g, ' ')}` : n; };
 const formatoCholguan = (f) => { const [a, b] = String(f || '').split('x').map(Number); return a && b ? `${(a / 1000).toFixed(2).replace('.', ',')} × ${(b / 1000).toFixed(2).replace('.', ',')} m` : ''; };

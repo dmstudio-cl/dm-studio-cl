@@ -525,6 +525,7 @@ collections:
               - { label: Se trata como postformado, name: similar_postformado, widget: boolean, default: false, required: false, hint: "Trasera y borde como el postformado: usa las reglas que ya tiene el cotizador." }
               - { label: Resistencia al calor, name: resiste_calor, widget: select, required: false, options: [baja, media, alta] }
               - { label: Resistencia a manchas, name: resiste_manchas, widget: select, required: false, options: [baja, media, alta] }
+              - { label: Fabricante o proveedor (lo ve el cliente), name: fabricante, widget: string, required: false, hint: "Ej. Cubiertas Arredondo, Cubiertas Brescia. Se muestra junto al nombre del material." }
               - { label: Características (las ve el cliente), name: caracteristicas, widget: text, required: false, hint: "Frases cortas separadas por ·" }
               - { label: Reglas de instalación (internas), name: reglas_instalacion, widget: text, required: false }
               - { label: Formato de plancha (largo x ancho, mm), name: formato, widget: string, required: false }
