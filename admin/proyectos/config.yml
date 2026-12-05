@@ -341,6 +341,7 @@ collections:
               - { label: Isla, name: isla, widget: number, value_type: float, required: false, default: 2.9 }
               - { label: Esquinero, name: esquinero, widget: number, value_type: float, required: false, default: 3.0 }
           - { label: Terceros de cubierta (instalación y despacho de la piedra), name: terceros_cubierta, widget: number, value_type: float, required: false, default: 0.2, hint: "0.2 = 20 % sobre el costo de las cubiertas que hace un tercero (no las de taller). Se cobra aparte, sin margen y no cuenta como tu mano de obra. Cada proyecto puede tener el suyo." }
+          - { label: Cubiertas solo de catálogo (no cuentan en el precio), name: cubiertas_solo_catalogo, widget: boolean, required: false, default: true, hint: "Activado: el color de cubierta (Brescia, La Marma, Arredondo) es solo para presentar el modelo y NO suma al precio ni bloquea por reglas o stock; el precio queda solo con tu trabajo (muebles). Desactívalo cuando estén todos los valores de las cubiertas." }
           - label: Gastos fijos de cada proyecto
             name: gastos_proyecto
             widget: list

@@ -251,3 +251,5 @@
 .sw2.no-sirve span::after { content: 'No sirve para este diseño'; }
 .cub-detalle { min-height: 1.2em; margin: 4px 0 12px; }
 .cub-detalle .cub-aviso { color: #e0c27a; }
+
+.cub-aviso-cat{margin:0 0 .8rem;padding:.6rem .8rem;border:1px solid rgba(180,50,46,.45);border-radius:6px;background:rgba(90,1,1,.12);line-height:1.4}

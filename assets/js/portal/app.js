@@ -113,6 +113,8 @@ export async function startApp(api) {
   const cubAbiertos = new Set(); // materiales de cubierta desplegados (se recuerdan al repintar)
   let cubQ = '', cubMatF = '', cubMueble = null; // cubMueble: mueble cuya cubierta se tocó en el modelo (el color elegido vale solo para él)
   const cubActiva = () => { const m = cubMueble && (proyecto.modulos || []).find((x) => x.id === cubMueble); return m ? sel.cubiertas_mueble?.[cubMueble] || (!sel.cubierta_propia && m.cubierta_mat) || sel.cubierta : sel.cubierta; };
+  // Cubiertas solo de catálogo (dueño, 2026-12-05): el color se elige para ver el modelo; no cambia el valor
+  if (proyecto.cubiertas_solo_catalogo) $('#cubmuebles')?.insertAdjacentHTML('beforebegin', '<p class="small cub-aviso-cat"><b>Solo para presentación.</b> El color de la cubierta no cambia el valor de tu propuesta, que corresponde al trabajo de los muebles. Cuando elijas tu color, cotizamos la cubierta aparte con los planos.</p>');
   const matsCub = [...new Set(cubiertas.map((c) => c.material).filter(Boolean))];
   if (matsCub.length > 1 || cubiertas.length > 12) {
     $('#cublist').insertAdjacentHTML('beforebegin', `<div class="cub-filtros"><input type="search" id="cub-buscar" placeholder="Buscar color, código o terminación…" aria-label="Buscar color de cubierta">
