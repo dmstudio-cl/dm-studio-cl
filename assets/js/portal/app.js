@@ -110,6 +110,7 @@ export async function startApp(api) {
   // (vuelo o lavaplatos bajo cubierta, según las reglas del material) se ven pero no se pueden elegir
   const NIVEL = { baja: 'baja', media: 'media', alta: 'alta' };
   // con más de 100 colores (laminados Arredondo) se filtra por material y por texto (nombre, código o terminación)
+  const cubAbiertos = new Set(); // materiales de cubierta desplegados (se recuerdan al repintar)
   let cubQ = '', cubMatF = '', cubMueble = null; // cubMueble: mueble cuya cubierta se tocó en el modelo (el color elegido vale solo para él)
   const cubActiva = () => { const m = cubMueble && (proyecto.modulos || []).find((x) => x.id === cubMueble); return m ? sel.cubiertas_mueble?.[cubMueble] || (!sel.cubierta_propia && m.cubierta_mat) || sel.cubierta : sel.cubierta; };
   const matsCub = [...new Set(cubiertas.map((c) => c.material).filter(Boolean))];
@@ -120,6 +121,7 @@ export async function startApp(api) {
     $('#cub-mat').addEventListener('change', (e) => { cubMatF = e.target.value; pintarCubiertas(); });
   }
   const marcarCub = () => { document.querySelectorAll('#cublist [data-id]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === cubActiva()))); const c = byId(cubiertas, cubActiva()), box = $('#cub-detalle'); if (box) box.innerHTML = c ? `<b>${esc(c.nombre)}</b>${[c.codigo, c.terminacion, c.formato].filter(Boolean).length ? ` · ${esc([c.codigo, c.terminacion, c.formato].filter(Boolean).join(' · '))}` : ''}${c.descripcion ? `<br>${esc(c.descripcion)}` : ''}${(c.avisos || []).map((a) => `<br><span class="cub-aviso">${esc(a)}</span>`).join('')}` : ''; };
+  $('#cublist').addEventListener('toggle', (e) => { const g = e.target?.dataset?.g; if (g !== undefined) e.target.open ? cubAbiertos.add(g) : cubAbiertos.delete(g); }, true);
   function pintarCubiertas() {
     const lista = cubiertas.filter((c) => (!cubMatF || c.material === cubMatF) && (!cubQ || `${c.nombre} ${c.codigo || ''} ${c.terminacion || ''}`.toLowerCase().includes(cubQ)));
     if ($('#cub-cuenta')) $('#cub-cuenta').textContent = `${lista.length} de ${cubiertas.length} colores`;
@@ -128,11 +130,12 @@ export async function startApp(api) {
     $('#cublist').innerHTML = grupos.map((g) => {
       const cs = lista.filter((c) => (c.material || '') === g), r = cs[0];
       const nivel = [r.calor && `Calor: ${NIVEL[r.calor] || r.calor}`, r.manchas && `Manchas: ${NIVEL[r.manchas] || r.manchas}`].filter(Boolean).join(' · ');
-      return `<section class="cub-grupo"><h3 class="cub-grupo-tit">${esc(g || 'Otras')}</h3>
+      const abre = cubAbiertos.has(g) || cubQ || cubMatF || cs.some((c) => c.id === cubActiva()) ? ' open' : ''; // submenú: cerrado salvo el que tiene la cubierta elegida o lo buscado
+      return `<details class="cub-grupo" data-g="${esc(g)}"${abre}><summary class="cub-grupo-tit"><span>${esc(g || 'Otras')}</span>${r.fabricante ? `<em class="cub-fab">${esc(r.fabricante)}</em>` : ''}<small>${cs.length} colores</small></summary>
         ${nivel ? `<p class="small cub-grupo-info">${esc(nivel)}</p>` : ''}${r.caracteristicas ? `<p class="small muted cub-grupo-info">${esc(r.caracteristicas)}</p>` : ''}
         <div class="swgrid">${cs.map((c) => { const det = [c.codigo, c.terminacion, c.formato, c.descripcion].filter(Boolean).join(' · '), no = c.no_disponible;
           return `<button type="button" class="sw2${no ? ' bloqueada no-sirve' : ''}" data-id="${esc(c.id)}" aria-pressed="false"${no ? ' aria-disabled="true"' : ''} title="${esc(c.nombre)}${det ? ' · ' + esc(det) : ''}${no ? ' · ' + esc(no) : ''}">
-            <i style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>`; }).join('')}</div></section>`;
+            <i style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>`; }).join('')}</div></details>`;
     }).join('') || '<p class="small muted">Ningún color coincide.</p>';
     marcarCub();
     pintarCubMuebles();

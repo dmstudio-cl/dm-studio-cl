@@ -238,7 +238,13 @@
 .cub-mueble select option, .cub-mueble select optgroup { background: #0b0b0d; color: #ece7dd; }
 
 /* Cubiertas como las melaminas: esferas por material, con lo que comparten al comienzo */
-.cub-grupo { margin: 0 0 18px; }
+.cub-grupo { margin: 0 0 10px; border-bottom: 1px solid rgba(236,231,221,.12); padding-bottom: 8px; }
+.cub-grupo > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 6px 0; }
+.cub-grupo > summary::-webkit-details-marker { display: none; }
+.cub-grupo > summary::before { content: '▸'; color: var(--muted); transition: transform .15s; }
+.cub-grupo[open] > summary::before { transform: rotate(90deg); }
+.cub-grupo > summary .cub-fab { font: 500 .66rem/1 var(--mono); font-style: normal; letter-spacing: .06em; color: var(--muted); text-transform: none; }
+.cub-grupo > summary small { margin-left: auto; font: 400 .66rem/1 var(--mono); color: var(--muted); text-transform: none; letter-spacing: 0; }
 .cub-grupo-tit { font: 600 .8rem/1.2 var(--mono); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; color: var(--bone); }
 .cub-grupo-info { margin: 0 0 6px; }
 .cub-grupo .swgrid { max-height: none; overflow: visible; margin-top: 8px; }
