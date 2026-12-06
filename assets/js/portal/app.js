@@ -114,11 +114,19 @@ export async function startApp(api) {
   let cubQ = '', cubMatF = '', cubMueble = null; // cubMueble: mueble cuya cubierta se tocó en el modelo (el color elegido vale solo para él)
   const cubActiva = () => { const m = cubMueble && (proyecto.modulos || []).find((x) => x.id === cubMueble); return m ? sel.cubiertas_mueble?.[cubMueble] || (!sel.cubierta_propia && m.cubierta_mat) || sel.cubierta : sel.cubierta; };
   // Cubiertas solo de catálogo (dueño, 2026-12-05): el color se elige para ver el modelo; no cambia el valor
-  if (proyecto.cubiertas_solo_catalogo) $('#cubmuebles')?.insertAdjacentHTML('beforebegin', '<p class="small cub-aviso-cat"><b>Solo para presentación.</b> El color de la cubierta no cambia el valor de tu propuesta, que corresponde al trabajo de los muebles. Cuando elijas tu color, cotizamos la cubierta aparte con los planos.</p>');
-  const matsCub = [...new Set(cubiertas.map((c) => c.material).filter(Boolean))];
+  if (proyecto.cubiertas_solo_catalogo) $('#cublist')?.insertAdjacentHTML('beforebegin', '<p class="small cub-aviso-cat"><b>Solo para presentación.</b> El color de la cubierta no cambia el valor de tu propuesta, que corresponde al trabajo de los muebles. Cuando elijas tu color, cotizamos la cubierta aparte con los planos.</p>');
+  // Título corto por tipo y empresa (dueño, 2026-12-05): «Granitos-Brescia», «Postformado-Arredondo»; primero se ordena por empresa
+  const quitaTil = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const tipoCub = (n) => { const t = quitaTil(n); return /silestone/.test(t) ? 'Silestone' : /granito/.test(t) ? 'Granitos' : /cuarzo/.test(t) ? 'Cuarzos' : /marmol/.test(t) ? 'Mármoles' : /sinterizad/.test(t) ? 'Sinterizados' : /postformad/.test(t) ? 'Postformado' : /compacto|fenolic/.test(t) ? 'HPL compacto' : /madera|alistonado/.test(t) ? 'Maderas' : /solid surface|superficie/.test(t) ? 'Solid surface' : String(n || 'Otras'); };
+  const empCub = (c) => String(c.fabricante || '').replace(/^cubiertas\s+/i, '').trim();
+  const tituloCub = (c) => [tipoCub(c.material), empCub(c)].filter(Boolean).join('-');
+  const ordenCub = (a, b) => { const x = empCub(byMat(a)), y = empCub(byMat(b)); return (!x - !y) || x.localeCompare(y, 'es') || tipoCub(a).localeCompare(tipoCub(b), 'es'); };
+  const byMat = (m) => cubiertas.find((c) => c.material === m) || {};
+  const gruposCub = (lista) => [...new Set(lista.map((c) => c.material || ''))].sort(ordenCub);
+  const matsCub = gruposCub(cubiertas.filter((c) => c.material));
   if (matsCub.length > 1 || cubiertas.length > 12) {
     $('#cublist').insertAdjacentHTML('beforebegin', `<div class="cub-filtros"><input type="search" id="cub-buscar" placeholder="Buscar color, código o terminación…" aria-label="Buscar color de cubierta">
-      <select id="cub-mat" aria-label="Material de la cubierta"><option value="">Todos los materiales</option>${matsCub.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select><small class="muted" id="cub-cuenta"></small></div>`);
+      <select id="cub-mat" aria-label="Material de la cubierta"><option value="">Todos los materiales</option>${matsCub.map((x) => `<option value="${esc(x)}">${esc(tituloCub(byMat(x)))}</option>`).join('')}</select><small class="muted" id="cub-cuenta"></small></div>`);
     $('#cub-buscar').addEventListener('input', (e) => { cubQ = e.target.value.trim().toLowerCase(); pintarCubiertas(); });
     $('#cub-mat').addEventListener('change', (e) => { cubMatF = e.target.value; pintarCubiertas(); });
   }
@@ -128,12 +136,12 @@ export async function startApp(api) {
     const lista = cubiertas.filter((c) => (!cubMatF || c.material === cubMatF) && (!cubQ || `${c.nombre} ${c.codigo || ''} ${c.terminacion || ''}`.toLowerCase().includes(cubQ)));
     if ($('#cub-cuenta')) $('#cub-cuenta').textContent = `${lista.length} de ${cubiertas.length} colores`;
     // como las melaminas: cada color en una esfera; al comienzo de cada material, lo que comparten sus colores
-    const grupos = [...new Set(lista.map((c) => c.material || ''))];
+    const grupos = gruposCub(lista);
     $('#cublist').innerHTML = grupos.map((g) => {
       const cs = lista.filter((c) => (c.material || '') === g), r = cs[0];
       const nivel = [r.calor && `Calor: ${NIVEL[r.calor] || r.calor}`, r.manchas && `Manchas: ${NIVEL[r.manchas] || r.manchas}`].filter(Boolean).join(' · ');
       const abre = cubAbiertos.has(g) || cubQ || cubMatF || cs.some((c) => c.id === cubActiva()) ? ' open' : ''; // submenú: cerrado salvo el que tiene la cubierta elegida o lo buscado
-      return `<details class="cub-grupo" data-g="${esc(g)}"${abre}><summary class="cub-grupo-tit"><span>${esc(g || 'Otras')}</span>${r.fabricante ? `<em class="cub-fab">${esc(r.fabricante)}</em>` : ''}<small>${cs.length} colores</small></summary>
+      return `<details class="cub-grupo" data-g="${esc(g)}"${abre}><summary class="cub-grupo-tit"><span>${esc(g ? tituloCub(r) : 'Otras')}</span><small>${cs.length} colores</small></summary>
         ${nivel ? `<p class="small cub-grupo-info">${esc(nivel)}</p>` : ''}${r.caracteristicas ? `<p class="small muted cub-grupo-info">${esc(r.caracteristicas)}</p>` : ''}
         <div class="swgrid">${cs.map((c) => { const det = [c.codigo, c.terminacion, c.formato, c.descripcion].filter(Boolean).join(' · '), no = c.no_disponible;
           return `<button type="button" class="sw2${no ? ' bloqueada no-sirve' : ''}" data-id="${esc(c.id)}" aria-pressed="false"${no ? ' aria-disabled="true"' : ''} title="${esc(c.nombre)}${det ? ' · ' + esc(det) : ''}${no ? ' · ' + esc(no) : ''}">
@@ -150,9 +158,9 @@ export async function startApp(api) {
     const ms = (proyecto.modulos || []).filter((m, i) => m.cubierta && !m.artefacto && (!quiere || quiere.has(m.id || `m${i}`)));
     if (!ms.length || !cubiertas.length) { box.innerHTML = ''; return; }
     const fijo = aprobado() && !isOwner;
-    const grupos = [...new Set(cubiertas.map((c) => c.material || ''))];
-    const ops = (actual) => grupos.map((g) => `<optgroup label="${esc(g || 'Otras')}">${cubiertas.filter((c) => (c.material || '') === g).map((c) => `<option value="${esc(c.id)}"${c.id === actual ? ' selected' : ''}${c.no_disponible && c.id !== actual ? ' disabled' : ''}>${esc(c.nombre)}${c.no_disponible && c.id !== actual ? ' (no sirve para este diseño)' : ''}</option>`).join('')}</optgroup>`).join('');
-    const nom = (id) => byId(cubiertas, id)?.material || '';
+    const grupos = gruposCub(cubiertas);
+    const ops = (actual) => grupos.map((g) => `<optgroup label="${esc(g ? tituloCub(byMat(g)) : 'Otras')}">${cubiertas.filter((c) => (c.material || '') === g).map((c) => `<option value="${esc(c.id)}"${c.id === actual ? ' selected' : ''}${c.no_disponible && c.id !== actual ? ' disabled' : ''}>${esc(c.nombre)}${c.no_disponible && c.id !== actual ? ' (no sirve para este diseño)' : ''}</option>`).join('')}</optgroup>`).join('');
+    const nom = (id) => { const c = byId(cubiertas, id); return c ? tituloCub(c) : ''; };
     box.innerHTML = `<h2 class="eyebrow">Cubierta de cada mueble</h2>
       <p class="small muted">Elige el material de cada cubierta; cada una se cotiza con el suyo.</p>
       <div class="cub-muebles">${ms.map((m) => { const id = cubDe(m); return `<label class="cub-mueble"><span><b>${esc(m.nombre || 'Mueble')}</b><small class="muted">${esc(nom(id))}</small></span>
