@@ -1,5 +1,6 @@
 // Aplicación del portal de clientes (después de entrar con la clave, en modo demo o como estudio).
 import { clp } from '../cart.js';
+import { iniciarPanelMovil } from './panel-movil.js'; // panel deslizable en el celular
 import { createScene } from './escena-css.js'; // CSS 3D: sin WebGL ni Three.js
 import { iconoBorde } from '../editor/modelo.js';
 import { esCholguanZocalo } from '../editor/zocalo.js';
@@ -16,6 +17,7 @@ const fecha = (t) => new Date(t).toLocaleString('es-CL', { day: '2-digit', month
 export async function startApp(api) {
   document.querySelector('[data-portal]').hidden = true;
   $('#papp').hidden = false;
+  iniciarPanelMovil();
   document.body.classList.add('in-app');
 
   const isOwner = api.mode === 'owner';
@@ -501,6 +503,7 @@ export async function startApp(api) {
     document.querySelectorAll('.pvistas [data-vista]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.vista === vista)));
     document.querySelectorAll('.pvista').forEach((p) => { p.hidden = p.dataset.vista !== vista; });
     document.querySelector('.papp-side').dataset.vista = vista;
+    window.dispatchEvent(new Event('panel-medio')); // en el celular: si el panel estaba abajo, sube a la mitad
     if (tab) document.querySelector(`.ptabs [data-tab="${tab}"]`)?.click();
     else if (vista === 'personalizar' && !$('#pelectro').hidden) { scene.seleccionar(null); document.querySelector('.ptabs [data-tab="melamina"]')?.click(); }
   }

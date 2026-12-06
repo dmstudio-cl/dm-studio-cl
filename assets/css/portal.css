@@ -120,18 +120,44 @@
 .pdialog::backdrop { background: rgba(0, 0, 0, .6); backdrop-filter: blur(3px); }
 .pdialog h2 { font-size: 1.6rem; }
 
+.psheet-grip { display: none; }
 @media (max-width: 900px) {
-  /* En el celular el modelo queda fijo arriba y las opciones pasan por debajo,
-     así cada cambio de melamina, tirador o cubierta se ve al instante. */
-  .papp { grid-template-columns: 1fr; grid-template-rows: auto auto; height: auto; }
-  .papp-stage { position: sticky; top: 64px; z-index: 10; height: 46vh; height: 46svh; min-height: 280px; border-bottom: 1px solid var(--line-2); }
-  .chat-list { max-height: max(120px, calc(46svh - 170px)); }
-  .papp-side { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
-  .pactions { bottom: 0; margin-bottom: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 11; }
-  /* bajo el modelo fijo (64 px del menú + alto del visor) */
-  .pprice-mini { top: calc(64px + max(46vh, 280px)); top: calc(64px + max(46svh, 280px)); z-index: 9; padding: 10px 16px; box-shadow: 0 10px 18px -8px rgba(0, 0, 0, .7); }
-  .pprice-mini .ptotal { font-size: 1.5rem; }
-  .chat { max-width: none; }
+  /* Celular (dueño, 2026-12-06): el modelo llena la pantalla y las opciones van en una hoja deslizable abajo
+     (baja: solo total y aprobar · media · alta). Cada cambio de melamina, tirador o cubierta se ve al instante. */
+  .papp { display: block; position: relative; height: calc(100vh - 65px); height: calc(100dvh - 65px); overflow: hidden; }
+  .papp-stage { position: absolute; top: 0; left: 0; right: 0; bottom: var(--stage-b, 50%); height: auto; min-height: 0; border: 0; }
+  .papp-side { position: absolute; left: 0; right: 0; bottom: 0; height: var(--sheet, 50%); z-index: 12; padding: 0 16px; gap: 14px; overflow-y: auto; overscroll-behavior: contain;
+    border: 0; border-top: 1px solid var(--line-2); border-radius: 18px 18px 0 0; box-shadow: 0 -14px 32px rgba(0, 0, 0, .55); transition: height .25s ease; }
+  .papp-side.arrastrando { transition: none; }
+  .psheet-grip { display: block; position: sticky; top: 0; z-index: 4; flex: none; width: calc(100% + 32px); margin: 0 -16px; padding: 12px 0 10px; border: 0; background: var(--ink); cursor: grab; touch-action: none; border-radius: 18px 18px 0 0; }
+  .psheet-grip::before { content: ''; display: block; width: 44px; height: 5px; margin: 0 auto; border-radius: 5px; background: rgba(236, 231, 221, .4); }
+  .pside-head h1 { font-size: 1.35rem; margin: 0; }
+  .pside-head .eyebrow { margin-bottom: 2px; font-size: .62rem; }
+  .pside-head .muted { display: none; } /* el nombre del cliente ya lo sabe: se deja el espacio a las opciones */
+  .pvistas button { min-height: 44px; }
+  .ptab-dot { width: 9px; height: 9px; }
+  /* total y aprobar siempre a la vista, pegados al borde de la hoja; «Pedir cambios» queda como acción secundaria */
+  .pactions { bottom: 0; margin: 0 -16px; padding: 8px 16px calc(6px + env(safe-area-inset-bottom)); grid-template-columns: auto 1fr; align-items: center; gap: 2px 14px; z-index: 11; background: var(--ink); border-top: 1px solid var(--line); }
+  .papp-side[data-vista] .ppie-total { display: flex; grid-column: 1; grid-row: 1; flex-direction: column; align-items: flex-start; gap: 0; padding: 0; border: 0; font-size: .72rem; }
+  .ppie-total .mono { font-size: 1.15rem; }
+  .pactions #papprove { grid-column: 2; grid-row: 1; padding: 13px 10px; font-size: .9rem; }
+  .pactions #pchanges { grid-column: 1 / -1; grid-row: 2; padding: 2px; border: 0; background: none; color: var(--muted); font-size: .78rem; text-decoration: underline; }
+  .pactions #pstatus:empty { display: none; }
+  /* en «Personalizar» el total de la barra de abajo se actualiza con cada cambio */
+  .pprice-mini { display: none; } /* el total ya va fijo en la barra de abajo y cambia con cada material */
+  /* botones del modelo: una sola fila que se corre con el dedo (antes ocupaban dos y tapaban el mueble) */
+  .ptools { top: 10px; left: 10px; right: 10px; flex-wrap: nowrap; overflow-x: auto; pointer-events: auto; scrollbar-width: none; }
+  .ptools::-webkit-scrollbar { display: none; }
+  .ptool { flex: none; white-space: nowrap; padding: 8px 12px; }
+  .ptool-luz { flex: none; }
+  .pcss .c3-mover { display: none; } /* se gira con un dedo y se mueve con dos: las flechas sobraban */
+  /* conversación: botón compacto con su aviso; abierta ocupa el ancho */
+  .chat { left: 10px; right: auto; bottom: 10px; max-width: none; border-radius: 999px; }
+  .chat[data-open="true"] { right: 10px; border-radius: 14px; }
+  .chat-head { padding: 9px 14px; gap: 8px; }
+  .chat-head span:first-child { flex: none; }
+  .chat[data-open="false"] .chat-caret { display: none; }
+  .chat-list { max-height: 26svh; }
   .swgrid { max-height: none; }
   .pin-hint { white-space: normal; width: 80%; text-align: center; }
 }
