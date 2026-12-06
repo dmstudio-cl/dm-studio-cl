@@ -91,6 +91,8 @@ export async function api(path, { method = 'GET', body, p, params = {} } = {}) {
 
 // ----- avisos -----
 const portalUrl = () => new URL(`${window.DM.base}/proyectos/`, location.origin).href;
+// Clave única del proyecto para los avisos (dueño, 2026-12-05): el cliente entra con ella
+const lineaClave = (i) => i?.raw?.access_key ? `\n\nTu clave de acceso: ${i.raw.access_key}` : '';
 export function linkWhatsApp(cliente, texto) {
   let n = String(cliente?.telefono || '').replace(/\D/g, '');
   if (!n) return null;
@@ -351,7 +353,7 @@ export function iniciarProyectos(ed) {
       const r = await api('mensajes', { method: 'POST', p: info.id, body: { texto, tipo: 'chat', avisar } });
       ta.value = '';
       await cargarComentarios();
-      resultado($('#coment-resultado'), r.aviso, `Hola ${contactoDe(info).nombre.split(' ')[0]}, te respondí en tu proyecto «${info.raw.titulo}»: ${texto}\n\nRevísalo aquí: ${portalUrl()}`);
+      resultado($('#coment-resultado'), r.aviso, `Hola ${contactoDe(info).nombre.split(' ')[0]}, te respondí en tu proyecto «${info.raw.titulo}»: ${texto}\n\nRevísalo aquí: ${portalUrl()}${lineaClave(info)}`);
     } catch (err) { $('#coment-resultado').innerHTML = `<p class="ed-error">${esc(err.message)}</p>`; }
     btn.disabled = false;
   });
@@ -472,7 +474,7 @@ export function iniciarProyectos(ed) {
       btn.textContent = `Versión ${v} publicada`;
       out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}).${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>${notaGastos}`;
       const div = document.createElement('div'); out.append(div);
-      resultado(div, r.aviso, `Hola ${contactoDe(info).nombre.split(' ')[0]}, publiqué la versión ${v} de tu proyecto «${raw.titulo}»: ${msg}\n\nRevísala aquí: ${portalUrl()}`);
+      resultado(div, r.aviso, `Hola ${contactoDe(info).nombre.split(' ')[0]}, publiqué la versión ${v} de tu proyecto «${raw.titulo}»: ${msg}\n\nRevísala aquí: ${portalUrl()}${lineaClave(info)}`);
     } catch (err) {
       out.innerHTML = `<p class="ed-error">${esc(err.message)}</p>`;
       btn.disabled = false; btn.textContent = 'Reintentar';
