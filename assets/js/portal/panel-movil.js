@@ -6,7 +6,7 @@ const MQ = window.matchMedia('(max-width: 900px)');
 export function iniciarPanelMovil() {
   const app = document.getElementById('papp'), side = app?.querySelector('.papp-side'), grip = document.getElementById('psheetgrip');
   if (!app || !side || !grip) return;
-  let estado = 'medio', arrastre = null;
+  let estado = 'baja', arrastre = null; // parte abajo: se ve el modelo completo; las opciones suben con el dedo
 
   // alturas de cada posición, en px del contenedor
   const alturas = () => {
@@ -68,6 +68,7 @@ export function iniciarPanelMovil() {
   window.addEventListener('panel-medio', () => { if (MQ.matches && estado === 'baja') ir('medio'); });
   MQ.addEventListener('change', aplicar);
   window.addEventListener('resize', () => { if (MQ.matches && !arrastre) ir(estado); });
-  new ResizeObserver(() => { if (MQ.matches && !arrastre) poner(alturas()[estado], false); }).observe(side.querySelector('.pactions') || side);
+  const medir = new ResizeObserver(() => { if (MQ.matches && !arrastre) poner(alturas()[estado], false); });
+  medir.observe(side.querySelector('.pactions') || side); medir.observe(app); // cambia el pie o la cabecera: se recalculan las alturas
   aplicar();
 }
