@@ -283,3 +283,6 @@
 
 .cub-aviso-cat{margin:0 0 .8rem;padding:.6rem .8rem;border:1px solid rgba(180,50,46,.45);border-radius:6px;background:rgba(90,1,1,.12);line-height:1.4}
 #cubmuebles{margin-top:1.4rem}
+/* comuna que falta para poder aprobar */
+#pf-comuna.falta { border-color: var(--red-accent); box-shadow: 0 0 0 2px rgba(180, 50, 46, .35); }
+#pstatus:not(:empty) { color: var(--bone); font-size: .82rem; text-align: center; }

@@ -920,8 +920,17 @@ export async function startApp(api, cargador = {}) {
     $('#chatform').dataset.tipo = 'cambios';
   });
 
+  $('#pf-comuna')?.addEventListener('change', (e) => { e.target.classList.remove('falta'); if (e.target.value) $('#pstatus').textContent = ''; });
   const dlg = $('#papprovedlg');
   $('#papprove').addEventListener('click', () => {
+    // sin comuna no se aprueba (dueño, 2026-12-06): el despacho va dentro del total y del 50 %; el Worker también lo exige
+    if (lastQuote?.despacho?.estado === 'sin_comuna') {
+      status('Falta tu comuna: complétala en «Mis datos» para calcular el despacho y poder aprobar.');
+      irA('datos'); abrirPanel();
+      const campo = $('#pf-comuna'); campo?.focus({ preventScroll: true }); campo?.classList.add('falta');
+      return;
+    }
+    $('#pstatus').textContent = '';
     const r = resolved();
     $('#papsummary').innerHTML = `
       <table class="specs">
