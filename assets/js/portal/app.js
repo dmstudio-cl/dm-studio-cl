@@ -362,7 +362,7 @@ export async function startApp(api, cargador = {}) {
     try {
       const esq = esquineroFoco(); // con un esquinero enfocado, también el precio de su esquina completa por tipo
       lastQuote = await api.cotizar(sel, esq ? { esquina: esq } : {});
-      ['#ptotal', '#ptotal2', '#ptotal3'].forEach((s) => { $(s).textContent = clp(lastQuote.total); });
+      ['#ptotal', '#ptotal2', '#ptotal3', '#ptotalhdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.total); });
       ['#panticipo', '#panticipo3'].forEach((s) => { $(s).textContent = clp(lastQuote.anticipo); });
       pintarMuebles(lastQuote);
       pintarCostos(lastQuote);
@@ -372,7 +372,7 @@ export async function startApp(api, cargador = {}) {
       pintarSello();
       pintarDespacho(lastQuote);
     } catch (e) {
-      ['#ptotal', '#ptotal2', '#ptotal3', '#panticipo3'].forEach((s) => { $(s).textContent = '—'; });
+      ['#ptotal', '#ptotal2', '#ptotal3', '#ptotalhdr', '#panticipo3'].forEach((s) => { const e = $(s); if (e) e.textContent = '—'; });
       status(e.message);
     } finally { totales.forEach((n) => n.classList.remove('loading')); }
   }
