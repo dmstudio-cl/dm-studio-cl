@@ -14,7 +14,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fecha = (t) => new Date(t).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-export async function startApp(api) {
+export async function startApp(api, cargador = {}) {
+  const avanza = cargador.avanzar || (() => {}); // hitos del cargador del portal (logo que se llena)
   document.querySelector('[data-portal]').hidden = true;
   $('#papp').hidden = false;
   iniciarPanelMovil();
@@ -27,6 +28,7 @@ export async function startApp(api) {
     fetch(`${window.DM.base}/assets/data/bordes.json`).then((r) => r.json()).catch(() => []),
     fetch(`${window.DM.base}/assets/data/despacho.json`).then((r) => r.json()).catch(() => null),
   ]);
+  avanza(55);
   (proyecto.modulos || []).forEach((m, i) => { if (!m.id) m.id = `m${i}`; }); // el ejemplo no trae ids: se usa el mismo que arma el dibujo
   // comunas con despacho: lista cerrada en «Mis datos» (así el nombre siempre calza con la tabla de despacho)
   const OTRA = 'Otra (fuera de Santiago)';
@@ -88,6 +90,7 @@ export async function startApp(api) {
   scene.setProject(proyecto, resolved(), catalogo);
   document.querySelector('[data-tool="solo"]')?.setAttribute('aria-pressed', String(scene.soloMuebles));
   $('#ploading').remove();
+  avanza(80);
 
   // ----- listas de opciones
   const tipos = [['*', 'Todas'], ['madera', 'Maderas'], ['unicolor', 'Unicolor'], ['fantasia', 'Fantasía']]
