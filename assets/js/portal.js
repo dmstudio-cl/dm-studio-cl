@@ -1,5 +1,6 @@
 // Portal de clientes: entrada con Access Key, modo demo (#demo) y vista del estudio (#estudio).
 import { login, workerApi, demoApi } from './portal/api.js';
+import { mostrar, avanzar, terminar, cancelar } from './portal/cargador-portal.js'; // logo de DM Studio mientras carga el proyecto
 
 const form = document.querySelector('#portal-form');
 const input = form.querySelector('input[name="key"]');
@@ -7,9 +8,15 @@ const status = form.querySelector('.form-status');
 const set = (s, m) => { status.dataset.state = s; status.textContent = m; };
 
 async function open(api) {
-  const { startApp } = await import('./portal/app.js');
-  try { await startApp(api); } catch (e) {
+  mostrar(); // el cargador tapa la pantalla; por detrás se carga el proyecto y se arma el modelo (el módulo de la app también se descarga ahora)
+  try {
+    const { startApp } = await import('./portal/app.js');
+    avanzar(30);
+    await startApp(api, { avanzar });
+    terminar();
+  } catch (e) {
     console.error(e);
+    cancelar();
     if (e.code === 401) { sessionStorage.removeItem('dm_portal'); location.reload(); return; }
     alert('No se pudo cargar el proyecto: ' + e.message);
   }
@@ -51,12 +58,17 @@ form.addEventListener('submit', async (e) => {
   if (key.length < 8) return set('error', 'Revisa tu clave: debería tener al menos 8 caracteres.');
   if (!window.DM.worker) return set('error', 'El portal se está habilitando. Escríbenos y te avisamos apenas esté listo.');
   set('', 'Verificando…');
+  mostrar(); // desde el primer instante: mientras se verifica la clave ya se ve el logo
+  // si el módulo de la app aún no se descargó, se pide ahora en paralelo con la verificación
+  import('./portal/app.js').catch(() => {});
   try {
     const { token } = await login(key);
     sessionStorage.setItem('dm_portal', token);
+    avanzar(18);
     set('ok', 'Acceso concedido. Cargando tu proyecto…');
     open(workerApi(token));
   } catch (err) {
+    cancelar();
     set('error', err.message);
   }
 });

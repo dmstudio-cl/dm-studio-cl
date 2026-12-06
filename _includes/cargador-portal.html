@@ -1,0 +1,43 @@
+{%- comment -%}
+  Cargador del portal de clientes (dueño, 2026-12-06): aparece apenas el cliente pone su clave y tapa la pantalla mientras
+  por detrás se carga el proyecto y se arma el modelo 3D (en PC y celular). Mismo papel con grano y logo que se llena de rojo
+  de la portada; es una versión liviana (sin Anime.js) que se maneja desde assets/js/portal/cargador-portal.js.
+{%- endcomment -%}
+{%- capture firma -%}M522 652 c-10 -2 -25 -6 -43 -11 -20 -6 -19 -6 -27 0 -9 6 -11 5 -12 -5 -1 -10 -6 -16 -17 -20 -10 -4 -18 -8 -22 -13 0 0 -4 -3 -8 -7 -4 -4 -8 -7 -9 -8 -3 -2 -11 -8 -15 -10 -8 -4 -37 -32 -40 -39 -4 -7 -4 -19 -1 -23 4 -6 12 -8 9 -2 -1 1 -1 4 -1 6 0 8 25 37 47 51 4 3 10 7 14 10 4 3 9 7 11 8 2 1 6 4 10 6 12 10 19 12 23 8 3 -2 4 -11 4 -55 0 -19 1 -36 1 -38 1 -3 1 -6 1 -9 0 -2 0 -7 1 -10 1 -4 2 -15 3 -24 1 -10 2 -21 3 -24 4 -25 4 -25 -4 -35 -13 -16 -24 -26 -30 -27 -9 -2 -5 -8 4 -6 7 0 11 2 21 10 9 8 10 8 14 4 5 -4 7 -8 8 -15 0 -3 1 -9 2 -13 3 -17 12 -18 12 -2 0 6 0 9 -3 22 -2 9 -1 10 20 35 1 1 5 6 8 10 8 10 21 17 25 12 3 -3 -3 -24 -10 -38 -2 -4 -1 -11 1 -12 4 -2 7 -2 9 -1 2 1 17 14 17 15 0 3 14 22 18 24 4 3 5 3 5 -5 1 -9 3 -11 11 -11 7 0 10 2 16 11 7 12 8 13 13 17 13 13 19 16 22 14 3 -2 2 -7 -3 -17 -11 -22 -8 -35 5 -19 13 16 17 26 14 37 -2 7 -5 10 -15 13 -6 2 -16 -2 -23 -9 -14 -14 -19 -17 -23 -13 -11 10 -19 10 -30 0 -5 -4 -8 -4 -10 0 0 2 -4 7 -8 11 -10 9 -10 10 8 29 22 22 34 35 37 39 1 2 8 9 14 16 9 9 20 23 20 26 0 0 2 3 4 7 8 12 12 29 8 39 0 1 -1 5 -2 7 -3 9 -8 15 -21 24 -8 6 -14 8 -29 11 -7 1 -50 1 -57 -1z m54 -11 c9 -2 19 -4 24 -7 1 -1 3 -1 3 -1 3 0 10 -8 12 -13 2 -8 0 -15 -8 -32 -2 -4 -19 -31 -20 -33 -1 0 -4 -4 -7 -7 -28 -36 -33 -42 -71 -80 -39 -39 -38 -39 -41 -22 -1 3 -2 13 -2 21 -1 8 -2 17 -2 20 -2 9 -4 91 -3 122 0 5 3 9 11 12 2 1 8 3 11 5 4 2 9 4 13 5 3 0 7 2 9 2 2 1 5 1 7 2 1 0 3 1 4 1 6 5 42 7 60 5z{%- endcapture -%}
+<div class="cgp" id="cgp" hidden aria-live="polite" role="status" aria-label="Cargando tu proyecto">
+  <div class="cgp-logo">
+    <svg viewBox="0 0 1000 1000" aria-hidden="true">
+      <defs>
+        <linearGradient id="cgp-rojo" x1="44" y1="0" x2="956" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#a5161a"/><stop offset=".55" stop-color="#7a0a0c"/><stop offset="1" stop-color="#3a0203"/>
+        </linearGradient>
+        <mask id="cgp-hueco" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
+          <circle class="cgp-relleno" cx="500" cy="500" r="230" fill="none" stroke="#fff" stroke-width="462" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 500 500)"/>
+          <path transform="translate(0 1000) scale(1 -1)" d="{{ firma }}" fill="#000"/>
+        </mask>
+      </defs>
+      <circle cx="500" cy="500" r="456" fill="none" stroke="currentColor" stroke-width="3" opacity=".55"/>
+      <!-- anillo punteado que gira con CSS: sigue girando aunque el navegador esté armando el modelo y el porcentaje se detenga un instante -->
+      <circle class="cgp-anillo" cx="500" cy="500" r="490" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="6 18" opacity=".5"/>
+      <circle cx="500" cy="500" r="456" fill="url(#cgp-rojo)" mask="url(#cgp-hueco)"/>
+    </svg>
+  </div>
+  <p class="cgp-pie"><span>DM Studio · Cargando</span><span class="cgp-pct">000%</span></p>
+  <div class="cgp-grano"></div>
+</div>
+<style>
+  /* mismo papel y grano que el cargador de la portada y la vista «Lámina»; sin sombras */
+  .cgp { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #d8d5ce; color: #2b2318; opacity: 1; transition: opacity .55s ease; }
+  .cgp[hidden] { display: none; }
+  .cgp.sale { opacity: 0; pointer-events: none; }
+  html.cgp-activo, html.cgp-activo body { overflow: hidden; }
+  .cgp-logo { width: min(58vmin, 340px); aspect-ratio: 1; }
+  .cgp-anillo { transform-origin: 500px 500px; animation: cgp-gira 14s linear infinite; }
+  @keyframes cgp-gira { to { transform: rotate(360deg); } }
+  .cgp-logo svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .cgp-grano { position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .45 0 0 0 0 .42 0 0 0 0 .36 0 0 0 .9 -.18'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E"); }
+  .cgp-pie { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 18px clamp(16px, 4vw, 48px) calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; gap: 16px;
+    font: 500 .72rem/1.4 "JetBrains Mono", Consolas, ui-monospace, monospace; letter-spacing: .2em; text-transform: uppercase; color: #4a4238; }
+  .cgp-pct { color: #2b2318; font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { .cgp { transition: none; } .cgp-anillo { animation: none; } }
+</style>
