@@ -53,7 +53,13 @@
 .pactions .btn { padding: 12px 10px; font-size: .85rem; }
 .ppie-total { display: flex; justify-content: space-between; align-items: baseline; font-size: .9rem; padding-top: 10px; border-top: 1px solid var(--line); }
 .ppie-total .mono { font-size: 1.05rem; color: var(--bone); }
-.papp-side[data-vista="productos"] .ppie-total, .papp-side[data-vista="personalizar"] .ppie-total { display: none; } /* ahí el total ya se ve grande */
+.pactions .ppie-total { display: none; } /* el total vive en la cabecera (.hdr-total) */
+/* Portal con el proyecto abierto: sin menú del sitio (.nav y .nav-toggle); el logo sigue llevando al inicio y su lugar lo ocupa el total (.hdr-total) */
+.hdr-total { display: none; }
+.in-app .nav, .in-app .nav-toggle { display: none; }
+.in-app .hdr-total { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; line-height: 1; }
+.hdr-total span { font: 500 .6rem/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+.hdr-total b { font: 500 1.2rem/1 var(--mono); color: var(--bone); white-space: nowrap; }
 /* En «Personalizar» el total queda fijo arriba mientras se recorren los materiales */
 /* mueble enfocado: lo demás tenue y sin tomar toques */
 .pcss .c3-tenue { opacity: .07; pointer-events: none; } /* con un mueble enfocado, los demás casi desaparecen */
@@ -137,11 +143,9 @@
   .pvistas button { min-height: 44px; }
   .ptab-dot { width: 9px; height: 9px; }
   /* total y aprobar siempre a la vista, pegados al borde de la hoja; «Pedir cambios» queda como acción secundaria */
-  .pactions { bottom: 0; margin: 0 -16px; padding: 8px 16px calc(6px + env(safe-area-inset-bottom)); grid-template-columns: auto 1fr; align-items: center; gap: 2px 14px; z-index: 11; background: var(--ink); border-top: 1px solid var(--line); }
-  .papp-side[data-vista] .ppie-total { display: flex; grid-column: 1; grid-row: 1; flex-direction: column; align-items: flex-start; gap: 0; padding: 0; border: 0; font-size: .72rem; }
-  .ppie-total .mono { font-size: 1.15rem; }
-  .pactions #papprove { grid-column: 2; grid-row: 1; padding: 13px 10px; font-size: .9rem; }
-  .pactions #pchanges { grid-column: 1 / -1; grid-row: 2; padding: 2px; border: 0; background: none; color: var(--muted); font-size: .78rem; text-decoration: underline; }
+  .pactions { bottom: 0; margin: 0 -16px; padding: 8px 16px calc(6px + env(safe-area-inset-bottom)); grid-template-columns: 1.4fr 1fr; align-items: center; gap: 8px; z-index: 11; background: var(--ink); border-top: 1px solid var(--line); }
+  .pactions #papprove { grid-column: 1; grid-row: 1; padding: 13px 10px; font-size: .9rem; }
+  .pactions #pchanges { grid-column: 2; grid-row: 1; padding: 13px 8px; font-size: .85rem; }
   .pactions #pstatus:empty { display: none; }
   /* en «Personalizar» el total de la barra de abajo se actualiza con cada cambio */
   .pprice-mini { display: none; } /* el total ya va fijo en la barra de abajo y cambia con cada material */
