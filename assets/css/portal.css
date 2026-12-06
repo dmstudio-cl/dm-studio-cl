@@ -1,7 +1,7 @@
 /* Portal de clientes: aplicación (se carga solo en /proyectos/) */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .in-app .site-footer { display: none; }
-.papp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100vh - 65px); height: calc(100dvh - 65px); }
+.papp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100vh - var(--hdr-h, 65px)); height: calc(100dvh - var(--hdr-h, 65px)); }
 .papp-stage { position: relative; overflow: hidden; background: radial-gradient(90% 80% at 45% 40%, #1a191c, var(--ink)); }
 .papp-canvas { position: absolute; inset: 0; }
 .papp-canvas canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
@@ -49,17 +49,18 @@
 /* pie fijo: total de lo elegido y aprobar, en cualquier vista */
 .pactions { margin-top: auto; display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; position: sticky; bottom: -28px; padding: 14px 0 28px; margin-bottom: -28px; background: linear-gradient(transparent, var(--ink) 14px); z-index: 2; }
 .pactions #papprove { grid-column: 1; } .pactions #pchanges { grid-column: 2; }
-.pactions .ppie-total, .pactions #pstatus, .pactions > a, .pactions > .link-btn { grid-column: 1 / -1; }
+.pactions #pstatus, .pactions > a, .pactions > .link-btn { grid-column: 1 / -1; }
 .pactions .btn { padding: 12px 10px; font-size: .85rem; }
-.ppie-total { display: flex; justify-content: space-between; align-items: baseline; font-size: .9rem; padding-top: 10px; border-top: 1px solid var(--line); }
-.ppie-total .mono { font-size: 1.05rem; color: var(--bone); }
-.pactions .ppie-total { display: none; } /* el total vive en la cabecera (.hdr-total) */
 /* Portal con el proyecto abierto: sin menú del sitio (.nav y .nav-toggle); el logo sigue llevando al inicio y su lugar lo ocupa el total (.hdr-total) */
 .hdr-total { display: none; }
 .in-app .nav, .in-app .nav-toggle { display: none; }
 .in-app .hdr-total { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; line-height: 1; }
-.hdr-total span { font: 500 .6rem/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
-.hdr-total b { font: 500 1.2rem/1 var(--mono); color: var(--bone); white-space: nowrap; }
+.hdr-total span { font: 500 .62rem/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+.hdr-total > b { font: 500 1.5rem/1 var(--mono); color: var(--bone); white-space: nowrap; }
+.hdr-total > b.loading { opacity: .4; transition: opacity .2s; }
+.hdr-antic { font: 400 .72rem/1 var(--mono); color: var(--muted); white-space: nowrap; }
+.hdr-antic b { font-weight: 500; color: var(--bone); }
+.in-app .site-header { padding-block: 10px; } /* cabecera del portal: algo más baja para dejar el espacio al modelo */
 /* En «Personalizar» el total queda fijo arriba mientras se recorren los materiales */
 /* mueble enfocado: lo demás tenue y sin tomar toques */
 .pcss .c3-tenue { opacity: .07; pointer-events: none; } /* con un mueble enfocado, los demás casi desaparecen */
@@ -71,7 +72,6 @@
 .pfoco .pfoco-btns button { font: inherit; font-size: .8rem; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line-2, #333); background: transparent; color: inherit; cursor: pointer; }
 .pfoco .pfoco-btns button[aria-pressed="true"] { background: var(--bone, #ece7dd); color: var(--ink, #0b0b0d); }
 .pfoco .pfoco-volver { justify-self: start; }
-.pprice-mini { margin-bottom: 14px; position: sticky; top: 0; z-index: 3; box-shadow: 0 -22px 0 var(--ink), 0 10px 18px -8px rgba(0, 0, 0, .7); }
 
 .ptools { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 5; pointer-events: none; }
 .ptool { pointer-events: auto; font: 500 .75rem var(--sans); color: var(--bone); background: rgba(11, 11, 13, .72); backdrop-filter: blur(8px); border: 1px solid var(--line-2); border-radius: 999px; padding: 8px 12px; cursor: pointer; }
@@ -130,7 +130,7 @@
 @media (max-width: 900px) {
   /* Celular (dueño, 2026-12-06): el modelo llena la pantalla y las opciones van en una hoja deslizable abajo
      (baja: solo total y aprobar · media · alta). Cada cambio de melamina, tirador o cubierta se ve al instante. */
-  .papp { display: block; position: relative; height: calc(100vh - 65px); height: calc(100dvh - 65px); overflow: hidden; }
+  .papp { display: block; position: relative; height: calc(100vh - var(--hdr-h, 65px)); height: calc(100dvh - var(--hdr-h, 65px)); overflow: hidden; }
   .papp-stage { position: absolute; top: 0; left: 0; right: 0; bottom: var(--stage-b, 50%); height: auto; min-height: 0; border: 0; }
   .papp-side { position: absolute; left: 0; right: 0; bottom: 0; height: var(--sheet, 50%); z-index: 12; padding: 0 16px; gap: 14px; overflow-y: auto; overscroll-behavior: contain;
     border: 0; border-top: 1px solid var(--line-2); border-radius: 18px 18px 0 0; box-shadow: 0 -14px 32px rgba(0, 0, 0, .55); transition: height .25s ease; }
@@ -148,7 +148,6 @@
   .pactions #pchanges { grid-column: 2; grid-row: 1; padding: 13px 8px; font-size: .85rem; }
   .pactions #pstatus:empty { display: none; }
   /* en «Personalizar» el total de la barra de abajo se actualiza con cada cambio */
-  .pprice-mini { display: none; } /* el total ya va fijo en la barra de abajo y cambia con cada material */
   /* botones del modelo: una sola fila que se corre con el dedo (antes ocupaban dos y tapaban el mueble) */
   .ptools { top: 10px; left: 10px; right: 10px; flex-wrap: nowrap; overflow-x: auto; pointer-events: auto; scrollbar-width: none; }
   .ptools::-webkit-scrollbar { display: none; }

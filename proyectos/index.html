@@ -85,8 +85,6 @@ body_class: portal-page
 
     <section class="pvista" id="pv-productos" data-vista="productos" role="tabpanel">
     <div class="pprice panel">
-      <div class="row"><span class="muted">Total</span><span class="ptotal" id="ptotal">—</span></div>
-      <div class="row"><span class="muted">Anticipo 50%</span><span class="mono" id="panticipo">—</span></div>
       <p class="small note note-red" id="paviso-precio">El valor total queda sujeto a reajuste según la rectificación definitiva de las medidas en la visita técnica.</p>
       <div class="pdespacho small" id="pdespacho" hidden></div>
       <div class="pmuebles" id="pmuebles" hidden></div>
@@ -99,11 +97,6 @@ body_class: portal-page
     </section>
 
     <section class="pvista" id="pv-personalizar" data-vista="personalizar" role="tabpanel" hidden>
-    <!-- El total sigue a la vista para ver cómo cambia con cada material -->
-    <div class="pprice panel pprice-mini" aria-live="polite">
-      <div class="row"><span class="muted">Total</span><span class="ptotal" id="ptotal3">—</span></div>
-      <div class="row"><span class="muted">Anticipo 50%</span><span class="mono" id="panticipo3">—</span></div>
-    </div>
     <!-- Mueble enfocado: al tocar un mueble el modelo se acerca a él; aquí sus opciones -->
     <div class="pfoco panel" id="pfoco" hidden></div>
     <div class="ptabs" role="tablist">
@@ -155,7 +148,6 @@ body_class: portal-page
 
     <!-- Siempre a la vista: el total de lo elegido y aprobar -->
     <footer class="pactions">
-      <div class="ppie-total"><span class="muted">Total</span><span class="mono" id="ptotal2">—</span></div>
       <button class="btn btn-red btn-block" id="papprove">Aprobar propuesta</button>
       <button class="btn btn-block" id="pchanges">Pedir cambios</button>
       <p class="small muted" id="pstatus" role="status" aria-live="polite"></p>

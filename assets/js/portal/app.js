@@ -14,10 +14,18 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fecha = (t) => new Date(t).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+// Alto real de la cabecera (.site-header) en la variable --hdr-h; el portal (.papp) ocupa el resto de la pantalla
+function ajustarCabecera() {
+  const h = document.querySelector('.site-header'); if (!h) return;
+  const poner = () => document.documentElement.style.setProperty('--hdr-h', `${h.offsetHeight}px`);
+  poner(); new ResizeObserver(poner).observe(h);
+}
+
 export async function startApp(api, cargador = {}) {
   const avanza = cargador.avanzar || (() => {}); // hitos del cargador del portal (logo que se llena)
   document.querySelector('[data-portal]').hidden = true;
   $('#papp').hidden = false;
+  ajustarCabecera(); // la altura de la cabecera (.site-header) cambia con el anticipo: el portal se mide contra ella
   iniciarPanelMovil();
   document.body.classList.add('in-app');
 
@@ -357,13 +365,13 @@ export async function startApp(api, cargador = {}) {
   // ----- precio y guardado (con espera para no saturar)
   let qt = 0, lastQuote = null;
   async function quote() {
-    const totales = ['#ptotal', '#ptotal3'].map((s) => $(s));
+    const totales = ['#ptotalhdr'].map((s) => $(s)).filter(Boolean); // el total vive solo en la cabecera (.hdr-total)
     totales.forEach((n) => n.classList.add('loading'));
     try {
       const esq = esquineroFoco(); // con un esquinero enfocado, también el precio de su esquina completa por tipo
       lastQuote = await api.cotizar(sel, esq ? { esquina: esq } : {});
-      ['#ptotal', '#ptotal2', '#ptotal3', '#ptotalhdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.total); });
-      ['#panticipo', '#panticipo3'].forEach((s) => { $(s).textContent = clp(lastQuote.anticipo); });
+      ['#ptotalhdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.total); });
+      ['#panticipohdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.anticipo); });
       pintarMuebles(lastQuote);
       pintarCostos(lastQuote);
       mostrarFoco(); // precio del mueble enfocado al día (ej. al cambiar el tipo de esquina)
@@ -372,7 +380,7 @@ export async function startApp(api, cargador = {}) {
       pintarSello();
       pintarDespacho(lastQuote);
     } catch (e) {
-      ['#ptotal', '#ptotal2', '#ptotal3', '#ptotalhdr', '#panticipo3'].forEach((s) => { const e = $(s); if (e) e.textContent = '—'; });
+      ['#ptotalhdr', '#panticipohdr'].forEach((s) => { const e = $(s); if (e) e.textContent = '—'; });
       status(e.message);
     } finally { totales.forEach((n) => n.classList.remove('loading')); }
   }
@@ -502,20 +510,21 @@ export async function startApp(api, cargador = {}) {
   }));
 
   // ----- pestañas: tres vistas (1 Muebles · 2 Personalizar · 3 Mis datos) y, dentro de Personalizar, las de terminaciones
+  // en el celular, si el panel (.papp-side) estaba abajo, sube a la mitad; solo se llama cuando el cliente toca algo
+  const abrirPanel = () => window.dispatchEvent(new Event('panel-medio'));
   function irA(vista, tab) {
     document.querySelectorAll('.pvistas [data-vista]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.vista === vista)));
     document.querySelectorAll('.pvista').forEach((p) => { p.hidden = p.dataset.vista !== vista; });
     document.querySelector('.papp-side').dataset.vista = vista;
-    window.dispatchEvent(new Event('panel-medio')); // en el celular: si el panel estaba abajo, sube a la mitad
     if (tab) document.querySelector(`.ptabs [data-tab="${tab}"]`)?.click();
     else if (vista === 'personalizar' && !$('#pelectro').hidden) { scene.seleccionar(null); document.querySelector('.ptabs [data-tab="melamina"]')?.click(); }
   }
   document.querySelector('.pvistas').addEventListener('click', (e) => {
     const b = e.target.closest('[data-vista]'); if (!b) return;
-    irA(b.dataset.vista);
+    irA(b.dataset.vista); abrirPanel();
     document.querySelector('.papp-side').scrollTop = 0;
   });
-  document.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { irA(b.dataset.ir); document.querySelector('.papp-side').scrollTop = 0; }));
+  document.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { irA(b.dataset.ir); abrirPanel(); document.querySelector('.papp-side').scrollTop = 0; }));
   document.querySelector('.ptabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tab]'); if (!b) return;
     document.querySelectorAll('.ptabs [data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
@@ -667,7 +676,7 @@ export async function startApp(api, cargador = {}) {
       // Mueble enfocado (dueño, 2026-11-25): el primer toque en un mueble lo acerca a una vista 3/4 y muestra sus
       // opciones; desde ahí, tocar una puerta o un cajón lo abre o lo cierra. Tocar el fondo vuelve a la vista general.
       const mid = (ref || '').split('|')[0];
-      if (scene.esMueble(mid) && scene.foco !== mid) { scene.enfocar(mid); mostrarFoco(); irA('personalizar', 'melamina'); if (esquineroFoco() && !lastQuote?.esquinas_precio?.[mid]) quote(); return; }
+      if (scene.esMueble(mid) && scene.foco !== mid) { scene.enfocar(mid); mostrarFoco(); irA('personalizar', 'melamina'); abrirPanel(); if (esquineroFoco() && !lastQuote?.esquinas_precio?.[mid]) quote(); return; }
       if (scene.foco && mid === scene.foco && (mueve || hojaGiro)) { scene.alternar(mueve, hojaGiro); mostrarFoco(); return; }
       if (!ref && cubMueble) { cubMueble = null; pintarAlcanceCub(); }
       if (!ref && scene.foco) { scene.desenfocar(); mostrarFoco(); return; }
@@ -675,7 +684,7 @@ export async function startApp(api, cargador = {}) {
       if (refPintable(ref)) { elegirPieza(ref); return; } // una pieza: se le cambia el color
       if (!/\|cubierta$/.test(ref || '')) { if (piezaSel) { piezaSel = null; scene.seleccionar(null); pintarPiezas(); } return; } // fondo: suelta la pieza
       cubMueble = (proyecto.modulos || []).find((x) => x.id === mid && x.cubierta && !x.artefacto) ? mid : null; pintarAlcanceCub();
-      irA('personalizar', 'cubierta'); // la cubierta: su material y su borde
+      irA('personalizar', 'cubierta'); abrirPanel(); // la cubierta: su material y su borde
       const lista = $('#bordelist');
       lista.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       lista.classList.remove('flash'); void lista.offsetWidth; lista.classList.add('flash');
