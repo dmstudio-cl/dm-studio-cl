@@ -1146,7 +1146,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     if (m.tipo === 'esquinero') {
       // lo de adentro y las partes que se mueven: en la vista 3/4, o con puertas abiertas en la vista normal (como los basales)
       const abre = interior || abrir, deSuBrazo = (x) => !!abre && modelo.modulos.some((a) => a.id === abre.id && a.anexo?.brazo && a.anexo.esq === x.id); // al abrir su brazo se ve lo de adentro
-      const adentro = (x) => (abre?.id === x.id ? abre : deSuBrazo(x) ? { id: x.id, abiertos: [] } : abre && x.union?.con === abre.id ? { id: x.id, abiertos: [] } : null);
+      const adentro = (x) => (abre?.id === x.id ? abre : deSuBrazo(x) ? { id: x.id, abiertos: [] } : abre && x.union?.con === abre.id ? { id: x.id, abiertos: abre.abiertos, socio: { id: abre.id, lado: modelo.modulos.find((a) => a.id === abre.id)?.union?.lado } } : null);
       const oe = { M, ver: (k) => k !== 'cubierta' && ver(k), fab: fabricacion, propio: propioE, deMaterial, PINO, tiradorDef, colorTirador: (c) => COLORES_TIRADOR[c] || c, interior: adentro(m) }; // el que comparte compartimento también muestra su interior
       dibujarEsquinero(G, m, oe);
       if (ver('luces')) for (const L of m.luces || []) if (L) dibujarLuzEsquinero(G, m, L);
@@ -1172,7 +1172,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     const uA = uniones.find((u) => u.A === orig), uB = uniones.find((u) => u.B === orig);
     // Mueble enfocado en el portal (dueño, 2026-11-25): sus puertas abren según su bisagra (recta 90°, semicurva 110°) y
     // sus cajones salen lo que mide su corredera. Cada parte que se mueve va en un grupo con su posición cerrada y abierta.
-    const abre = abrir?.id === id && !m.artefacto, abiertos = abrir?.abiertos || [], grupos = {};
+    // el brazo de un esquinero va con él: al enfocar el esquinero, sus puertas y cajones también se abren (dueño, 2026-12-07)
+    const abre = (abrir?.id === id || (!!m.anexo?.brazo && m.anexo.esq === abrir?.id)) && !m.artefacto, abiertos = abrir?.abiertos || [], grupos = {};
     // esquina con cajones escondidos: entre la placa y su puerta no va división ni repisas
     const rinc = rincones(orig, zT).filter((r) => !r.error), sinDiv = new Set(rinc.map((r) => Math.min(r.col, r.puerta))), sinRep = new Set(rinc.flatMap((r) => [r.col, r.puerta]));
     const placaZ = (p) => B({ w: p.x1 - p.x0, h: Z, d: p.z1 - p.z0, x: (p.x0 + p.x1) / 2, y: Z / 2, z: (p.z0 + p.z1) / 2 }, deMaterial(p.v) || M.zocalo, `${id}|zocalo|${p.cara}`);
@@ -1304,7 +1305,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             const w = x1 - x0, izq = lado === 'izq', base = { x: izq ? x0 : x1, y: 0, z: ZF }, rd = rinc.find((q) => q.puerta === c.col);
             const bo = esEscondida(fr) && bolsillos(m).find((b) => b.col === c.col && b.fila === c.fila && b.lado === lado); // escondida: gira 90° y entra
             const abierta = bo ? { x: bo.centro + (izq ? -T / 2 : T / 2), y: 0, z: ZF - w + 1, ry: izq ? -90 : 90 } // rincón: 180°, apoyada sobre los tiradores de al lado
-              : rd ? { ...base, z: ZF + rd.tirador, ry: (izq ? -1 : 1) * 180 } : { ...base, ry: (izq ? -1 : 1) * ang };
+              : rd ? { ...base, z: ZF + rd.tirador, ry: (izq ? -1 : 1) * 180 } : { ...base, ry: (izq ? -1 : 1) * Math.min(ang, +fr.tope || ang) }; // tope de apertura puesto en el editor
             const gr = grupoMovil(G, key, base, abierta, .9, abiertos);
             gr.box({ w, h: hh, d: T, x: izq ? w / 2 : -w / 2, y: yy, z: -T / 2, tex: MF, ref });
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0, x1, ox: base.x, oz: base.z });

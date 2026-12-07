@@ -418,7 +418,11 @@ export function partesInterior(m, g = geoEsquinero(m)) { // botones del panel: [
   if (g.sol === '2c') out.push({ key: 'pl', nombre: 'Puerta plegable' });
   if (g.sol === '3') {
     for (let i = 0; i < g.niveles; i++) out.push({ key: `c${i}`, nombre: `Cajón ${i + 1}` });
-    for (const [l, k, n] of [['A', 'pA', 1], ['B', 'pB', 2]]) { const p = fr.find((f) => f.clase === 'puerta' && f.lado === l); if (p) out.push({ key: k, nombre: p.central ? 'Puerta central' : `Puerta lateral, lado ${n}` }); }
+    for (const [l, k, n] of [['A', 'pA', 1], ['B', 'pB', 2]]) {
+      const p = fr.find((f) => f.clase === 'puerta' && f.lado === l);
+      if (p) out.push({ key: k, nombre: p.central ? 'Puerta central' : `Puerta lateral, lado ${n}` });
+      else if (m.union && !m.union.dueno && m.union.lado === l.toLowerCase()) out.push({ key: k, nombre: 'Puerta central' }); // la dibuja el otro, se abre desde los dos
+    }
   }
   if (g.sol === '4') for (let i = 0; i < g.niveles; i++) out.push({ key: `cA${i}`, nombre: `Cajón ${i + 1}, lado 1` }, { key: `cB${i}`, nombre: `Cajón ${i + 1}, lado 2` });
   return out;
@@ -481,8 +485,15 @@ function dibujarInterior(G, m, g, o, top) {
   const esta = (k) => abiertos.includes(k) || abiertos.includes('*');
   const tf = (p) => `translate3d(${p.x}em, ${-p.y}em, ${p.z}em) rotateY(${p.ry || 0}deg) rotateZ(0deg)`;
   const anim = (key, base, abierto, dur) => { // grupo que se mueve entre cerrado y abierto
+    // Compartimento compartido (dueño, 2026-12-07: los 2 space corner funcionan igual): al mirar uno, del otro solo se
+    // mueve la puerta que los une, con la clave del lado propio; sus cajones y puertas se quedan cerrados.
+    let de = id; const so = o.interior.socio;
+    if (so) {
+      if (key !== `p${String(m.union?.lado).toUpperCase()}`) return G.group({ x: base.x, y: base.y, z: base.z, ry: base.ry || 0 });
+      key = `p${String(so.lado).toUpperCase()}`; de = so.id;
+    }
     const p = esta(key) ? abierto : base, gr = G.group({ x: p.x, y: p.y, z: p.z, ry: p.ry || 0 });
-    Object.assign(gr.el.dataset, { esqAnim: key, esqMod: id, cerrado: tf(base), abierto: tf(abierto) });
+    Object.assign(gr.el.dataset, { esqAnim: key, esqMod: de, cerrado: tf(base), abierto: tf(abierto) });
     gr.el.style.transition = `transform ${dur}s ease-in-out`;
     return gr;
   };

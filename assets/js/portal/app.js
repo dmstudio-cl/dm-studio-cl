@@ -95,6 +95,8 @@ export async function startApp(api, cargador = {}) {
 
   // ----- escena
   const scene = createScene($('#pcanvas'));
+  // pieza del modelo bajo el puntero: en CSS 3D es un elemento; en un lienzo la escena la busca con un rayo
+  const bajo = (x, y) => { if (scene.bajo) return scene.bajo(x, y); const el = document.elementFromPoint(x, y); return { ref: el?.closest('#pcanvas [data-ref]')?.dataset.ref, mueve: el?.closest('#pcanvas [data-esq-anim]')?.dataset.esqAnim }; };
   scene.setProject(proyecto, resolved(), catalogo);
   document.querySelector('[data-tool="solo"]')?.setAttribute('aria-pressed', String(scene.soloMuebles));
   $('#ploading').remove();
@@ -202,7 +204,7 @@ export async function startApp(api, cargador = {}) {
       if (!fantasma) return;
       fantasma.remove(); setTimeout(() => { cubArrastrada = false; }, 0);
       if (aprobado() && !isOwner) { status('La propuesta ya fue aprobada. Para cambios, escríbenos en la conversación.'); return; }
-      const ref = (document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#pcanvas [data-ref]')?.dataset.ref || '').split('|'), mid = ref[1] === 'cubierta' ? ref[0] : null;
+      const ref = (bajo(ev.clientX, ev.clientY).ref || '').split('|'), mid = ref[1] === 'cubierta' ? ref[0] : null;
       const m = mid && (proyecto.modulos || []).find((x) => x.id === mid && x.cubierta && !x.artefacto);
       if (!m) { status('Suelta la cubierta sobre la cubierta de un mueble.'); return; }
       sel.cubiertas_mueble = { ...sel.cubiertas_mueble, [mid]: id }; cubMueble = mid;
@@ -320,7 +322,7 @@ export async function startApp(api, cargador = {}) {
       window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar);
       if (!fantasma) return;
       fantasma.remove();
-      const ref = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#pcanvas [data-ref]')?.dataset.ref;
+      const { ref } = bajo(ev.clientX, ev.clientY);
       if (refPintable(ref)) aplicarPieza(ref, id); else status('Suelta el color sobre una puerta, cajón, costado o repisa del mueble.');
     };
     window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);
@@ -669,15 +671,18 @@ export async function startApp(api, cargador = {}) {
   cv.addEventListener('click', (e) => {
     if (pinMode || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     if (e.detail > 1) { clearTimeout(clicPendiente); return; } // segundo clic de un doble clic
-    const bajo = document.elementFromPoint(e.clientX, e.clientY), ref = bajo?.closest('[data-ref]')?.dataset.ref;
-    const mueve = bajo?.closest('[data-esq-anim]')?.dataset.esqAnim, hojaGiro = /\|esq34\|giro\|([AB])$/.exec(ref || '')?.[1]; // puerta o cajón que se abre
+    const { ref, mueve } = bajo(e.clientX, e.clientY);
+    const hojaGiro = /\|esq34\|giro\|([AB])$/.exec(ref || '')?.[1]; // puerta o cajón que se abre
     clearTimeout(clicPendiente);
     clicPendiente = setTimeout(() => {
       // Mueble enfocado (dueño, 2026-11-25): el primer toque en un mueble lo acerca a una vista 3/4 y muestra sus
       // opciones; desde ahí, tocar una puerta o un cajón lo abre o lo cierra. Tocar el fondo vuelve a la vista general.
       const mid = (ref || '').split('|')[0];
+      // lo que se mueve y es del mueble enfocado aunque lo dibuje otro: la puerta compartida con el otro space corner y las de su brazo
+      const q = mueve && scene.foco ? scene.modulos().find((x) => x.id === mid) : null;
+      const delFoco = scene.foco && (mid === scene.foco || q?.union?.con === scene.foco || (q?.anexo?.brazo && q.anexo.esq === scene.foco));
+      if (delFoco && (mueve || hojaGiro)) { scene.alternar(mueve, hojaGiro); mostrarFoco(); return; }
       if (scene.esMueble(mid) && scene.foco !== mid) { scene.enfocar(mid); mostrarFoco(); irA('personalizar', 'melamina'); abrirPanel(); if (esquineroFoco() && !lastQuote?.esquinas_precio?.[mid]) quote(); return; }
-      if (scene.foco && mid === scene.foco && (mueve || hojaGiro)) { scene.alternar(mueve, hojaGiro); mostrarFoco(); return; }
       if (!ref && cubMueble) { cubMueble = null; pintarAlcanceCub(); }
       if (!ref && scene.foco) { scene.desenfocar(); mostrarFoco(); return; }
       if (/^obj\|/.test(ref || '')) { mostrarElectro(ref.slice(4)); return; } // un electrodoméstico: sus productos recomendados

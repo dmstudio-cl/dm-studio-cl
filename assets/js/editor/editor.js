@@ -26,6 +26,7 @@ import { unirModulos } from './unir.js';
 import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
 import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
+import { revisarModulo, textoFalla } from './fisica.js';
 import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo, esquineroDelRincon } from './vecinos.js';
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
@@ -1698,6 +1699,65 @@ $('#revision')?.addEventListener('change', (e) => {
   const s = e.target.closest('[data-rev-personas]'); if (!s) return;
   cambiar((d) => { d.personas_cocina = +s.value === 2 ? 2 : 1; });
 });
+// ===================== revisión de aperturas (dueño, 2026-12-07) =====================
+// Cada puerta, cajón y repisa se abre «por dentro» como un sólido (fisica.js). Lo que no abre completo se avisa aquí y
+// en el panel del mueble, con la medida que falta y cómo cambiar la apertura. No mueve nada solo.
+let fisica = { clave: '', hechos: '', fallas: [], partes: 0 }, fisicaT = 0;
+function programarFisica() {
+  const clave = JSON.stringify([modelo.modulos, modelo.espacio, modelo.objetos]);
+  if (clave === fisica.clave) return;
+  fisica.clave = clave; clearTimeout(fisicaT); fisicaT = setTimeout(() => revisarAperturas(clave), 700);
+}
+function revisarAperturas(clave) {
+  const copia = JSON.parse(JSON.stringify(modelo)), M = mats(), fallas = [];
+  const cola = copia.modulos.filter((m) => !m.artefacto && !m.anexo?.brazo); // el brazo va con su esquinero
+  let partes = 0;
+  const paso = (i) => { // un mueble a la vez, para no trabar la pantalla
+    if (clave !== fisica.clave) return;
+    if (i >= cola.length) { fisica = { clave, hechos: clave, fallas, partes }; pintarFisica(); return; }
+    try { const r = revisarModulo(copia, cola[i].id, M); partes += r.partes; fallas.push(...r.fallas.map((f) => ({ ...f, mueble: cola[i].nombre || 'Mueble' }))); }
+    catch (e) { console.warn('Revisión de aperturas:', cola[i].id, e); }
+    fisicaT = setTimeout(() => paso(i + 1), 0);
+  };
+  paso(0);
+}
+function filaFalla(f, i, conMueble) {
+  const x = textoFalla(f), rojo = f.logra < (f.gira ? 80 : f.total * .6);
+  return `<div class="ed-falla ed-rev-${rojo ? 'rojo' : 'amarillo'}"><i></i><span>${conMueble ? `<b>${esc(f.mueble)}</b><br>` : ''}<small>${esc(x.que)}</small><small class="ed-rev-ayuda">${esc(x.arreglo)}</small>
+    <span class="ed-botones">${conMueble ? `<button type="button" data-fis-ver="${i}">Ver el mueble</button>` : ''}${f.bisagra ? `<button type="button" data-fis-bis="${i}">Bisagras a la ${f.bisagra}</button>` : ''}${f.tope ? `<button type="button" data-fis-tope="${i}">Poner tope a ${f.tope}°</button>` : ''}</span></span></div>`;
+}
+function pintarFisica() {
+  const box = $('#fisica'), mio = $('#fisica-sel'); if (!box || !mio) return;
+  if (!fisica.hechos) { box.innerHTML = '<p class="ed-ayuda">Revisando…</p>'; mio.innerHTML = ''; return; }
+  const F = fisica.fallas;
+  box.innerHTML = `<p class="ed-rev-resumen">${F.length ? `<span class="r">${F.length} ${F.length === 1 ? 'no abre completo' : 'no abren completo'}</span>` : ''}<span class="v">${fisica.partes - F.length} abren bien</span></p>
+    <div class="ed-rev-lista">${F.map((f, i) => filaFalla(f, i, true)).join('')}</div>
+    <p class="ed-ayuda">Se abre cada puerta, cajón y repisa y se mira con qué topa (muebles, muros, artefactos). La puerta giratoria y las abatibles todavía no se revisan.</p>`;
+  const m = sel?.m ? modulo(sel.m) : null, raiz = m?.anexo?.brazo ? m.anexo.esq : m?.id;
+  const suyas = F.map((f, i) => [f, i]).filter(([f]) => f.id === raiz);
+  mio.innerHTML = suyas.length ? `<div class="ed-rev-lista"><p class="ed-ayuda"><b>Aperturas de este mueble</b></p>${suyas.map(([f, i]) => filaFalla(f, i, false)).join('')}</div>` : '';
+}
+function accionFisica(e) {
+  const b = e.target.closest('[data-fis-ver], [data-fis-bis], [data-fis-tope]'); if (!b) return;
+  const f = fisica.fallas[+(b.dataset.fisVer ?? b.dataset.fisBis ?? b.dataset.fisTope)]; if (!f) return;
+  const [id, , col, fila] = f.key.split('|');
+  if (b.dataset.fisVer != null) { sel = { tipo: 'modulo', m: f.id }; if (vista !== '3d') setVista('3d'); else render(); return; }
+  cambiar((d) => {
+    const m = d.modulos.find((x) => x.id === id), fr = m && frenteDe(m, +col, +fila); if (!fr) return;
+    if (b.dataset.fisBis != null) ponerBisagra(m, fr, +col, +fila, f.bisagra); else fr.tope = f.tope;
+  });
+  aviso(b.dataset.fisBis != null ? `Bisagras a la ${f.bisagra} (Ctrl+Z deshace).` : `Puerta con tope a ${f.tope}° (Ctrl+Z deshace).`);
+}
+$('#fisica')?.addEventListener('click', accionFisica);
+$('#fisica-sel')?.addEventListener('click', accionFisica);
+// al cambiar las bisagras, el tirador se pasa al canto que abre (el contrario)
+function ponerBisagra(m, fr, col, fila, v) {
+  const antes = esAbatible(fr);
+  fr.bisagra = v;
+  if ((antes || esAbatible(fr)) && (m.tiradores || []).some((t) => t.col === col && t.fila === fila)) rehacerTiradores(m, col, fila); // abatible: tirador horizontal
+  for (const t of m.tiradores || []) if (t.col === col && t.fila === fila && ((v === 'izquierda' && +t.dx < 0) || (v === 'derecha' && +t.dx > 0))) t.dx = -t.dx;
+}
+
 function render({ panel = true } = {}) {
   revisarCocina(); // antes de dibujar: la Planta usa la sugerencia
   const panOn = vista === '3d' && !v34 ? RADIO_PAN : 0; if (panOn !== panActual) { panActual = panOn; st.panLimit(panOn); }
@@ -1716,7 +1776,8 @@ function render({ panel = true } = {}) {
   ponerLamina(mv);
   encuadrar(false);
   dibujarPlano();
-  if (panel) { arbol(); props(); pintarAcabTab(); pintarRevision(); }
+  if (panel) { arbol(); props(); pintarAcabTab(); pintarRevision(); pintarFisica(); }
+  programarFisica();
   if (v34) giroAuto(); // la puerta giratoria sigue girando después de redibujar
   opcionesMuroFrente();
   verBotonSets();
@@ -2133,7 +2194,7 @@ function bloqueRincon(m, col, f) {
   else if (r?.modo === 'repisas') {
     const q = r.rep;
     info = `${r.avisos.includes('desigual') ? '<p class="ed-ayuda" style="color:#e0766f">La puerta y la placa no miden igual.</p><div class="ed-botones"><button data-a="rincon-igualar">Igualar puerta y placa</button></div>' : ''}
-      <p class="ed-ayuda"><b>Puerta</b>: 1 hoja con 2 bisagras de 180°, abre al lado contrario de la placa.<br><b>${r.n} repisas de la puerta</b>: ${cm(q.wP)} × ${cm(q.fondo)}; base sin canto y un borde de 10 cm enchapado en sus 2 cantos largos que hace un marco sobre los 4 cantos de la base, centrado en ella (5 cm arriba y 5 abajo); salen al frente con <b>1 corredera normal</b> en el costado de afuera y <b>1 corredera oculta de ${q.oculta} cm</b> bajo la base, en la línea de la placa.<br><b>${r.n} repisas de la placa</b>: ${cm(q.wE)} × ${cm(q.fondo)}; van <b>en la misma línea</b> que las de la puerta (mismo alto, ${cm(q.paso)} cm por nivel): pasan de lado ${cm(Math.abs(q.shift))} cm por sobre la corredera oculta hasta el lugar que dejó la principal, con <b>1 par de correderas normales</b> de ${q.lado} cm. <b>No se abren si la principal de su nivel no salió.</b></p>
+      <p class="ed-ayuda"><b>Puerta</b>: 1 hoja con 2 bisagras de 180°, abre al lado contrario de la placa.<br><b>${r.n} repisas de la puerta</b>: ${cm(q.wP)} × ${cm(q.fondoP)} (el largo de su corredera, para dejar pasar a la de la placa); base sin canto y un borde de 10 cm enchapado en sus 2 cantos largos que hace un marco sobre los 4 cantos de la base, centrado en ella (5 cm arriba y 5 abajo); salen al frente con <b>1 corredera normal</b> en el costado de afuera y <b>1 corredera oculta de ${q.oculta} cm</b> bajo la base, en la línea de la placa.<br><b>${r.n} repisas de la placa</b>: ${cm(q.wE)} × ${cm(q.fondoE)}; van <b>en la misma línea</b> que las de la puerta (mismo alto, ${cm(q.paso)} cm por nivel): su borde delantero y sus costados miden ${cm(q.bordeCorto)} cm (desde la base hacia arriba) y el de atrás ${cm(q.borde)}; pasan de lado ${cm(Math.abs(q.shift))} cm por sobre la corredera oculta hasta el lugar que dejó la principal, con <b>1 par de correderas normales</b> de ${q.lado} cm. <b>No se abren si la principal de su nivel no salió.</b></p>
       <p class="ed-ayuda">Para verlo en 3D: toca la puerta y después cada repisa. Tocar la puerta abierta guarda todo.</p>`;
   } else if (r) {
     const b = r.base, j = r.jaula;
@@ -3450,6 +3511,7 @@ function props() {
         ${f.tipo === 'cajon' ? opciones('f.caja', 'Tipo de cajón', f.caja || '', { '': 'Normal', tablas: 'De tablas (vertical)', especiero: 'Especiero (vertical)' }, 'ancho2') : ''}
         ${esEspeciero(f) ? opciones('f.niveles', 'Niveles para frascos', String(nivelesEspeciero(f)), { 2: '2 niveles', 3: '3 niveles', 4: '4 niveles' }) : ''}
         ${esExtraible(f) ? num('f.travesano', esEspeciero(f) ? 'Alto de las barandas' : 'Alto de los travesaños', f.travesano || TRAVESANO, { min: 3 }) : ''}
+        ${(f.tipo === 'puerta' || f.tipo === 'puerta_doble') && !ab && !esc2 ? opciones('f.tope', 'Tope de apertura', String(f.tope || ''), { '': 'Sin tope (lo que dé la bisagra)', 105: '105°', 100: '100°', 95: '95°', 90: '90°', 85: '85°', 80: '80°' }, 'ancho2') : ''}
         ${f.tipo === 'cajon' ? opciones('f.montaje', 'Frente del cajón', f.montaje || 'sobre', { sobre: 'Sobre los cantos (como una puerta)', dentro: 'Dentro de las separaciones' }, 'ancho2') : ''}
         ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', u.padre ? 'Ancho de esta parte' : 'Ancho de columna', col.ancho)}
       </div>
@@ -3956,12 +4018,8 @@ function aplicarCampo(m, k, v, s = {}) {
     if (k === 'f.hacia') { if (fr[i].rincon) { fr[i].rincon.hacia = v; const no = igualarDelRincon(m, s.col); if (no) return aviso(no); } }
     if (k === 'f.placa') { const no = igualarDelRincon(m, s.col, +v); if (no) return aviso(no); }
     if (k === 'f.pistones') { if (+v === 2) delete fr[i].pistones; else fr[i].pistones = +v; }
-    if (k === 'f.bisagra') { // el tirador se pasa al canto que abre (el contrario a las bisagras)
-      const antes = esAbatible(fr[i]);
-      fr[i].bisagra = v;
-      if ((antes || esAbatible(fr[i])) && (m.tiradores || []).some((t) => t.col === s.col && t.fila === s.fila)) rehacerTiradores(m, s.col, s.fila); // abatible: tirador horizontal
-      for (const t of m.tiradores || []) if (t.col === s.col && t.fila === s.fila && ((v === 'izquierda' && +t.dx < 0) || (v === 'derecha' && +t.dx > 0))) t.dx = -t.dx;
-    }
+    if (k === 'f.bisagra') ponerBisagra(m, fr[i], s.col, s.fila, v);
+    if (k === 'f.tope') { if (+v) fr[i].tope = +v; else delete fr[i].tope; }
     if (k === 'f.montaje') { if (v === 'dentro') fr[i].montaje = 'dentro'; else delete fr[i].montaje; }
     if (k === 'f.caja') { // cambia la orientación del tirador
       if (v) fr[i].caja = v; else { delete fr[i].caja; delete fr[i].travesano; }
