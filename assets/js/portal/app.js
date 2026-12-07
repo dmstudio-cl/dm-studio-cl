@@ -95,8 +95,8 @@ export async function startApp(api, cargador = {}) {
 
   // ----- escena
   const scene = createScene($('#pcanvas'));
-  // pieza del modelo bajo el puntero: en CSS 3D es un elemento; en un lienzo la escena la busca con un rayo
-  const bajo = (x, y) => { if (scene.bajo) return scene.bajo(x, y); const el = document.elementFromPoint(x, y); return { ref: el?.closest('#pcanvas [data-ref]')?.dataset.ref, mueve: el?.closest('#pcanvas [data-esq-anim]')?.dataset.esqAnim }; };
+  // pieza del modelo bajo el puntero (la busca la escena, pinte quien pinte)
+  const bajo = (x, y) => scene.bajo(x, y);
   scene.setProject(proyecto, resolved(), catalogo);
   document.querySelector('[data-tool="solo"]')?.setAttribute('aria-pressed', String(scene.soloMuebles));
   $('#ploading').remove();

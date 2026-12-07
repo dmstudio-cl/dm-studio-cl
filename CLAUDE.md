@@ -3,7 +3,7 @@
 > Documento vivo de decisiones acordadas con el dueño (Diego). Si algo aquí contradice una idea nueva, preguntar antes de cambiarlo.
 > Estado (2026-11-20): sitio público, portal de clientes con precio por mueble y despacho, editor de muebles con reglas de fabricación, optimizador de planchas, Excel para Imperial y plano técnico. Mapa del ecosistema, reglas de trabajo y pendientes: `C:\DesarrolloWeb\CLAUDE.md` (fuera del repo).
 > Fase 2 lista en código:
-> - Portal `/proyectos/` en **CSS 3D** (`assets/js/portal/escena-css.js` + `assets/js/editor/modelo.js`), terminaciones, pines, chat y aprobación. Demo pública en `/proyectos/#demo`; vista del estudio en `/proyectos/#estudio`.
+> - Portal `/proyectos/` en 3D (`assets/js/portal/escena-css.js` + `assets/js/editor/modelo.js`; lo pinta Three.js con respaldo CSS), terminaciones, pines, chat y aprobación. Demo pública en `/proyectos/#demo`; vista del estudio en `/proyectos/#estudio`.
 > - Catálogo Masisa: 62 colores en `_data/melaminas.yml`.
 > - API del Worker en `C:\DesarrolloWeb\dmstudio-worker`, con pruebas.
 > - Repo privado `dmstudio-cl/proyectos-clientes` y base D1 `dmstudio-portal` (binding `DB`) creados.
@@ -20,7 +20,7 @@ Estudio de diseño y fabricación de mobiliario (madera y melamina) en Chile.
 
 ## Stack (inamovible)
 - Jekyll + GitHub Pages, Vanilla JS / ES Modules, sin paso de build obligatorio.
-- **3D en CSS** (decisión del 2026-11-17): el dueño eligió trabajar solo con CSS 3D por rendimiento en equipos sin aceleración gráfica. Motor propio en `assets/js/css3d/engine.js` (1 em = 1 cm, luz por cara, sin WebGL). Portada, editor de modelos y portal del cliente (cotizador) usan CSS 3D con el mismo código de dibujo. Las fichas de producto y del portafolio usan el visor CSS (`assets/js/css3d/visor.js`) con el `.json` exportado desde el editor (campo `modelo_css` en Decap). **Three.js ya no se usa en el sitio** (decisión del 2026-11-17).
+- **3D: escena propia, pintada con Three.js en el portal y el editor** (dueño, 2026-12-07; reemplaza «Three.js ya no se usa en el sitio» del 2026-11-17). El motor propio `assets/js/css3d/engine.js` (1 em = 1 cm) sigue siendo la escena (piezas, cámara, selección, sombras de «Lámina») y todo el código de dibujo es el mismo; cambia quién pinta. Portada y fichas de producto y portafolio (`assets/js/css3d/visor.js`, campo `modelo_css` en Decap) siguen en CSS 3D. Detalle en «3D: escena propia y pintor Three.js».
 - **Anime.js** (import map, versión fija en `_config.yml`) para animaciones: cargador de la portada y giro con scroll.
 - **Decap CMS** en `/admin` con backend `github` y OAuth mediante el **Cloudflare Worker propio** del dueño.
 - **Web3Forms** (plan gratuito, envío desde el navegador) — una access key exclusiva para este sitio **[PENDIENTE: key y correo destino]**.
@@ -58,7 +58,7 @@ Estudio de diseño y fabricación de mobiliario (madera y melamina) en Chile.
 Por ahora se centra en **muebles de melamina**, pero la arquitectura debe admitir cualquier proyecto 3D (incluido cargar un `.glb`).
 1. El cliente entra a `/proyectos` e ingresa su **Access Key** (o abre un link con la clave en el `#fragmento`).
 2. Ve la portada: nombre, proyecto, versión de la propuesta y vigencia.
-3. **Visor Three.js** de su mueble:
+3. **Visor 3D** de su mueble:
    - **Estructura:** solo la edita el dueño (módulos, medidas, puertas y cajones).
    - **Lo visual lo elige el cliente:** color de melamina (catálogo **Masisa 2026**, proveedor único), **tiradores** y **cubierta**.
    - El precio se recalcula **en el Worker** con cada cambio.
@@ -355,7 +355,14 @@ Tablero de 15 mm (las líneas rojas de la vista Frente = costados, divisiones y 
 - 3D de fabricación: **solo en el editor** (decisión del 2026-11-20, por rendimiento del modelo del cliente).
 - **Total y anticipo también en «Personalizar»** (2026-11-20): arriba de las pestañas de materiales, para que el cliente vea cómo cambia el precio con cada elección (`#ptotal3`, `#panticipo3`, `.pprice-mini`). Queda **fijo** al bajar por los materiales: en el computador arriba de la barra lateral y en el celular justo bajo el modelo. En esa vista el pie no repite el total.
 
-## 3D en CSS — buenas prácticas acordadas
+## 3D: escena propia y pintor Three.js (dueño, 2026-12-07)
+- **Quién pinta**: `crearEscenario` (`assets/js/css3d/motor.js`) crea la escena de siempre (`createStage`) y, si el equipo tiene aceleración gráfica, la pinta con Three.js (`pintor.js`, r160 en `three.module.min.js`, sin CDN). Si no, o si el navegador pierde el contexto gráfico, queda el CSS 3D. En la dirección, `?motor=css` o `?motor=three` fuerza uno (para comparar).
+- **No se debe notar el cambio**: la escena CSS queda oculta (`.c3-pintado`) y el pintor la copia (colores, texturas, cantos, selección, atenuados, sombras, noche, pines y movimientos). Una función nueva se programa en la escena (`engine.js`, `modelo.js`); si usa un estilo CSS que el pintor no copia (otro tipo de fondo, clase o animación), hay que agregarlo en `pintor.js` o `fondos.js` y comparar con `?motor=css`.
+- **Una malla por módulo** (y una por cada muro); lo que se abre va en su propia malla. Cada material suma un dibujo.
+- **Tocar**: el navegador no «ve» las piezas ocultas: usar `st.bajo(x, y)` en vez de `document.elementFromPoint`, y `st.pick` / `st.quad` como siempre.
+- **[PENDIENTE]** física de aperturas en el portal (un cajón tapado por una puerta, límites por choque) y equipos sin aceleración gráfica.
+
+## 3D en CSS — buenas prácticas acordadas (valen para la escena y el respaldo)
 - 1 em = 1 cm (el tamaño en pantalla se da con el font-size del rig). Muebles generados desde JSON (módulos → piezas) con `editor/modelo.js`; no se usan `.glb`.
 - Texturas como variables CSS o `background` compartidos (no repetir data URLs por cara). Veta orientada por pieza y textura a escala real (60 cm por repetición).
 - Luz fija respecto del espectador: solo cambia la opacidad de una capa negra por cara (no se repintan texturas). En dibujo técnico, cantos sugeridos con un brillo interior; en la vista «Lámina», junta oscura y sombras proyectadas.

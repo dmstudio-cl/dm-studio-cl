@@ -1,7 +1,7 @@
-// Escena del portal en CSS 3D (sin WebGL ni Three.js): misma interfaz que tenía scene.js,
-// así app.js no cambia. Dibuja con el mismo código que el editor de modelos (editor/modelo.js),
+// Escena del portal: misma interfaz que tenía scene.js, así app.js no cambia. La dibuja Three.js o, en equipos sin
+// aceleración gráfica, el CSS 3D (css3d/motor.js). Dibuja con el mismo código que el editor de modelos (editor/modelo.js),
 // por lo que el cliente ve exactamente lo que el estudio diseñó: muros, muebles y tiradores.
-import { createStage } from '../css3d/engine.js';
+import { crearEscenario } from '../css3d/motor.js';
 import { dibujar, limites, tiradoresCliente, espacioPortal, huella, muros } from '../editor/modelo.js';
 import { geoEsquinero, animarGiro, vueltaGiro, partesInterior } from '../editor/esquinero.js';
 import { matsColores, fondoCub } from '../editor/colores.js';
@@ -16,7 +16,7 @@ export function createScene(el) {
   host.className = 'pcss';
   host.style.cssText = 'position:absolute;inset:0;';
   el.prepend(host);
-  const st = createStage(host, { rx: VISTAS['tres-cuartos'][0], ry: VISTAS['tres-cuartos'][1], minRx: -89, maxRx: -2 });
+  const st = crearEscenario(host, { rx: VISTAS['tres-cuartos'][0], ry: VISTAS['tres-cuartos'][1], minRx: -89, maxRx: -2 });
   st.ortho(true); // vista «Lámina»: sin perspectiva
   st.panLimit(300); // moverse por el entorno hasta 3 m del centro (clic derecho, 2 dedos o las flechas en pantalla)
 
@@ -148,34 +148,11 @@ export function createScene(el) {
   const soltar = (e) => { toques.delete(e.pointerId); if (toques.size < 2) pellizco = null; };
   host.addEventListener('pointerup', soltar); host.addEventListener('pointercancel', soltar);
 
-  // ----- selección de un punto del modelo (pines de comentarios)
-  // Se toma la cara bajo el cursor y se invierte su transformación CSS (homografía del plano de la
-  // cara a la pantalla) para obtener el punto exacto en cm, en las mismas coordenadas del proyecto.
-  const matrizDe = (n) => { const t = getComputedStyle(n).transform; return new DOMMatrix(t === 'none' ? undefined : t); };
-  function cadena(face) { // matriz de la cara al espacio del rig (px)
-    let M = matrizDe(face);
-    for (let n = face.parentElement; n && n !== st.rig; n = n.parentElement) M = matrizDe(n).multiply(M);
-    return M;
-  }
+  // ----- selección de un punto del modelo (pines de comentarios): el punto exacto de la cara tocada, en cm
   function pick(clientX, clientY) {
-    const face = document.elementFromPoint(clientX, clientY)?.closest('.c3-f[data-ref]');
-    if (!face || !host.contains(face)) return null;
-    const local = cadena(face), T = st.proyeccion().multiply(local);
-    const r = host.getBoundingClientRect();
-    const sx = clientX - (r.left + r.width / 2), sy = clientY - (r.top + r.height / 2);
-    // (u, v) en la cara → pantalla: [x', y', w'] = H · (u, v, 1)
-    const H = [[T.m11, T.m21, T.m41], [T.m12, T.m22, T.m42], [T.m14, T.m24, T.m44]];
-    // resolver H·(u,v,1) ∝ (sx, sy, 1)
-    const a = [[H[0][0] - sx * H[2][0], H[0][1] - sx * H[2][1]], [H[1][0] - sy * H[2][0], H[1][1] - sy * H[2][1]]];
-    const bb = [sx * H[2][2] - H[0][2], sy * H[2][2] - H[1][2]];
-    const det = a[0][0] * a[1][1] - a[0][1] * a[1][0];
-    if (Math.abs(det) < 1e-9) return null;
-    const u = (bb[0] * a[1][1] - a[0][1] * bb[1]) / det, v = (a[0][0] * bb[1] - bb[0] * a[1][0]) / det;
-    const p = local.transformPoint(new DOMPoint(u, v, 0, 1));
-    const s = st.scale; // px por cm
-    const ref = face.dataset.ref.split('|');
-    const mod = modeloActual.modulos.find((m) => m.id === ref[0]);
-    return { x: +(p.x / s).toFixed(1), y: +(-p.y / s).toFixed(1), z: +(p.z / s).toFixed(1), modulo: mod?.nombre || '' };
+    const h = st.pick(clientX, clientY); if (!h) return null;
+    const mod = modeloActual.modulos.find((m) => m.id === h.ref.split('|')[0]);
+    return { x: +h.x.toFixed(1), y: +h.y.toFixed(1), z: +h.z.toFixed(1), modulo: mod?.nombre || '' };
   }
   // Proyecta un punto 3D (cm) a la pantalla, relativo al visor
   function toScreen(p) {
@@ -204,6 +181,8 @@ export function createScene(el) {
     noche(on) { deNoche = !!on; try { localStorage.setItem('dm-portal-noche', deNoche ? '1' : '0'); } catch {} st.noche(deNoche ? .62 : 0); },
     get deNoche() { return deNoche; },
     pick, toScreen,
+    // pieza y parte móvil bajo el cursor
+    bajo(x, y) { const e = st.bajo(x, y); return { ref: e?.closest('#pcanvas [data-ref]')?.dataset.ref, mueve: e?.closest('#pcanvas [data-esq-anim]')?.dataset.esqAnim }; },
     // ----- mueble enfocado (portal, dueño 2026-11-25): acercamiento a una vista 3/4 del mueble (la cámara se puede
     // mover) y sus puertas y cajones se abren y cierran con un toque
     get foco() { return foco?.id || null; },

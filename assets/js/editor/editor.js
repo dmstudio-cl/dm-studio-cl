@@ -1,6 +1,6 @@
 // Editor de modelos CSS 3D por capas (zócalo → cuerpo → frentes → tiradores).
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
-import { createStage } from '../css3d/engine.js';
+import { crearEscenario } from '../css3d/motor.js';
 import { SOL, solDeMuro, MATS_LAMINA } from '../css3d/lamina.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
 import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
@@ -52,7 +52,7 @@ const CLAVE = 'dm-editor-modelo';
 
 const lienzo = $('#lienzo'), escena = $('#escena'), plano = $('#plano'), estadoEl = $('#estado');
 const INCLINA = 35; // grados que la cámara 3D puede mirar desde abajo
-const st = createStage(escena, { rx: -20, ry: -30, minRx: -70, maxRx: 35 });
+const st = crearEscenario(escena, { rx: -20, ry: -30, minRx: -70, maxRx: 35 });
 st.ortho(true); // sin perspectiva en todas las vistas
 
 // ===================== estado =====================
@@ -842,7 +842,7 @@ $('#materiales').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-cub]'); if (!b || e.button > 0) return;
   const x0 = e.clientX, y0 = e.clientY, id = b.dataset.cub, color = b.querySelector('i')?.style.background || '#cfc9bc';
   let fantasma = null;
-  const mueble = (ev) => { const r = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('[data-ref]'); const k = r && lienzo.contains(r) ? r.dataset.ref.split('|') : null; return k && k[1] === 'cubierta' ? k[0] : null; };
+  const mueble = (ev) => { const r = st.bajo(ev.clientX, ev.clientY)?.closest?.('[data-ref]'); const k = r && lienzo.contains(r) ? r.dataset.ref.split('|') : null; return k && k[1] === 'cubierta' ? k[0] : null; };
   const mover = (ev) => {
     if (!fantasma && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 5) { fantasma = document.createElement('div'); fantasma.className = 'ed-fantasma-mat ed-esfera'; fantasma.style.background = color; document.body.append(fantasma); }
     if (!fantasma) return;
@@ -918,7 +918,7 @@ $('#materiales').addEventListener('pointerdown', (e) => {
   };
   let fantasma = null;
   const destino = (ev) => {
-    const bajo = document.elementFromPoint(ev.clientX, ev.clientY);
+    const bajo = st.bajo(ev.clientX, ev.clientY);
     const celda = bajo?.closest?.('[data-tipo="celda"]'), zoc = bajo?.closest?.('[data-tipo="zocalo"]'), cara = bajo?.closest?.('[data-ref]');
     if (celda) return { m: celda.dataset.m, k: `f|${celda.dataset.col}|${celda.dataset.fila}` };
     if (zoc) return { m: zoc.dataset.m, k: 'zocalo' };
@@ -1258,7 +1258,7 @@ caja?.addEventListener('click', async (e) => {
 });
 // Arrastrar una esfera: al soltarla sobre un muro, una zona o el suelo se aplica; un clic la aplica a lo seleccionado
 function destinoAcab(ev) {
-  const bajo = document.elementFromPoint(ev.clientX, ev.clientY);
+  const bajo = st.bajo(ev.clientX, ev.clientY);
   const z = bajo?.closest?.('[data-tipo="zona-muro"]'); // vista Frente
   if (z) return z.dataset.z != null ? `muro:${z.dataset.i}:${z.dataset.z}` : `muro:${z.dataset.i}`;
   const c = bajo?.closest?.('[data-ref]'); if (!c || !lienzo.contains(c)) return null;
@@ -2738,7 +2738,7 @@ function soltarExtruir() {
 // arrastrar la misma cara elegida también extruye (sin girar la vista)
 escena.addEventListener('pointerdown', (e) => {
   if (e.button > 0 || sel?.tipo !== 'cubierta' || !sel.cara || vista !== '3d' || modulo(sel.m)?.tipo === 'esquinero') return;
-  const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]');
+  const f = st.bajo(e.clientX, e.clientY)?.closest('[data-ref]');
   const lado = { front: 'frente', back: 'atras', left: 'izq', right: 'der' }[f?.dataset.cara];
   if (f?.dataset.ref === `${sel.m}|cubierta` && lado === sel.cara) empezarExtruir(e);
 }, { capture: true });
@@ -2746,13 +2746,13 @@ escena.addEventListener('pointerdown', (e) => { toque = e.button === 0 && e.isPr
 escena.addEventListener('pointerup', (e) => {
   if (!toque || Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 5) return;
   if (v34) { // vista 3/4: abre y cierra (en la puerta giratoria, la hoja tocada da una vuelta); una placa fija, para sus luces
-    const f = document.elementFromPoint(e.clientX, e.clientY), h = /\|esq34\|giro\|([AB])$/.exec(f?.closest?.('[data-ref]')?.dataset.ref || '');
+    const f = st.bajo(e.clientX, e.clientY), h = /\|esq34\|giro\|([AB])$/.exec(f?.closest?.('[data-ref]')?.dataset.ref || '');
     if (h) { vuelta34(h[1]); return; }
     const p = f?.closest('[data-esq-anim]'); if (p) { alternar34(p.dataset.esqAnim); return; }
     tocarPlaca34(f?.closest('[data-ref]')); return;
   }
   // El motor captura el puntero al arrastrar: se busca la cara que está bajo el cursor.
-  const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]');
+  const f = st.bajo(e.clientX, e.clientY)?.closest('[data-ref]');
   const nuevo = f ? desdeRef(f.dataset.ref) : null;
   if (nuevo?.m && f.dataset.cara && nuevo.tipo !== 'tirador') { nuevo.ref = f.dataset.ref.split('|').slice(1).join('|'); nuevo.cara3d = f.dataset.cara; } // para las luces de esa placa
   if (herr.startsWith('div') && aislado) { dividir3d(e, nuevo); return; }
@@ -2816,7 +2816,7 @@ function armarBrazoEd(e, l, luego = null) {
 // Dividir | sobre una hoja del esquinero (dueño, 2026-11-28): desde donde se toca hasta el extremo de afuera queda una
 // sección (como «+ Sección en el lado», se edita como un basal) y la hoja se achica; el largo del lado no cambia.
 function dividirHojaEsq(e, m) {
-  const f = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-ref]'), i = /\|esq\|(\d+)$/.exec(f?.dataset.ref || '');
+  const f = st.bajo(e.clientX, e.clientY)?.closest('[data-ref]'), i = /\|esq\|(\d+)$/.exec(f?.dataset.ref || '');
   const cu = cuerpoDe(m), g = geoEsquinero(cu.m), fr = i ? frentesEsquinero(cu.m, g)[+i[1]] : null;
   if (!fr) { aviso('Toca una hoja del esquinero para cortarla en una sección.'); return; }
   if (fr.central && herr !== 'div-h') { // puerta compartida: Dividir | la parte en 2 puertas iguales (dueño, 2026-11-29)
@@ -2863,7 +2863,7 @@ for (const ev of ['pointerdown', 'pointerup', 'wheel']) botonSets.addEventListen
 botonSets.addEventListener('click', (e) => { e.stopPropagation(); mostrarSets(panelSets.hidden); });
 // Sección bajo el cursor: en Frente, la celda; en 3D, la que contiene el punto tocado (también en un hueco abierto)
 function destinoSet(ev) {
-  const bajo = document.elementFromPoint(ev.clientX, ev.clientY); if (!bajo || !lienzo.contains(bajo)) return null;
+  const bajo = st.bajo(ev.clientX, ev.clientY); if (!bajo || !lienzo.contains(bajo)) return null;
   const celda = bajo.closest('[data-tipo="celda"]');
   if (celda) {
     const m = modulo(celda.dataset.m), r = plano.getBoundingClientRect();
@@ -3232,7 +3232,7 @@ biblio.addEventListener('pointerdown', (e) => {
   const soltar = (ev) => {
     window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar);
     fantasma.remove();
-    const bajo = document.elementFromPoint(ev.clientX, ev.clientY);
+    const bajo = st.bajo(ev.clientX, ev.clientY);
     let m, ci, fi, punto = null;
     const celda = bajo?.closest?.('[data-tipo="celda"]');
     const cara = bajo?.closest?.('[data-ref]');

@@ -1530,6 +1530,7 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
   f.style.cssText = `width:${w}em;height:${d}em;border-radius:0;pointer-events:${pisoClic ? 'auto' : 'none'};background:${suelo};
     ${esp.cerrado && P.length > 2 ? `clip-path:polygon(${P.map((p) => `${((p.x - x0) / w * 100).toFixed(2)}% ${((p.z - z0) / d * 100).toFixed(2)}%`).join(',')});` : ''}
     transform: translate3d(${(x0 + x1) / 2}em, -.05em, ${(z0 + z1) / 2}em) rotateX(90deg) translate(-50%, -50%);`;
+  f._fondo = suelo;
   st.rig.prepend(f);
   // muros
   const nC = murosContorno(esp), conectado = (i, fin) => i < nC && (esp.cerrado || (fin ? i < nC - 1 : i > 0)); // los sueltos no se unen

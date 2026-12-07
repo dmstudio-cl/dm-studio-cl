@@ -33,6 +33,11 @@ const STYLE = `
 .c3-rig .c3-som { width: 100%; height: 100%; overflow: hidden; }
 .c3-som path { fill: #2b2318; opacity: .4; }
 .c3.c3-pan { touch-action: none; }
+/* con el pintor Three.js (pintor.js) las piezas siguen existiendo, pero no las compone el navegador */
+.c3.c3-pintado > .c3-rig { display: none; }
+.c3-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.c3-pines { position: absolute; left: 0; top: 0; z-index: 3; }
+.c3.c3-lamina.c3-pintado::after { z-index: 2; }
 .c3-mover { position: absolute; left: 12px; bottom: var(--c3-mover-abajo, 12px); z-index: 5; display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: 3px; }
 .c3-mover[hidden] { display: none; }
 .c3-mover button { font: 15px/1 system-ui, sans-serif; border: 1px solid rgba(236,231,221,.22); border-radius: 8px; background: rgba(11,11,13,.72); color: #ece7dd; cursor: pointer; padding: 0; }
@@ -60,6 +65,7 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
   el.prepend(rig);
 
   const faces = []; // { el, shade, n }
+  let alGrupo = null; // aviso al pintor Three.js cuando nace un grupo (los que se mueven reciben sus órdenes)
   const L = norm(light);
   let center = [0, 0, 0], fitCm = 200;
 
@@ -73,6 +79,7 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
     if (cara) f.dataset.cara = cara; // qué cara de la caja es (front, left…): sirve para extruir una cara
     f.style.width = w + 'em'; f.style.height = h + 'em';
     f.style.transform = `translate3d(${at[0]}em, ${at[1]}em, ${at[2]}em) ${rot} translate(-50%, -50%)`;
+    f._fondo = bg; // tal como se pidió: el pintor Three.js (pintor.js) lo convierte en textura
     if (bg) { f.style.background = bg; if (size) f.style.backgroundSize = size; }
     if (clip) f.style.clipPath = clip;
     if (emisiva) { f.classList.add('c3-luz'); parent.append(f); return f; } // luz: sin capa de sombra
@@ -110,6 +117,7 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
     g.className = 'c3-g';
     g.style.transform = `translate3d(${x}em, ${-y}em, ${z}em) rotateY(${ry}deg) rotateZ(${-rz}deg)`;
     parent.append(g);
+    alGrupo?.(g);
     const az = rad(-rz), cz = Math.cos(az), sz = Math.sin(az), ay = rad(ry);
     // Normal local → del padre: primero rotateZ y luego rotateY (orden de la transformación CSS)
     const local = ([nx, ny, nz]) => rotY([nx * cz - ny * sz, nx * sz + ny * cz, nz], ay);
@@ -268,6 +276,9 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
 
   return {
     box, prism, group, rig,
+    alCrearGrupo(fn) { alGrupo = fn; },
+    // Elemento bajo el cursor: con CSS, el del navegador (el pintor Three.js lo reemplaza por la pieza tocada)
+    bajo(clientX, clientY) { return document.elementFromPoint(clientX, clientY); },
     // Borra todas las piezas (para reconstruir el modelo tras un cambio en el editor).
     clear() { rig.replaceChildren(); faces.length = 0; clearTimeout(sombraPend); sombraLim = null; },
     // Bloquea el giro con el mouse/teclado (vistas fijas del editor).
