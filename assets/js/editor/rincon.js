@@ -46,20 +46,23 @@ export const BORDE_REPISA = 10;
 // La repisa de la puerta mide de fondo lo mismo que su corredera y va al ras de adelante (dueño, 2026-12-07: «más corta»):
 // así, afuera, deja libre el paso a la de la esquina, que queda este poco más corta para que no se rocen.
 const AIRE_REPISA = .5;
+const LIBRE_OCULTA = .5; // aire entre la repisa de la placa y la corredera oculta sobre la que pasa
 const BORDE_VIDEO = 5; // según el video de referencia (2026-12-02): bandejas bajas; las de la placa solo se corren de lado, sobre un riel atrás
 function geoRepisas({ n, T, esc, pue, y0, y1, Pk, s, video }) {
   // Cada nivel lleva 2 repisas EN LA MISMA LÍNEA (mismo alto): la principal (puerta) sale al frente y deja libre su lugar; la de la
   // esquina (placa) pasa de lado, sobre la corredera oculta, hasta ese lugar. La de la esquina no sale si la principal no salió.
   video = true; // una sola solución: la repisa escondida solo se corre de lado (1 par normal); las bandejas frontales llevan 1 normal + 1 oculta
   const borde = BORDE_REPISA, niv = n, paso = (y1 - y0) / niv;
-  if (paso < borde + .5) return { error: `No hay alto para ${n} repisas de borde de ${borde} cm de cada lado (quedan ${cm(paso)} cm por repisa).` };
+  if (paso < borde + 1.4) return { error: `No hay alto para ${n} repisas de borde de ${borde} cm de cada lado (quedan ${cm(paso)} cm por repisa).` };
   const fondo = r1(Pk - 2 * HOLGURA), wP = r1(pue[1] - pue[0] - 2 * HOLGURA), wE = r1(esc[1] - esc[0] - 2 * HOLGURA);
   if (Math.min(wP, wE) < 25) return { error: `Las repisas quedarían de ${cm(Math.min(wP, wE))} cm de ancho: el mínimo es 25.` };
   const corr = corredera(fondo), desde = (esc[0] + esc[1]) / 2, hasta = (pue[0] + pue[1]) / 2, shift = r1(Math.abs(hasta - desde));
   const lado = CORREDERAS.find((l) => l >= shift - .05);
   if (!lado) return { error: `El recorrido de lado (${cm(shift)} cm) pasa de la corredera más larga (60).` };
   const nivel = (i) => y0 + i * paso + (paso - borde) / 2; // la repisa mide «borde» de alto
-  const puerta = Array.from({ length: n }, (_, i) => nivel(i)), placa = puerta;
+  // la de la placa va más arriba: lo más bajo de ella (su corredera de costado) queda 5 mm sobre la oculta (dueño, 2026-12-07)
+  const oculto = borde / 2 - T / 2 - .9, sube = r1(Math.max(0, oculto + LIBRE_OCULTA - (borde / 2 - 1.8)));
+  const puerta = Array.from({ length: n }, (_, i) => nivel(i)), placa = puerta.map((y) => y + sube);
   const fondoP = r1(Math.min(fondo, corr)), fondoE = r1(Math.min(fondo, fondoP + fondo - corr - AIRE_REPISA));
   return { fondo, fondoP, fondoE, wP, wE, corr, oculta: ocultaDe(fondo), lado, shift: s * shift, paso, borde, bordeCorto: Math.floor((borde + T) * 5) / 10, video: !!video, apoyo: r1(fondo - 2 * T), placa, puerta };
 }

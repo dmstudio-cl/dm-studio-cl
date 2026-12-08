@@ -5,6 +5,7 @@ import { crearEscenario } from '../css3d/motor.js';
 import { dibujar, limites, tiradoresCliente, espacioPortal, huella, muros } from '../editor/modelo.js';
 import { geoEsquinero, animarGiro, vueltaGiro, partesInterior } from '../editor/esquinero.js';
 import { matsColores, fondoCub } from '../editor/colores.js';
+import { fisicaDe } from '../editor/fisica.js';
 import { SOL, solDeMuro, MATS_LAMINA } from '../css3d/lamina.js';
 
 // axonométrica (vista «Lámina», sin perspectiva) y el frente como una elevación recta
@@ -62,17 +63,17 @@ export function createScene(el) {
     }
     return mods;
   }
-  function modelo(s) {
+  function modelo(s, solo = soloMuebles) {
     // muebles que el cliente desmarcó en «Muebles a cotizar»: desaparecen (las cocinas de piso no se cotizan y quedan)
     const elegidos = Array.isArray(s.modulos) && s.modulos.length ? new Set(s.modulos) : null;
     const duenio = (m, i) => (m.anexo?.brazo ? m.anexo.esq : m.id || `m${i}`); // el brazo de un esquinero va con él
     const visible = (m, i) => !elegidos || m.artefacto || elegidos.has(duenio(m, i)) || !(proyecto.modulos || []).some((x) => x.id === m.id); // uno que reaparece con el tipo de esquina se ve
     return {
       espacio: espacioPortal(proyecto.espacio),
-      objetos: soloMuebles ? [] : proyecto.objetos || [], // «Solo muebles»: sin electrodomésticos ni referencias
-      modulos: conVariantes(proyecto.modulos || [], s).map((m, i) => ({ m, i })).filter(({ m, i }) => !(soloMuebles && m.artefacto) && visible(m, i)).map(({ m, i }) => ({
+      objetos: solo ? [] : proyecto.objetos || [], // «Solo muebles»: sin electrodomésticos ni referencias
+      modulos: conVariantes(proyecto.modulos || [], s).map((m, i) => ({ m, i })).filter(({ m, i }) => !(solo && m.artefacto) && visible(m, i)).map(({ m, i }) => ({
         ...m, id: m.id || `m${i}`,
-        ...(soloMuebles ? { artefactos: [] } : {}), // sin encimeras ni lavaplatos de referencia
+        ...(solo ? { artefactos: [] } : {}), // sin encimeras ni lavaplatos de referencia
         // materiales por pieza: los del estudio y encima los que eligió el cliente ("idMódulo|pieza")
         materiales: { ...leerJSON(m.materiales), ...Object.fromEntries(Object.entries(s.materiales || {}).filter(([k]) => k.startsWith(`${m.id || `m${i}`}|`)).map(([k, v]) => [k.slice(k.indexOf('|') + 1), v])) },
         x: +m.x || 0, z: +m.z || 0, elevacion: +m.elevacion || 0, rotacion: +m.rotacion || 0,
@@ -81,8 +82,77 @@ export function createScene(el) {
       })),
     };
   }
+  // ----- física de las aperturas (dueño, 2026-12-07): cada puerta, cajón o repisa se detiene antes de tocar otra pieza,
+  // del mismo mueble o de otro; lo que queda detrás de una puerta no sale mientras esté cerrada (fisica.js)
+  let fis = null; // las piezas del mueble enfocado como sólidos; se arma al primer toque
+  const PASO = 700; // ms entre un movimiento y el que depende de él
+  // la cocina real: «Solo muebles» y «Muros» ocultan cosas, pero no dejan de estorbar
+  const solidos = () => (fis ||= fisicaDe(modelo(sel, false), foco.id, mats(sel)));
+  const sinPaso = (k) => k.replace(/#2$/, '');
+  const abertura = (k) => (foco.abiertos.includes(k) ? foco.t[k] ?? 1 : 0);
+  const estado = () => new Map(solidos().claves.map((k) => [k, abertura(k)]));
+  function anotar(key, t) { // recuerda cuánto quedó abierta
+    foco.abiertos = foco.abiertos.filter((k) => k !== key);
+    if (t > 0) { foco.abiertos.push(key); foco.t[key] = t; } else delete foco.t[key];
+  }
+  // transform a una fracción del recorrido (los números de «cerrado» y «abierto» van en el mismo orden)
+  const entre = (a, b, f) => { const n = b.match(/-?[\d.]+(?:e-?\d+)?(?=em|deg)/g); let i = 0; return a.replace(/-?[\d.]+(?:e-?\d+)?(?=em|deg)/g, (v) => String(+(+v + (n[i++] - v) * f).toFixed(3))); };
+  function mover(key, t) {
+    for (const g of st.rig.querySelectorAll('[data-esq-anim]')) {
+      if (g.dataset.esqAnim !== key) continue;
+      // 2 grupos con la misma clave = un movimiento en 2 pasos (se corre de lado y después sale)
+      const segundo = g.parentElement.closest('[data-esq-anim]')?.dataset.esqAnim === key, primero = !segundo && [...g.querySelectorAll('[data-esq-anim]')].some((h) => h.dataset.esqAnim === key);
+      const f = primero ? Math.min(1, t * 2) : segundo ? Math.max(0, t * 2 - 1) : t;
+      g.style.transitionDelay = `${+(t > 0 ? g.dataset.esperaAbre : g.dataset.esperaCierra) || 0}s`;
+      g.style.transform = f <= 0 ? g.dataset.cerrado : f >= 1 ? g.dataset.abierto : entre(g.dataset.cerrado, g.dataset.abierto, f);
+    }
+  }
+  const despues = (ms, fn) => { const f = foco; setTimeout(() => { if (foco === f) fn(); }, ms); };
+  function quien(con) {
+    if (!con) return 'otra pieza';
+    if (con.an) return foco.abiertos.includes(sinPaso(con.an)) ? 'otra puerta o cajón abierto' : 'la puerta o cajón que tiene delante';
+    if (/^(muro|vano)/.test(con.ref)) return 'el muro';
+    if (con.ref.startsWith('obj') || modeloActual.modulos.find((m) => m.id === con.mod)?.artefacto) return 'un electrodoméstico';
+    return solidos().propios.has(con.mod) ? 'una pieza del mismo mueble' : 'el mueble de al lado';
+  }
+  // abre o cierra una parte; devuelve el aviso si no llega al final
+  function alternarFisico(key, prof = 0) {
+    if (!foco.abiertos.includes(key)) {
+      const r = solidos().limite(key, 0, 1, estado());
+      if (r.t < .03) return `No se abre: tocaría ${quien(r.con)}.`;
+      anotar(key, r.t); mover(key, r.t);
+      return r.t < .97 ? `Se detiene antes de tocar ${quien(r.con)}.` : '';
+    }
+    const r = solidos().limite(key, abertura(key), 0, estado()), otra = r.con?.an && sinPaso(r.con.an);
+    if (r.t > .03 && otra && foco.abiertos.includes(otra) && prof < 6) { // primero se guarda lo que estorba
+      alternarFisico(otra, prof + 1);
+      anotar(key, 0); despues(PASO, () => mover(key, 0));
+      return '';
+    }
+    anotar(key, 0); mover(key, 0);
+    return '';
+  }
+  // «Abrir todo» / «Cerrar todo»: por turnos, primero lo que está libre y después lo que esperaba
+  function todosFisico(abrir) {
+    const F = solidos(), est = estado(), fin = abrir ? 1 : 0;
+    let pend = F.claves.filter((k) => (abrir ? !foco.abiertos.includes(k) : foco.abiertos.includes(k))), ronda = 0;
+    const plan = (k, t) => { anotar(k, t); est.set(k, t); if (ronda) despues(ronda * PASO, () => mover(k, t)); else mover(k, t); };
+    while (pend.length && ronda < 8) {
+      const sigue = [];
+      for (const k of pend) { const r = F.limite(k, est.get(k), fin, est); if (Math.abs(r.t - fin) < .03) plan(k, fin); else sigue.push(k); }
+      if (sigue.length === pend.length) break;
+      pend = sigue; ronda++;
+    }
+    let quedan = 0;
+    for (const k of pend) { // lo que no llega al final: hasta donde alcance
+      if (!abrir) { plan(k, 0); continue; }
+      const r = F.limite(k, 0, 1, est); if (r.t > .1) plan(k, r.t); else quedan++;
+    }
+    return quedan ? `${quedan === 1 ? 'Una parte queda cerrada' : `${quedan} partes quedan cerradas`}: tocaría${quedan === 1 ? '' : 'n'} otra pieza.` : '';
+  }
   function build() {
     modeloActual = modelo(sel);
+    fis = null;
     dibujar(st, modeloActual, { capas: { muros: roomVisible, cantoMuro: false }, mats: mats(sel), sel: piezaSel, interior: foco, abrir: foco }); // el cliente no ve el borde superior de los muros
     if (foco) { // con un mueble enfocado, lo demás queda tenue y no toma los toques (no lo tapa ni se lleva el clic)
       animarGiro(st.rig, foco.abiertos.includes('auto')); // la puerta giratoria enfocada gira sola
@@ -91,6 +161,7 @@ export function createScene(el) {
       const juntos = [foco.id, ...modeloActual.modulos.filter((x) => raiz(x) === de).map((x) => x.id)];
       for (const f of st.rig.querySelectorAll('.c3-f[data-ref]')) { const r = f.dataset.ref; if (!juntos.some((i) => r.startsWith(`${i}|`)) && !r.startsWith('muro|') && !r.startsWith('vano|')) f.classList.add('c3-tenue'); }
     }
+    if (foco) for (const [k, t] of Object.entries(foco.t)) if (t < 1) mover(k, t); // lo que quedó a medio abrir
     sombras();
     listeners.forEach((fn) => fn());
   }
@@ -191,7 +262,7 @@ export function createScene(el) {
     enfocar(id) {
       const m = modeloActual?.modulos.find((x) => x.id === id); if (!m) return;
       const esq = m.tipo === 'esquinero' ? geoEsquinero(m) : null;
-      foco = { id, abiertos: esq?.sol === '1' ? ['auto'] : [] }; zoom = 1;
+      foco = { id, abiertos: esq?.sol === '1' ? ['auto'] : [], t: {} }; zoom = 1;
       build();
       const f = marcoDe(m), r = +m.rotacion || 0;
       st.resetPan(); volarA(f.c, f.size);
@@ -209,18 +280,21 @@ export function createScene(el) {
       if (!foco) return;
       const m = modeloActual.modulos.find((x) => x.id === foco.id);
       if (hoja) { foco.abiertos = foco.abiertos.filter((k) => k !== 'auto'); vueltaGiro(st.rig, hoja, m?.esquina === 'izq'); return; } // puerta giratoria: una vuelta
-      const abierto = !foco.abiertos.includes(key);
-      foco.abiertos = abierto ? [...foco.abiertos, key] : foco.abiertos.filter((k) => k !== key);
-      if (key === 'auto') { animarGiro(st.rig, abierto); return; }
-      for (const g of st.rig.querySelectorAll('[data-esq-anim]')) if (g.dataset.esqAnim === key) g.style.transform = abierto ? g.dataset.abierto : g.dataset.cerrado;
+      if (key === 'auto' || key === 'giro') { // la puerta giratoria todavía no se revisa
+        const abierto = !foco.abiertos.includes(key);
+        anotar(key, abierto ? 1 : 0);
+        if (key === 'auto') animarGiro(st.rig, abierto); else mover(key, abierto ? 1 : 0);
+        return;
+      }
+      return alternarFisico(key);
     },
     // abrir o cerrar todo lo del mueble enfocado
     todos(abrir) {
       if (!foco) return;
-      const claves = [...new Set([...st.rig.querySelectorAll('[data-esq-anim]')].map((g) => g.dataset.esqAnim))].filter((k) => k !== 'giro');
-      foco.abiertos = abrir ? claves : [];
       animarGiro(st.rig, false);
-      for (const g of st.rig.querySelectorAll('[data-esq-anim]')) g.style.transform = abrir && g.dataset.esqAnim !== 'giro' ? g.dataset.abierto : g.dataset.cerrado;
+      foco.abiertos = foco.abiertos.filter((k) => k !== 'auto');
+      if (foco.abiertos.includes('giro')) { anotar('giro', 0); mover('giro', 0); }
+      return todosFisico(abrir);
     },
     nombreFoco() { return foco && modeloActual.modulos.find((x) => x.id === foco.id)?.nombre || ''; },
     partesEsquinero() { const m = foco && modeloActual.modulos.find((x) => x.id === foco.id); return m?.tipo === 'esquinero' ? partesInterior(m).filter((p) => p.key !== 'giro') : []; },

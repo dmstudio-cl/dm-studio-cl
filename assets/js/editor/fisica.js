@@ -24,7 +24,7 @@ const nada = () => {};
 const falsoEl = () => ({ style: {}, dataset: {}, classList: { add: nada, remove: nada, toggle: nada }, append: nada, prepend: nada, appendChild: nada, setAttribute: nada, querySelectorAll: () => [], querySelector: () => null, animate: () => ({ cancel: nada }) });
 const leerTf = (t) => { const m = /translate3d\(([-\d.e]+)em, ([-\d.e]+)em, ([-\d.e]+)em\) rotateY\(([-\d.e]+)deg/.exec(t || ''); return m ? { x: +m[1], y: -m[2], z: +m[3], ry: +m[4] } : { x: 0, y: 0, z: 0, ry: 0 }; };
 
-function escenario(modelo, abrirId, mats) {
+function escenario(modelo, abrirId, mats, fabricacion = true) {
   const obra = { cuerpos: [], anims: new Map(), ids: new Set(modelo.modulos.map((m) => m.id)), actual: '' };
   const caja = (M, o, nodo) => {
     const { w, h, d, x = 0, y = 0, z = 0, tex, emisiva = false, ref = '' } = o;
@@ -66,7 +66,7 @@ function escenario(modelo, abrirId, mats) {
   let k = 0; // el módulo que se está dibujando (para las cajas sin ref): modelo.js crea un grupo en su posición, en orden
   Object.assign(raiz, { clear: nada, rig: falsoEl(), group: (o = {}) => { const m = modelo.modulos[k]; if (m && +o.x === +m.x && +o.y === +m.elevacion && +o.z === +m.z && (+o.ry || 0) === +m.rotacion) { obra.actual = m.id; k++; } return grupo(o); } });
   const abrir = { id: abrirId, abiertos: [] };
-  dibujar(raiz, modelo, { capas: { muros: true, cantoMuro: false }, mats, interior: abrir, abrir, fabricacion: true });
+  dibujar(raiz, modelo, { capas: { muros: true, cantoMuro: false }, mats, interior: abrir, abrir, fabricacion });
   return obra;
 }
 
@@ -101,18 +101,21 @@ function transformar(obra, an, t, est) {
 }
 const donde = (obra, b, t, est) => (b.an ? por(transformar(obra, obra.anims.get(b.an), t, est), b.M) : b.M);
 
-function barrido(ctx, key, est, corre = null) {
+// Barre el movimiento `key` desde t0 hasta t1 (0 cerrado, 1 abierto). `ctx.contacto` y `ctx.holgura` (portal): se detiene
+// antes de tocar, sin meterse en nada; sin ellos (revisor del editor) tolera medio centímetro.
+function barrido(ctx, key, est, corre = null, t0 = 0, t1 = 1) {
   const { obra, modulos, unidad } = ctx;
-  const mias = obra.cuerpos.filter((b) => sinPaso(b.an) === key); if (!mias.length) return { t: 1 };
+  const mias = obra.cuerpos.filter((b) => sinPaso(b.an) === key); if (!mias.length) return { t: t1 };
   const mod = (id) => modulos.get(id), mio = mias[0].mod;
   const juntos = (a, b) => unidad(a) === unidad(b) || mod(unidad(a))?.union?.con === unidad(b);
   const pos = (t) => mias.map((b) => obb(donde(obra, b, t, est), b.h));
-  const A0 = pos(0), A1 = pos(1), otros = [];
+  const A0 = pos(t0), A1 = pos(t1), otros = [];
   for (const o of obra.cuerpos) {
     if (sinPaso(o.an) === key) continue;
+    // en el space corner todo se revisa (con sus soportes verticales ya no se rozan). En los demás,
     // las piezas de un mismo esquinero (con su brazo) vienen hechas para moverse juntas: sin ingletes en el modelo se rozan
     // (salvo entre el brazo y su esquinero cuando la otra también se mueve: ahí sí se pueden topar)
-    if (o.mod && mod(unidad(o.mod))?.tipo === 'esquinero' && juntos(o.mod, mio) && !(o.an && !!mod(o.mod)?.anexo?.brazo !== !!mod(mio)?.anexo?.brazo)) continue;
+    if (o.mod && mod(unidad(o.mod))?.tipo === 'esquinero' && mod(unidad(o.mod)).solucion !== '3' && juntos(o.mod, mio) && !(o.an && !!mod(o.mod)?.anexo?.brazo !== !!mod(mio)?.anexo?.brazo)) continue;
     const O = obb(donde(obra, o, est.get(sinPaso(o.an)) || 0, est), o.h);
     if (corre && !(o.mod && ctx.propios.has(o.mod))) O.c = [O.c[0] + corre[0], O.c[1] + corre[1], O.c[2] + corre[2]];
     const cerca = mias.some((b, i) => {
@@ -121,27 +124,40 @@ function barrido(ctx, key, est, corre = null) {
     });
     if (cerca) otros.push({ o, O });
   }
-  const ignorar = new Set(); // lo que ya se cruza al partir es parte del diseño (bisagras, tarugos)
-  for (const { o, O } of otros) if (A0.some((a) => cruce(a, O) > TOL)) ignorar.add(o);
+  const ignorar = new Set(), tope = new Map(); // lo que ya se cruza al partir es parte del diseño (bisagras, tarugos)
+  for (const { o, O } of otros) {
+    const ya = Math.max(...A0.map((a) => cruce(a, O)));
+    if (ya > TOL) ignorar.add(o); else tope.set(o, ctx.contacto == null ? TOL : ya + ctx.contacto); // no puede meterse más de lo que ya está
+  }
   const n = [0, 0, 0];
   const choque = (t, tp) => {
     const cs = pos(t), ps = pos(tp);
     for (const { o, O } of otros) {
       if (ignorar.has(o)) continue;
-      for (let i = 0; i < cs.length; i++) if (cruce(cs[i], O, n) > TOL) {
+      for (let i = 0; i < cs.length; i++) if (cruce(cs[i], O, n) > tope.get(o)) {
         const v = resta(cs[i].c, ps[i].c), l = Math.hypot(...v);
         if (l < 1e-6 || punto(v, n) > .25 * l) return o; // solo cuenta si se está metiendo, no si se separa
       }
     }
     return null;
   };
-  let antes = 0;
-  for (let i = 1; i <= PASOS; i++) {
-    const t = i / PASOS, c = choque(t, antes);
-    if (c) { let lo = antes, hi = t, con = c; for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2, cm = choque(m, lo); if (cm) { hi = m; con = cm; } else lo = m; } return { t: lo, con }; }
+  // cuánto recorre lo que se mueve: los pasos son de medio centímetro, para no saltarse un canto o un tablero delgado
+  let largo = 0, ant = A0;
+  for (let s = 1; s <= 8; s++) { const ps = pos(t0 + (t1 - t0) * s / 8); largo += Math.max(...ps.map((p, i) => Math.hypot(...resta(p.c, ant[i].c)))); ant = ps; }
+  const an = obra.anims.get(key); if (Math.abs(an.a.ry - an.c.ry) > 1) largo *= 2; // al girar, el canto libre recorre el doble que el centro
+  const pasos = Math.min(400, Math.max(PASOS, Math.ceil(largo / .5)));
+  const frenar = (t) => { // retrocede lo justo para quedar a `holgura` cm de lo que iba a tocar
+    if (!ctx.holgura) return t;
+    const atras = ctx.holgura / Math.max(largo, 1) * Math.abs(t1 - t0);
+    return t1 > t0 ? Math.max(t0, t - atras) : Math.min(t0, t + atras);
+  };
+  let antes = t0;
+  for (let i = 1; i <= pasos; i++) {
+    const t = t0 + (t1 - t0) * i / pasos, c = choque(t, antes);
+    if (c) { let lo = antes, hi = t, con = c; for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2, cm = choque(m, lo); if (cm) { hi = m; con = cm; } else lo = m; } return { t: frenar(lo), con }; }
     antes = t;
   }
-  return { t: 1 };
+  return { t: t1 };
 }
 
 // Abre primero lo que esté delante en el mismo mueble (una repisa no sale sin abrir su puerta)
@@ -226,6 +242,17 @@ export function revisarModulo(modelo, id, mats = {}) {
     fallas.push(f);
   }
   return { partes: claves.length, fallas };
+}
+
+// Aperturas en vivo del portal (dueño, 2026-12-07): ninguna pieza toca a otra, ni del mismo mueble ni de otro.
+export function fisicaDe(modelo, id, mats = {}) {
+  const modulos = new Map(modelo.modulos.map((m) => [m.id, m]));
+  const unidad = (x) => modulos.get(x)?.anexo?.esq || x;
+  const raiz = unidad(id), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
+  const obra = escenario(modelo, id, mats, false); // lo mismo que ve el cliente (sin el detalle de fabricación)
+  const ctx = { obra, modulos, unidad, propios, deClave: raiz, contacto: .05, holgura: .3 };
+  const claves = [...obra.anims.keys()].filter((k) => !k.endsWith('#2') && k !== 'giro' && obra.cuerpos.some((b) => sinPaso(b.an) === k));
+  return { claves, propios, limite: (key, t0, t1, est = new Map()) => (claves.includes(key) ? barrido(ctx, key, est, null, t0, t1) : { t: t1 }) };
 }
 
 export function textoFalla(f) {

@@ -13,16 +13,20 @@ import { marcoZocaloL, pinturaZocalo, piezaPlacaZocalo, cantosPlacaZocaloL, NOMB
 
 const LUZ = .3, CHOL = .3, SOPORTE = 10, PINO_E = 2, VUELO = 6, CT = 3.8;
 const AIRE_GIRO = .5; // puerta giratoria: aire en la punta de cada hoja contra el costado (dueño, 2026-11-25)
+export const PASA_BANDEJA = 3; // puerta giratoria (dueño, 2026-12-07): cada hoja sale esto por fuera de la bandeja
+// Space corner (dueño, 2026-12-07): las puertas parten 1,5 cm más allá del frente del cajón, sobre el canto de la división
+// diagonal (la compartida cuelga de ella con bisagras de 45°); más pegadas, el cajón no sale en diagonal sin tocarlas
+export const PUERTA_DESDE = 1.5;
 const CORREDERAS_ESQ = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm), los mismos de despiece.js
 
 // Las 5 soluciones de esquina (nombres del dueño). lado = largo sugerido de cada lado más allá del fondo del otro.
 // Precio (dueño, 2026-11-25): todos los esquineros se cobran como un basal (factor normal) más sus herrajes.
 export const SOLUCIONES = {
-  '1': { nombre: 'Puerta giratoria', ayuda: 'Puerta en L unida a 2 bandejas de ¾ de círculo que giran sobre 2 platos (abajo y arriba). Cierre con retenes magnéticos, sin bisagras. Las 2 hojas son iguales (por defecto, la más grande que deja el fondo más corto) y la bandeja llega a 1 cm de los costados.', lado: 32, hojas: [30, 60], hojasIguales: true },
+  '1': { nombre: 'Puerta giratoria', ayuda: 'Puerta en L unida a 2 bandejas de ¾ de círculo que giran sobre 2 platos (abajo y arriba). Cierre con retenes magnéticos, sin bisagras. Las 2 hojas son iguales (por defecto, la más grande que deja el fondo más corto) y la bandeja es 3 cm más corta que cada hoja desde donde se juntan. Lo que sobre de un lado va en puertas o cajones.', lado: 32, hojas: [30, 60], hojasIguales: true },
   '2a': { nombre: 'Puertas con repisa fija en L', ayuda: '2 puertas independientes con bisagras de 165° cierre suave (2 si la hoja mide 30 cm, 3 si es más ancha) y una repisa fija en L (se pide rectangular; el calado se corta en el taller). Cada hoja puede medir de 30 a 60 cm.', lado: 32, hojas: [30, 60] },
   '2b': { nombre: 'Puertas con repisas intercaladas', ayuda: '2 puertas independientes con bisagras de 165° cierre suave (2 si la hoja mide 30 cm, 3 si es más ancha) y 2 repisas rectas, una por muro, a distinta altura. Cada hoja puede medir de 30 a 60 cm.', lado: 32, hojas: [30, 60] },
   '2c': { nombre: 'Puerta doble plegable', ayuda: '2 hojas unidas en el rincón que forman la L y se pliegan juntas: una va al costado del mueble con bisagras de 165° y la otra se une a ella con bisagras de plegado; lleva un solo tirador en la segunda. Repisas fijas en L. Cada hoja puede medir de 30 a 60 cm.', lado: 32, hojas: [30, 60] },
-  '3': { nombre: 'Cajón space corner', ayuda: 'Cajones con frente en flecha que salen en diagonal y terminan en punta atrás. A los lados, compartimentos en trapecio rectángulo con puerta (bisagras semicurvas, de 35 a 60 cm) y repisa; sus lados en diagonal llevan, por el otro lado, las correderas.', lado: 82, niveles: true, frenteCajon: true, hojas: [35, 60] },
+  '3': { nombre: 'Cajón space corner', ayuda: 'Cajones con frente en flecha que salen en diagonal y terminan en punta atrás. A los lados, compartimentos en trapecio rectángulo con puerta (bisagras semicurvas, de 35 a 60 cm) y repisa; sus lados en diagonal llevan, por el otro lado, las correderas. Cada puerta parte 1,5 cm más allá del frente del cajón, para que el cajón salga sin tocarla.', lado: 83.5, niveles: true, frenteCajon: true, hojas: [35, 60] },
   '4': { nombre: 'Cajones pivotantes', ayuda: '2 filas de cajones, una por lado, que giran hacia afuera, cada fila en su eje vertical de barra de acero de 3/4".', lado: 32, niveles: true },
 };
 // Soluciones que se ofrecen en el panel (las claves numéricas se ordenarían solas primero). El tipo 4, cajones
@@ -105,7 +109,24 @@ export function geoEsquinero(m) {
   // trasera de cada lado: cholguán 3 mm o melamina 15 mm, las dos por detrás (dueño, 2026-11-30). trA: grosor
   // de la del lado 1 (muro de atrás, z = 0); trB: la del lado 2 (muro del costado, x = W)
   const melA = m.trasera_a === 'melamina', melB = m.trasera_b === 'melamina', trA = melA ? T : CHOL, trB = melB ? T : CHOL;
-  return { m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, bra, brb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? 7 : 1, X: (x) => (izq ? W - x : x) };
+  // puerta giratoria: las 2 hojas iguales (la que deja el lado más corto y el fondo más corto); lo que sobra de cada lado
+  const libreA = W - fb - T - AIRE_GIRO - (ana ? ana - T : 0), libreB = L - fa - T - AIRE_GIRO - (anb ? anb - T : 0);
+  const hg = Math.round(Math.min(libreA, libreB, Math.max(20, Math.min(60, Math.floor(Math.min(fa, fb) - 1)))) * 10) / 10;
+  const restA = sol === '1' ? Math.max(0, libreA - hg) : 0, restB = sol === '1' ? Math.max(0, libreB - hg) : 0;
+  return { hg, restA, restB, m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, bra, brb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? 7 : 1, X: (x) => (izq ? W - x : x) };
+}
+
+// Tapas fijas junto a la puerta giratoria (dueño, 2026-12-07): son una advertencia del módulo que decide el estudio;
+// el proyecto no se publica sin confirmarla. m.tapa_ok_a / b = ancho confirmado: si la medida cambia, se pregunta de nuevo.
+// Cada una: { l, n, ancho, ok, sinTapa (largo del lado sin sobrante), conSeccion (largo para que quepa una sección, o 0) }
+export function tapasFijas(m) {
+  if (m.tipo !== 'esquinero' || m.solucion !== '1') return [];
+  const g = geoEsquinero(m), r = (v) => Math.round(v * 10) / 10;
+  return frentesEsquinero(m, g).filter((f) => f.clase === 'tapa').map((f) => {
+    const l = f.lado === 'A' ? 'a' : 'b', largo = l === 'a' ? g.W : g.L, resto = l === 'a' ? g.restA : g.restB, ancho = r(f.corte);
+    const cabeSeccion = !g.aereo && !g[`an${l}`] && m.union?.lado !== l;
+    return { l, n: l === 'a' ? 1 : 2, ancho, ok: Math.abs(+m[`tapa_ok_${l}`] - ancho) < .15, sinTapa: r(largo - resto), conSeccion: cabeSeccion ? Math.ceil((largo + 25 - g.T - resto) * 2) / 2 : 0 };
+  });
 }
 
 // Contorno en planta (cuerpo + frentes) en coordenadas locales del mueble
@@ -130,7 +151,7 @@ export function frentesPlanta(m) {
 export function bandejaGiratoria(g) {
   const cx = g.xb, cz = g.fa, fMin = Math.min(g.fa, g.fb);
   const libre = Math.min(cx - (g.ana || g.T), g.L - (g.anb || g.T) - cz, cz - g.trA, g.W - g.trB - cx); // con sección, hasta su costado; atrás, hasta cada trasera
-  return { cx, cz, r: Math.max(5, Math.floor((libre - 1) * 10) / 10) };
+  return { cx, cz, r: Math.max(5, Math.floor(Math.min(g.hg - PASA_BANDEJA, libre - 1) * 10 + 1e-6) / 10) };
 }
 // Distancias del borde de la bandeja giratoria a las caras interiores (cm): laterales (costados) y traseras (cholguán)
 export function holgurasBandeja(g, b = bandejaGiratoria(g)) {
@@ -182,8 +203,11 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
     const c3 = { ancho: 2, alto: 1 };
     // en la punta, 5 mm de aire contra el costado (dueño, 2026-11-25): al girar, la puerta pasa a unos 4,7 mm de él
     const oA = g.ana ? g.ana - T : 0, oB = g.anb ? g.anb - T : 0; // con sección (dueño, 2026-11-28): la hoja parte en su costado
-    hoja('A', [T + AIRE_GIRO + oA, xb - T], 'puerta', 'Puerta en L, hoja del lado 1 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's0' }, { corte: xb - T - AIRE_GIRO - oA, cantos: c3, tope: 's1' }, yb, yt);
-    hoja('B', [fa, L - T - AIRE_GIRO - oB], 'puerta', 'Puerta en L, hoja del lado 2 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's1' }, { corte: L - T - AIRE_GIRO - fa - oB, cantos: c3, tope: 's0' }, yb, yt);
+    // lo que sobra de un lado y no alcanza para una sección (puertas o cajones) queda como tapa fija
+    if (g.restA > .5) hoja('A', [g.ana || 0, xb - g.hg - AIRE_GIRO], 'tapa', 'Tapa fija junto a la hoja del lado 1', null);
+    if (g.restB > .5) hoja('B', [fa + g.hg + AIRE_GIRO, L - (g.anb || 0)], 'tapa', 'Tapa fija junto a la hoja del lado 2', null);
+    hoja('A', [xb - g.hg, xb - T], 'puerta', 'Puerta en L, hoja del lado 1 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's0' }, { corte: g.hg, cantos: c3, tope: 's1' }, yb, yt);
+    hoja('B', [fa, fa + g.hg], 'puerta', 'Puerta en L, hoja del lado 2 (inglete a 45° en el rincón; va unida a las bandejas)', { en: 's1' }, { corte: g.hg, cantos: c3, tope: 's0' }, yb, yt);
   }
   if (sol === '2a' || sol === '2b') { hoja('A', A, 'puerta', 'Puerta del lado 1', { en: 's1' }); hoja('B', B, 'puerta', 'Puerta del lado 2', { en: 's0' }); }
   if (sol === '2c') { // puerta doble plegable (dueño, 2026-11-29): un solo tirador, en la punta libre de la segunda hoja
@@ -194,15 +218,15 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
     hoja('A', A, 'cajon', `Frente de cajón pivotante ${i + 1}, lado 1`, { en: 's0', horizontal: true }, {}, y0, ya);
     hoja('B', B, 'cajon', `Frente de cajón pivotante ${i + 1}, lado 2`, { en: 's1', horizontal: true }, {}, y0, ya);
   });
-  if (sol === '3') { // frente en flecha: 2 piezas unidas a 45° en el rincón (largo hasta la punta larga del inglete)
+  if (sol === '3') { // frente en flecha: 2 piezas de parche, rectas a 90° (dueño, 2026-12-07): la del lado 1 topa contra la del 2
     // (dueño, 2026-11-25, con fotos reales) cada hoja del frente en flecha lleva su tirador (2 por cajón). El frente del
     // cajón llega hasta la división diagonal y la puerta lateral parte ahí, con 3 mm de luz (como cualquier frente).
     // Puertas laterales de 35 a 60 cm.
-    const c3 = { ancho: 2, alto: 1 }; // el canto del inglete va sin tapacanto
+    const c3 = { ancho: 2, alto: 1 }; // el canto que se pega va sin tapacanto
     const a0 = xb - ld + LUZ / 2, b1 = fa + ld - LUZ / 2;          // frente del cajón: desde la división hasta el rincón
     pisos((y0, ya, i) => {
-      hoja('A', [a0, xb - T], 'cajon', `Frente del cajón ${i + 1} en flecha, lado 1 (inglete a 45° en el rincón)`, { en: 'medio', horizontal: true }, { corte: xb - a0, cantos: c3, cajon: i }, y0, ya);
-      hoja('B', [fa, b1], 'cajon', `Frente del cajón ${i + 1} en flecha, lado 2 (inglete a 45° en el rincón)`, { en: 'medio', horizontal: true }, { corte: b1 - fa, cantos: c3, cajon: i }, y0, ya);
+      hoja('A', [a0, xb - T], 'cajon', `Frente del cajón ${i + 1}, lado 1 (recto a 90°: topa contra el del lado 2)`, { en: 'medio', horizontal: true }, { corte: xb - T - a0, cantos: c3, cajon: i }, y0, ya);
+      hoja('B', [fa, b1], 'cajon', `Frente del cajón ${i + 1}, lado 2 (recto a 90°)`, { en: 'medio', horizontal: true }, { corte: b1 - fa, cantos: c4, cajon: i }, y0, ya);
     });
     // sobre 60 cm la puerta lateral se divide en hojas iguales que abren desde el centro (dueño, 2026-11-26)
     const fijas = String(m.hojas_lateral) === '1' ? 1 : String(m.hojas_lateral) === '2' ? 2 : 0; // hojas elegidas en el panel (si no, automático)
@@ -210,7 +234,7 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
       const u = m.union;
       if (u && u.lado.toUpperCase() === lado) { // compartimento compartido (union.js): una sola puerta, la lleva el dueño
         if (!u.dueno) return;
-        const x0 = lado === 'A' ? -(+u.ext || 0) + LUZ / 2 : s0, x1 = lado === 'B' ? L + (+u.ext || 0) - LUZ / 2 : s1;
+        const x0 = lado === 'A' ? -(+u.ext || 0) + PUERTA_DESDE : s0, x1 = lado === 'B' ? L + (+u.ext || 0) - PUERTA_DESDE : s1;
         const propia = lado === 'A' ? 's1' : 's0', ajena = lado === 'A' ? 's0' : 's1'; // extremo de la diagonal propia y de la otra
         const bis = m.union_bisagra === 'otro' ? ajena : propia;
         const pieza = (de, a, b, nombre) => hoja(lado, [de, a], 'puerta', nombre, { en: b === 's0' ? 's1' : 's0' }, { central: true, bisagra: b });
@@ -224,8 +248,8 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
       const w = s1 - s0, n = fijas || Math.max(1, Math.ceil((w - .5) / 60)), h = w / n;
       for (let j = 0; j < n; j++) hoja(lado, [s0 + j * h, s0 + (j + 1) * h], 'puerta', n > 1 ? `${nom} (hoja ${j + 1} de ${n})` : nom, { en: n > 1 ? (j === 0 ? 's1' : 's0') : enUna });
     };
-    lateral('A', iA, xb - ld - LUZ / 2, 'Puerta del compartimento lateral, lado 1', 's1');
-    lateral('B', fa + ld + LUZ / 2, L - iB, 'Puerta del compartimento lateral, lado 2', 's0');
+    lateral('A', iA, xb - ld - PUERTA_DESDE, 'Puerta del compartimento lateral, lado 1', 's1');
+    lateral('B', fa + ld + PUERTA_DESDE, L - iB, 'Puerta del compartimento lateral, lado 2', 's0');
   }
   return out;
 }
@@ -235,7 +259,7 @@ export function frentesEsquinero(m, g = geoEsquinero(m), top = null) {
 export function hojasEditables(m, g = geoEsquinero(m)) {
   const s = SOLUCIONES[g.sol]; if (!s?.hojas) return null;
   const fr = frentesEsquinero(m, g).filter((f) => f.clase === 'puerta'), A = fr.find((f) => f.lado === 'A'), Bf = fr.find((f) => f.lado === 'B');
-  const extra = g.sol === '3' ? g.ld + LUZ / 2 : g.T + luzRincon(g); // lo que va entre el fondo del otro lado y la hoja
+  const extra = g.sol === '3' ? g.ld + PUERTA_DESDE : g.T + luzRincon(g); // lo que va entre el fondo del otro lado y la hoja
   const iA = g.ana ? g.ana + LUZ : m.vecino_a ? LUZ : 0, iB = g.anb ? g.anb + LUZ : m.vecino_b ? LUZ : 0; // luz contra la puerta del basal vecino (agrupado) o del anexo
   const nA = Math.max(1, fr.filter((f) => f.lado === 'A').length), nB = Math.max(1, fr.filter((f) => f.lado === 'B').length); // hojas de la puerta lateral
   if (s.hojasIguales) { // puerta giratoria: cada lado = fondo del otro lado + lateral + 5 mm de aire + la hoja (iguales)
@@ -295,6 +319,11 @@ export function placaTrapecios(g, rt = repisasTrapecio(g)) {
   const t = A || B; return t ? { ancho: t.largo, prof: t.prof, n: 1 } : null;
 }
 
+const HOLGURA_CORREDERA = 1.25; // por lado, la misma de todos los cajones
+// Alto de la caja de cada cajón (igual en el 3D y en el despiece): sobre la base o desde el canto de abajo de su frente;
+// termina 2 cm bajo el soporte (el de arriba) o bajo el canto de su frente (los demás)
+export const cajaAlto = (g, fr, arriba) => { const piso = Math.max(fr.y0, g.Z + g.T), tope = (arriba ? g.H - SOPORTE : fr.y1) - 2; return { piso, alto: Math.max(6, tope - piso) }; };
+
 // Cajón space corner (tipo 3) en planta, con el rincón a la derecha. El cajón sale en diagonal (45°) por un pasillo
 // entre 2 divisiones diagonales que parten donde termina el frente de cada lado. Caja: frente en flecha (2 piezas a
 // 45°), 2 laterales diagonales, 2 traseras en flecha (una por muro, juntas en la punta del rincón) y fondo.
@@ -302,11 +331,12 @@ export function cajonSpaceCorner(g) {
   const { T, W, fa, fb, xb, ld } = g, holgura = 2; // la punta queda 2 cm antes de los fondos, como un cajón normal
   const pa = [xb - ld, fa], pb = [xb, fa + ld];                 // donde parte cada división (en la línea del cuerpo)
   const zb = g.trA + holgura, xk = W - g.trB - holgura;            // traseras: a lo largo del muro 1 (z = zb) y del muro 2 (x = xk)
+  const corre = (HOLGURA_CORREDERA + T / 2) * Math.SQRT2; // cada lateral va 1,25 cm adentro de su división (corredera)
   const latA = Math.SQRT2 * (fa - zb), latB = Math.SQRT2 * (fb - g.trB - holgura); // laterales (diagonal)
-  const trasA = fb + ld - fa, trasB = fa + ld - fb;              // traseras en flecha
+  const trasA = fb + ld - fa - corre, trasB = fa + ld - fb - corre;             // traseras en flecha
   const divA = Math.SQRT2 * (fa - g.trA), divB = Math.SQRT2 * (fb - g.trB); // divisiones diagonales hasta las traseras
-  const fondo = [xk - pa[0], pb[1] - zb];                        // rectángulo que contiene el fondo (se corta en el taller)
-  return { pa, pb, zb, xk, latA, latB, trasA, trasB, divA, divB, fondo, pasillo: Math.SQRT2 * ld };
+  const fondo = [xk - pa[0] - corre, pb[1] - corre - zb];                        // rectángulo que contiene el fondo (se corta en el taller)
+  return { pa, pb, la: [pa[0] + corre, pa[1]], lb: [pb[0], pb[1] - corre], zb, xk, latA, latB, trasA, trasB, divA, divB, fondo, pasillo: Math.SQRT2 * ld };
 }
 
 // Zócalo en L de 6 tablas de pino con los retiros de un zócalo normal (5 adelante, 4 + 0,3 atrás, 2 en los extremos).
@@ -556,6 +586,8 @@ function dibujarInterior(G, m, g, o, top) {
       gr.box({ w: d, h: 1.5, d, x: 0, y, z: 0, tex: { bg: (propio('esq|bandeja') || MC).bg, clip }, ref: `${ref('giro')}|bandeja`, caras: ['top'] });
     }
     fr.forEach((f, i) => { // cada hoja con su ref: el clic en una la hace dar la vuelta hacia el otro lado
+      if (f.clase === 'tapa') { const y0 = f.y0 + .15, y1 = f.y1 - .15; // quieta: no gira
+        if (f.lado === 'A') est(f.s0, f.s1, y0, y1, fa, fa + T, MF(i)); else est(xb - T, xb, y0, y1, f.s0, f.s1, MF(i)); return; }
       if (f.lado === 'A') caja(gr, g.X(f.s0 + .15) - cx, g.X(f.s1) - cx, f.y0 + .15, f.y1 - .15, fa - b.cz, fa + T - b.cz, MF(i), `${ref('giro')}|A`);
       else caja(gr, g.X(xb - T) - cx, g.X(xb) - cx, f.y0 + .15, f.y1 - .15, f.s0 - b.cz, f.s1 - .15 - b.cz, MF(i), `${ref('giro')}|B`);
       dibujarTirador(gr, m, g, o, fr, f, `${ref('giro')}|${f.lado}`, { x: cx, y: 0, z: b.cz });
@@ -603,26 +635,26 @@ function dibujarInterior(G, m, g, o, top) {
     for (let i = 0; i < g.niveles; i++) {
       const fA = fr.find((f) => f.cajon === i && f.lado === 'A'), fB = fr.find((f) => f.cajon === i && f.lado === 'B'); if (!fA || !fB) continue;
       const key = `c${i}`, gr = anim(key, { x: 0, y: 0, z: 0 }, { x: dx, y: 0, z: dz }, .9);
-      const y0 = fA.y0 + .15, y1 = fA.y1 - .15, ac = Math.max(6, y1 - y0 - 2), yb = y0 + 1;
+      const y0 = fA.y0 + .15, y1 = fA.y1 - .15, cj = cajaAlto(g, fA, i === g.niveles - 1), yb = cj.piso, ac = cj.alto;
       caja(gr, g.X(fA.s0 + .15), g.X(fA.s1), y0, y1, fa, fa + T, MF(fr.indexOf(fA)), ref(key));
       caja(gr, g.X(xb - T), g.X(xb), y0, y1, fB.s0, fB.s1 - .15, MF(fr.indexOf(fB)), ref(key));
       dibujarTirador(gr, m, g, o, fr, fA, ref(key)); dibujarTirador(gr, m, g, o, fr, fB, ref(key));
       // caja: laterales en diagonal y traseras en flecha
-      for (const [p, largo] of [[k.pa, k.latA], [k.pb, k.latB]]) {
+      for (const [p, largo] of [[k.la, k.latA], [k.lb, k.latB]]) {
         const gl = gr.group({ x: g.X(p[0] + largo / 2 / Math.SQRT2), y: 0, z: p[1] - largo / 2 / Math.SQRT2, ry: 45 * sx });
         gl.box({ w: largo, h: ac, d: T, x: 0, y: yb + ac / 2, z: 0, tex: MC, ref: ref(key) });
       }
-      caja(gr, g.X(k.pa[0] + k.latA / Math.SQRT2), g.X(k.xk), yb, yb + ac - .8, k.zb, k.zb + T, MC, ref(key));
-      caja(gr, g.X(k.xk - T), g.X(k.xk), yb, yb + ac - .8, k.zb, k.pb[1] - k.latB / Math.SQRT2, MC, ref(key));
+      caja(gr, g.X(k.la[0] + k.latA / Math.SQRT2), g.X(k.xk), yb, yb + ac - .8, k.zb, k.zb + T, MC, ref(key));
+      caja(gr, g.X(k.xk - T), g.X(k.xk), yb, yb + ac - .8, k.zb, k.lb[1] - k.latB / Math.SQRT2, MC, ref(key));
       // fondo de la caja (cholguán, con la forma en flecha) y contorno negro en el canto de arriba de la caja y los frentes
-      const zA = k.pa[0] + fa - k.zb, zB = k.pb[1] - (k.xk - xb);
-      placa(gr, [[xb, fa], [k.pa[0], fa], [zA, k.zb], [k.xk, k.zb], [k.xk, zB], [xb, k.pb[1]]], yb + .2, { bg: '#e2ddd3' }, ref(key));
+      const zA = k.la[0] + fa - k.zb, zB = k.lb[1] - (k.xk - xb);
+      placa(gr, [[xb, fa], [k.la[0], fa], [zA, k.zb], [k.xk, k.zb], [k.xk, zB], [xb, k.lb[1]]], yb + .2, { bg: '#e2ddd3' }, ref(key));
       const linea = (x0, x1, z0, z1, y) => caja(gr, g.X(x0), g.X(x1), y, y + .1, z0, z1, NEG, ref(key), { caras: ['top'] });
       linea(fA.s0 + .15, fA.s1, fa + T / 2 - .2, fa + T / 2 + .2, y1);                       // canto de arriba del frente, lado 1
       linea(xb - T / 2 - .2, xb - T / 2 + .2, fB.s0, fB.s1 - .15, y1);                       // frente, lado 2
-      linea(k.pa[0] + k.latA / Math.SQRT2, k.xk, k.zb + T / 2 - .2, k.zb + T / 2 + .2, yb + ac - .8); // traseras en flecha
+      linea(k.la[0] + k.latA / Math.SQRT2, k.xk, k.zb + T / 2 - .2, k.zb + T / 2 + .2, yb + ac - .8); // traseras en flecha
       linea(k.xk - T / 2 - .2, k.xk - T / 2 + .2, k.zb, zB, yb + ac - .8);
-      for (const [p, largo] of [[k.pa, k.latA], [k.pb, k.latB]]) { // laterales en diagonal
+      for (const [p, largo] of [[k.la, k.latA], [k.lb, k.latB]]) { // laterales en diagonal
         const gl = gr.group({ x: g.X(p[0] + largo / 2 / Math.SQRT2), y: 0, z: p[1] - largo / 2 / Math.SQRT2, ry: 45 * sx });
         gl.box({ w: largo, h: .1, d: .4, x: 0, y: yb + ac + .05, z: 0, tex: NEG, ref: ref(key), caras: ['top'] });
       }
@@ -741,8 +773,7 @@ export function despieceEsquinero(m, ctx) {
     const hF = frs.filter((fr) => fr.cajon != null && fr.lado === 'A');
     const ranura = ' (ranura 3 × 5 mm a 5 mm del borde inferior; va al frente con tarugos)';
     hF.forEach((fr, i) => {
-      const arriba = i === hF.length - 1, tope = (arriba ? H - SOPORTE : fr.y1) - 2, piso = Math.max(fr.y0, Z + T);
-      const ac = r1(Math.max(6, tope - piso)), cj = { cajon: `esq${i}` };
+      const ac = r1(cajaAlto(g, fr, i === hF.length - 1).alto), cj = { cajon: `esq${i}` };
       add('esq|caja', `Cajón ${i + 1}: lateral diagonal, lado 1${ranura}`, BLANCA, r1(k.latA), ac, { ancho: 1, alto: 0 }, 'tablero', cj);
       add('esq|caja', `Cajón ${i + 1}: lateral diagonal, lado 2${ranura}`, BLANCA, r1(k.latB), ac, { ancho: 1, alto: 0 }, 'tablero', cj);
       add('esq|caja', `Cajón ${i + 1}: trasera en flecha, muro 1 (8 mm más baja; 45° en la punta)`, BLANCA, r1(k.trasA), r1(ac - .8), { ancho: 1, alto: 0 }, 'tablero', cj);

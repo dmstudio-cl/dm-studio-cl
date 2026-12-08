@@ -1325,7 +1325,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             const xa = c.x0 + (c.x0 < .05 ? TC : T / 2) + 1.25, xb = c.x1 - (c.x1 > W - .05 ? TC : T / 2) - 1.25;
             const zFr = FI ? D - T : D; // la caja llega hasta la cara de atrás del frente (empotrado en la isla)
             const lc = Math.max(10, FI ? D - 2 * T - 2 : D - (tm ? T : 0) - 2), corr = CORREDERAS_M.filter((l) => l <= lc).pop() || CORREDERAS_M[0];
-            const yb = FI ? FI.y0 + .2 : (c.y0 <= Z + .05 ? Z + T : c.y0 + (divisionesH(m).some((d) => divideEn(d, c, c.y0)) ? T / 2 : 0)) + .5, yt = Math.max(yb + 6, FI ? FI.y1 - 2 : cy + fh / 2 - 2), ac = yt - yb;
+            const yb = FI ? FI.y0 + .2 : (c.y0 <= Z + .05 ? Z + T : c.y0 + (divisionesH(m).some((d) => divideEn(d, c, c.y0)) ? T / 2 : 0)) + .5, bajo = c.y1 >= H - .05 ? (m.tipo === 'base' ? 10 : m.tipo === 'aereo' ? 10 + T : 0) : 0, // el de arriba: 2 cm bajo el soporte, como el despiece
+              yt = Math.max(yb + 6, FI ? FI.y1 - 2 : Math.min(cy + fh / 2, bajo ? H - bajo : Infinity) - 2), ac = yt - yb;
             const gr = grupoMovil(G, ref, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: corr }, .8, abiertos), NEG = { bg: '#141210' };
             gr.box({ w: FI ? FI.x1 - FI.x0 : fw, h: hh, d: T, x: FI ? (FI.x0 + FI.x1) / 2 : c.x, y: yy, z: FI ? D - T / 2 : zf, tex: MF, ref });
             const z0 = zFr - lc, bx = (x0, x1, y0, y1, za, zb, tex = M.cuerpo, extra = {}) => gr.box({ w: x1 - x0, h: y1 - y0, d: zb - za, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (za + zb) / 2, tex, ref, ...extra });
