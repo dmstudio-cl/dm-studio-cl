@@ -8,7 +8,8 @@
 // - Luz fija respecto al espectador: al girar se recalcula el sombreado de cada cara
 //   (solo cambia la opacidad de una capa negra → no repinta texturas).
 
-import { sombrear, quitarSombras } from './lamina.js';
+import { sombrear, quitarSombras, solAjustado, LAMINA } from './lamina.js';
+
 
 const STYLE = `
 .c3 { position: relative; width: 100%; height: 100%; perspective: 1800px; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; outline: none; }
@@ -22,16 +23,16 @@ const STYLE = `
 .c3-g > * { left: 0; top: 0; transform-origin: 0 0; } /* grupos (p. ej. un tirador girado): sus caras se ubican igual que en el rig */
 /* vista «Lámina» (css3d/lamina.js): papel con grano, caras mates sin canto iluminado, sin sombras difusas, y la capa de sombra */
 .c3.c3-lamina { background-color: #d8d5ce; isolation: isolate; transition: background-color .35s ease; }
-.c3.c3-lamina::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: .5; mix-blend-mode: multiply;
+.c3.c3-lamina::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: var(--c3-grano, .5); mix-blend-mode: multiply;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .45 0 0 0 0 .42 0 0 0 0 .36 0 0 0 .9 -.18'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E"); }
 .c3.c3-lamina.c3-noche { background-color: #2a2927; }
 .c3.c3-lamina.c3-noche .c3-piso { filter: brightness(.4); } /* el piso claro también se apaga */
-.c3.c3-lamina .c3-f { box-shadow: inset 0 0 0 .12em rgba(38, 28, 18, .26); } /* junta fina y oscura entre piezas */
+.c3.c3-lamina .c3-f { box-shadow: inset 0 0 0 .12em rgba(38, 28, 18, var(--c3-junta, .26)); } /* junta fina y oscura entre piezas */
 .c3.c3-lamina .c3-floor:not(.c3-piso):not(.c3-som-piso) { display: none; }
 .c3.c3-lamina .c3-som-piso { border-radius: 0; pointer-events: none; }
 .c3-rig .c3-som, .c3-rig .c3-som * { left: 0; top: 0; transform-style: flat; pointer-events: none; }
 .c3-rig .c3-som { width: 100%; height: 100%; overflow: hidden; }
-.c3-som path { fill: #2b2318; opacity: .4; }
+.c3-som path { fill: var(--c3-som-color, #2b2318); opacity: var(--c3-som, .4); }
 .c3.c3-pan { touch-action: none; }
 /* con el pintor Three.js (pintor.js) las piezas siguen existiendo, pero no las compone el navegador */
 .c3.c3-pintado > .c3-rig { display: none; }
@@ -182,22 +183,22 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
 
   let noche = 0;
   let sol = null; // dirección de la luz fija en la habitación (vista «Lámina»); null = luz fija al espectador (dibujo técnico)
-  // sombras proyectadas: se calculan un momento después de dibujar (el cambio se ve al instante) y se rehacen cuando
-  // termina de moverse una puerta o un cajón
+  // sombras proyectadas: se calculan un momento después de dibujar (el cambio se ve al instante). Abrir una puerta o un
+  // cajón no las rehace
   let sombraPend = 0, sombraLim = null;
   function sombras(limites, espera = 60) {
     clearTimeout(sombraPend); sombraLim = limites; if (!sol) return;
-    sombraPend = setTimeout(() => { if (sol) sombrear(rig, faces.map((f) => f.el), limites, sol); }, espera);
+    sombraPend = setTimeout(() => { if (sol) sombrear(rig, faces.map((f) => f.el), limites, solAjustado(sol)); }, espera);
   }
-  rig.addEventListener('transitionend', (e) => { if (e.propertyName === 'transform' && e.target !== rig && sombraLim) sombras(sombraLim); });
+  if (typeof addEventListener === 'function') addEventListener('lamina-ajuste', () => { for (const f of faces) f.o = null; shadeAll(); if (sombraLim) sombras(sombraLim, 120); });
   function shadeAll() {
-    const ax = rad(angX()), ay = rad(angY());
+    const ax = rad(angX()), ay = rad(angY()), s = sol && solAjustado(sol);
     for (const f of faces) {
       const n = rotX(rotY(f.n, ay), ax);
       if (n[2] < -0.02) continue; // de espaldas: el navegador no la dibuja
-      const lambert = sol ? Math.max(0, -(f.n[0] * sol[0] + f.n[1] * sol[1] + f.n[2] * sol[2])) // el sol no gira con la vista
+      const lambert = sol ? Math.max(0, -(f.n[0] * s[0] + f.n[1] * s[1] + f.n[2] * s[2])) // el sol no gira con la vista
         : Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]); // L apunta hacia la luz
-      const b = Math.min(1, sol ? .66 + .46 * lambert : ambient + diffuse * lambert) * (1 - noche); // noche: oscurece todo menos las luces
+      const b = Math.min(1, sol ? LAMINA.relleno + LAMINA.contraste * lambert : ambient + diffuse * lambert) * (1 - noche); // noche: oscurece todo menos las luces
       const o = (1 - b).toFixed(3);
       if (f.o !== o) { f.shade.style.opacity = o; f.o = o; }
     }

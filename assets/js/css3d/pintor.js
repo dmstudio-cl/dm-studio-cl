@@ -3,6 +3,7 @@
 // compone miles de capas 3D) y Three.js pinta lo mismo con una malla por módulo (más una por cada puerta o cajón que
 // se mueve). Si la tarjeta gráfica falla, se quita el lienzo y vuelve a verse el CSS.
 
+import { LAMINA } from './lamina.js';
 import * as THREE from './three.module.min.js';
 import { crearTexturas, leer, uvRepetida } from './fondos.js';
 
@@ -50,7 +51,7 @@ void main() {
   gl_FragColor = vec4(rgb, alfa);
 }`;
 
-const SOMBRA_FRAG = `void main() { gl_FragColor = vec4(0.169, 0.137, 0.094, 0.4); }`;
+const SOMBRA_FRAG = `uniform vec4 tinta; void main() { gl_FragColor = tinta; }`;
 const SOMBRA_VERT = `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
 // transform CSS de una pieza (em = cm) → matriz
@@ -133,7 +134,10 @@ export function pintar(st) {
     return m;
   }
   // sombras del sol (las calcula lamina.js): con la plantilla, dos sombras que se cruzan no se oscurecen dos veces
-  const sombraMat = (o) => new THREE.ShaderMaterial({ vertexShader: SOMBRA_VERT, fragmentShader: SOMBRA_FRAG, transparent: true, depthWrite: false, stencilWrite: true, ...o });
+  const tinta = { value: new THREE.Vector4() };
+  const entintar = () => { const n = parseInt(LAMINA.colorSombra.slice(1), 16); tinta.value.set((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, LAMINA.sombra); };
+  entintar();
+  const sombraMat = (o) => new THREE.ShaderMaterial({ vertexShader: SOMBRA_VERT, fragmentShader: SOMBRA_FRAG, uniforms: { tinta }, transparent: true, depthWrite: false, stencilWrite: true, ...o });
   const matSombra = sombraMat({ stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilFuncMask: 1, stencilWriteMask: 1, stencilZPass: THREE.ReplaceStencilOp });
   const matSombraPiso = sombraMat({ stencilRef: 2, stencilFunc: THREE.EqualStencilFunc, stencilFuncMask: 3, stencilWriteMask: 1, stencilZPass: THREE.IncrementStencilOp });
 
@@ -382,7 +386,7 @@ export function pintar(st) {
   function modo() {
     const lamina = el.classList.contains('c3-lamina');
     comun.bordeAncho.value = lamina ? .12 : .08;
-    comun.bordeColor.value.set(...(lamina ? [.149, .11, .071, .26] : [1, .925, .839, .13]));
+    comun.bordeColor.value.set(...(lamina ? [.149, .11, .071, LAMINA.junta] : [1, .925, .839, .13]));
     sucio = true; pedir();
   }
   const vigiaEl = new MutationObserver(modo);
@@ -390,6 +394,7 @@ export function pintar(st) {
   const tamano = new ResizeObserver(ajustarTamano);
   tamano.observe(el);
   st.onApply(() => { ubicarPines(); pedir(); });
+  addEventListener('lamina-ajuste', () => { entintar(); modo(); });
 
   // ---------- lo que el CSS resolvía solo: qué hay bajo el cursor y dónde cae cada punto en la pantalla
   const enRig = (r) => r.cont.world().multiply(r.M);

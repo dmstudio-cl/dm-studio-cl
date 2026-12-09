@@ -6,7 +6,7 @@ import { dibujar, limites, tiradoresCliente, espacioPortal, huella, muros } from
 import { geoEsquinero, animarGiro, vueltaGiro, partesInterior } from '../editor/esquinero.js';
 import { matsColores, fondoCub } from '../editor/colores.js';
 import { fisicaDe } from '../editor/fisica.js';
-import { SOL, solDeMuro, MATS_LAMINA } from '../css3d/lamina.js';
+import { SOL, solDeMuro, MATS_LAMINA, usarLamina } from '../css3d/lamina.js';
 
 // axonométrica (vista «Lámina», sin perspectiva) y el frente como una elevación recta
 const VISTAS = { 'tres-cuartos': [-30, -34], frente: [-2, 0], planta: [-88, 0] };
@@ -238,6 +238,7 @@ export function createScene(el) {
     setProject(p, s, cat = []) {
       proyecto = p; sel = s || {}; catalogo = cat;
       const ventana = muros(espacioPortal(p?.espacio)).find((w) => w.sol); sol = ventana ? solDeMuro(ventana.n) : SOL;
+      usarLamina(p?.espacio?.lamina); // luz y sombra que el estudio ajustó para este proyecto
       st.sol(sol);
       build(); encuadrar(); st.set(...VISTAS['tres-cuartos']);
     },

@@ -265,6 +265,20 @@ collections:
           - { label: Ancho, name: ancho, widget: number, value_type: float, required: false }
           - { label: Alto, name: alto, widget: number, value_type: float, default: 240, required: false }
           - { label: Espacio cerrado (lo define el editor), name: cerrado, widget: boolean, default: false, required: false }
+          - label: Luz y sombra (se ajusta en el editor)
+            name: lamina
+            widget: object
+            required: false
+            collapsed: true
+            fields:
+              - { label: Azimut del sol (°), name: giro, widget: number, value_type: float, required: false }
+              - { label: Elevación del sol (°), name: altura, widget: number, value_type: float, required: false }
+              - { label: Sombra proyectada, name: sombra, widget: number, value_type: float, required: false }
+              - { label: Color de la sombra, name: colorSombra, widget: string, required: false }
+              - { label: Luz de relleno, name: relleno, widget: number, value_type: float, required: false }
+              - { label: Modelado de volúmenes, name: contraste, widget: number, value_type: float, required: false }
+              - { label: Arista entre piezas, name: junta, widget: number, value_type: float, required: false }
+              - { label: Grano del papel, name: grano, widget: number, value_type: float, required: false }
           - label: Planta (puntos de la cara interior de los muros; se dibujan en el editor)
             name: puntos
             widget: list

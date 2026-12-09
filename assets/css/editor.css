@@ -119,6 +119,11 @@ body.ed { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto
 .ed-campo .u { position: relative; }
 .ed-campo .u input { padding-right: 30px; }
 .ed-campo .u::after { content: attr(data-u); position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font: .7rem var(--mono); color: var(--muted); pointer-events: none; }
+.ed-perilla { display: grid; gap: 2px; margin-top: 10px; font-size: .8rem; }
+.ed-perilla span { display: flex; justify-content: space-between; }
+.ed-perilla output { font: .72rem var(--mono); color: var(--muted); }
+.ed-perilla small { color: var(--muted); font-size: .72rem; }
+.ed-perilla input { width: 100%; accent-color: #b4322e; }
 .ed-check { display: flex; align-items: center; gap: 8px; font-size: .82rem; }
 .ed-botones { display: flex; flex-wrap: wrap; gap: 6px; }
 .ed-botones .peligro { color: var(--err); }

@@ -1,7 +1,8 @@
 // Editor de modelos CSS 3D por capas (zócalo → cuerpo → frentes → tiradores).
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { crearEscenario } from '../css3d/motor.js';
-import { SOL, solDeMuro, MATS_LAMINA } from '../css3d/lamina.js';
+import { SOL, solDeMuro, MATS_LAMINA, usarLamina } from '../css3d/lamina.js';
+import { iniciarLuz } from './luz.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
 import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
@@ -1786,10 +1787,22 @@ function render({ panel = true } = {}) {
   $('#nombre').value = modelo.nombre || '';
 }
 
+// el muro por donde entra la luz es uno solo
+function ponerMuroLuz(e, i) {
+  for (const q of [...(e.muros || []), ...(e.tramos || [])]) if (q) delete q.sol;
+  if (i != null) metaMuro(e, i).sol = true;
+}
+let luzPanel = null;
+function pintarLuz() {
+  luzPanel ||= iniciarLuz({ modelo: () => modelo, cambiar, muros: () => murosDe(modelo.espacio), ponerMuroLuz });
+  luzPanel();
+}
+
 // Vista «Lámina» del 3D, igual que en los portales (dueño, 2026-12-01): luz por el muro marcado y sombras proyectadas.
 // Frente, Planta y Abajo siguen como dibujo técnico; en la vista 3/4 por dentro no hay sombras, para ver el interior
 function ponerLamina(mv) {
   const lam = vista === '3d', ventana = lam ? murosDe(modelo.espacio).find((w) => w.sol) : null;
+  usarLamina(modelo.espacio?.lamina); pintarLuz();
   st.sol(lam ? (ventana ? solDeMuro(ventana.n) : SOL) : null);
   lienzo.classList.toggle('lamina', lam);
   if (lam && !v34) st.sombras(limites(mv, { conMuros: capas.muros }), 150); // al arrastrar, se calculan al soltar o detenerse
@@ -4219,7 +4232,7 @@ function alCambiarPanel(e) {
       if (k === 'w.largo') planta.cambiarLargo(e, s.i, v);
       if (k === 'e.alto' && v > 0) e.alto = v;
       if (k === 'e.cerrado') e.cerrado = !!v;
-      if (k === 'w.sol') { for (const q of [...(e.muros || []), ...(e.tramos || [])]) if (q) delete q.sol; if (v) metaMuro(e, s.i).sol = true; }
+      if (k === 'w.sol') ponerMuroLuz(e, v ? s.i : null);
     });
     return;
   }
