@@ -50,12 +50,14 @@ const DKEY = 'dm_demo_v1';
 const dread = () => { try { return JSON.parse(localStorage.getItem(DKEY)) || {}; } catch { return {}; } };
 const dwrite = (v) => { try { localStorage.setItem(DKEY, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 
+// [prueba local] ?modelo=prueba carga prueba-three/portal-prueba.json (fuera de git) en el ejemplo
+const urlDemo = () => `${window.DM.base}/${location.hostname === 'localhost' && new URLSearchParams(location.search).get('modelo') === 'prueba' ? 'prueba-three/portal-prueba.json' : 'assets/data/proyecto-demo.json'}`;
 export function demoApi() {
   let demoP = null, demoD = null; // proyecto de ejemplo (nombres de los muebles) y tabla de despacho
   return {
     mode: 'demo',
     async proyecto() {
-      const p = await fetch(`${window.DM.base}/assets/data/proyecto-demo.json`).then((r) => r.json());
+      const p = await fetch(urlDemo()).then((r) => r.json());
       const st = dread();
       return { ...p, seleccion: st.seleccion || p.seleccion, aprobacion: st.aprobacion || null };
     },
@@ -65,7 +67,7 @@ export function demoApi() {
       let base = 1890000;
       if (sel?.tirador && /acero|laton|latón/.test(sel.tirador)) base += 45000;
       if (sel?.cubierta && /roble|piedra/.test(sel.cubierta)) base += 120000;
-      demoP ||= fetch(`${window.DM.base}/assets/data/proyecto-demo.json`).then((r) => r.json());
+      demoP ||= fetch(urlDemo()).then((r) => r.json());
       const crudos = ((await demoP).modulos || []).map((m, i) => ({ ...m, id: m.id || `m${i}` })), area = (m) => (+m.ancho || 60) * (+m.alto || 90);
       // como el Worker: el brazo de un esquinero va con él
       const mods = crudos.filter((m) => !m.anexo?.brazo).map((m) => { const b = crudos.filter((x) => x.anexo?.brazo && x.anexo.esq === m.id); return { id: m.id, nombre: m.nombre, peso: b.reduce((s, x) => s + area(x), area(m)), ...(b.length ? { con: b.map((x) => x.id) } : {}) }; });
