@@ -206,7 +206,7 @@ export function pintar(st) {
 
   const brilloDe = (n) => { const i = n.firstElementChild; return i && i.tagName === 'I' ? 1 - (+i.style.opacity || 0) : 1; };
 
-  function malla(c, lamina, noche) {
+  function malla(c, lamina, noche, plano) {
     const pos = [], col = [], uv = [], cara = [], luz = [], sPos = [], sPiso = [];
     const porMaterial = new Map(); // material → índices
     const p = new DOMPoint();
@@ -220,7 +220,10 @@ export function pintar(st) {
       const opacidad = cl.contains('c3-tenue') ? .07 : cl.contains('c3-tenue-ed') ? .22 : cl.contains('c3-fuera') ? .28 : 1;
       const T = triangulos(r.pts);
       if (!sombraPiso) {
-        const emisiva = cl.contains('c3-luz'), bg = grilla ? '' : e._fondo, f = leer(bg);
+        const emisiva = cl.contains('c3-luz'), bg = grilla ? '' : e._fondo;
+        let f = leer(bg);
+        // «sólidos con color plano» (editor liviano, 2026-12-09): el color del material sin foto ni textura
+        if (plano && !emisiva && !grilla && (f.url || f.pintar)) f = { base: f.base[3] > 0 ? f.base : [.8, .78, .74, 1] };
         let tex = null, uvDe = () => [0, 0];
         if (f.url) { tex = texturas.repetida(f); uvDe = (u, v) => uvRepetida(f, u, v, r.w, r.h); } else if (f.pintar) { const a = texturas.pintada(f, String(bg), r.w, r.h); tex = a.t; uvDe = a.uv; }
         const calado = emisiva || grilla || (f.pintar ? f.calada : !f.url && f.base[3] < 1);
@@ -284,8 +287,8 @@ export function pintar(st) {
     texturas.depurar();
     const base = { obj: raiz.obj, world: raiz.world, caras: [] };
     recorrer(rig, base, new DOMMatrix(), false);
-    const lamina = el.classList.contains('c3-lamina'), noche = el.classList.contains('c3-noche');
-    for (const c of [base, ...conts]) malla(c, lamina, noche);
+    const lamina = el.classList.contains('c3-lamina'), noche = el.classList.contains('c3-noche'), plano = el.classList.contains('c3-plano');
+    for (const c of [base, ...conts]) malla(c, lamina, noche, plano);
     pines.replaceChildren(...listaPines.map((n) => { const k = n.cloneNode(true); k.style.transform = ''; k.style.position = 'absolute'; k._origen = n; return k; }));
     ubicarPines();
   }
@@ -384,9 +387,9 @@ export function pintar(st) {
 
   // junta entre piezas: oscura en «Lámina», clara en el dibujo técnico
   function modo() {
-    const lamina = el.classList.contains('c3-lamina');
-    comun.bordeAncho.value = lamina ? .12 : .08;
-    comun.bordeColor.value.set(...(lamina ? [.149, .11, .071, LAMINA.junta] : [1, .925, .839, .13]));
+    const lamina = el.classList.contains('c3-lamina'), plano = el.classList.contains('c3-plano');
+    comun.bordeAncho.value = plano ? .14 : lamina ? .12 : .08;
+    comun.bordeColor.value.set(...(plano ? [.04, .035, .03, .85] : lamina ? [.149, .11, .071, LAMINA.junta] : [1, .925, .839, .13])); // plano: contorno negro fino
     sucio = true; pedir();
   }
   const vigiaEl = new MutationObserver(modo);
