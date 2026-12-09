@@ -4647,10 +4647,63 @@ $('#der-ancho').addEventListener('keydown', (e) => {
   redibujarAncho(ponerAnchoDer($('.ed-der').offsetWidth + (e.key === 'ArrowLeft' ? 20 : -20)));
 });
 try { const w = +localStorage.getItem('dm-editor-der'); if (w) ponerAnchoDer(w); } catch (e) {}
-for (const d of document.querySelectorAll('.ed-sec')) {
-  try { const v = localStorage.getItem(`dm-editor-sec:${d.dataset.sec}`); if (v) d.open = v === '1'; } catch (e) {}
-  d.addEventListener('toggle', () => { try { localStorage.setItem(`dm-editor-sec:${d.dataset.sec}`, d.open ? '1' : '0'); } catch (e) {} });
+// Columnas plegables (dueño, 2026-12-09): el ancho del panel es la suma de sus columnas (abiertas 260, cerradas 38) y las
+// columnas se reordenan arrastrando su título; el orden queda en este navegador («↺» vuelve al de partida)
+const izqEl = $('.ed-izq'), secciones = () => [...izqEl.querySelectorAll(':scope > .ed-sec')], ORDEN_PARTIDA = secciones().map((d) => d.dataset.sec);
+let izqTimer = 0;
+const ANCHO_SEC = 260, anchoSec = (d) => Math.round(+d.dataset.w || ANCHO_SEC);
+function ponerAnchoSec(d, px, guardar = false) {
+  const w = Math.round(Math.max(200, Math.min(px, 560))); d.dataset.w = String(w); d.style.setProperty('--w', `${w}px`);
+  if (guardar) try { localStorage.setItem(`dm-editor-secw:${d.dataset.sec}`, String(w)); } catch (e) {}
+  anchoIzq(); return w;
 }
+function anchoIzq() {
+  const main = $('.ed-main'); if (main.classList.contains('izq-cerrado')) return;
+  const w = 34 + secciones().filter((d) => !d.hidden).reduce((t, d) => t + (d.open ? anchoSec(d) + 6 : 38), 0);
+  main.style.setProperty('--izq', `${Math.min(w, Math.round(innerWidth * .65))}px`);
+  clearTimeout(izqTimer); izqTimer = setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 260); // el dibujo toma el espacio nuevo
+}
+function ponerOrden(lista) {
+  const todos = secciones(), claves = [...lista.filter((k) => todos.some((d) => d.dataset.sec === k)), ...todos.map((d) => d.dataset.sec).filter((k) => !lista.includes(k))];
+  for (const k of claves) { const d = todos.find((x) => x.dataset.sec === k); izqEl.append(...[d, d.asa].filter(Boolean)); } // cada columna lleva su asa de ancho
+}
+try { ponerOrden(JSON.parse(localStorage.getItem('dm-editor-izq-orden')) || []); } catch (e) {}
+const guardarOrden = () => { try { localStorage.setItem('dm-editor-izq-orden', JSON.stringify(secciones().map((d) => d.dataset.sec))); } catch (e) {} };
+let arrastrada = null;
+const limpiarDestino = () => secciones().forEach((d) => d.classList.remove('destino-antes', 'destino-despues'));
+for (const d of secciones()) {
+  try { const v = localStorage.getItem(`dm-editor-sec:${d.dataset.sec}`); if (v) d.open = v === '1'; const w = +localStorage.getItem(`dm-editor-secw:${d.dataset.sec}`); if (w) { d.dataset.w = String(w); d.style.setProperty('--w', `${w}px`); } } catch (e) {}
+  const asa = document.createElement('span'); asa.className = 'ed-sec-asa'; asa.tabIndex = 0; asa.setAttribute('role', 'separator'); asa.setAttribute('aria-orientation', 'vertical');
+  asa.title = 'Arrastra para ensanchar o angostar esta columna · doble clic: ancho de partida'; d.after(asa); d.asa = asa;
+  asa.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return; e.preventDefault(); const main = $('.ed-main'), x0 = e.clientX, w0 = d.getBoundingClientRect().width - 24; main.classList.add('ajustando');
+    const mover = (ev) => ponerAnchoSec(d, w0 + ev.clientX - x0);
+    const soltar = () => { removeEventListener('pointermove', mover); removeEventListener('pointerup', soltar); removeEventListener('pointercancel', soltar); main.classList.remove('ajustando'); ponerAnchoSec(d, anchoSec(d), true); asa.blur(); };
+    addEventListener('pointermove', mover); addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar);
+  });
+  asa.addEventListener('dblclick', () => { try { localStorage.removeItem(`dm-editor-secw:${d.dataset.sec}`); } catch (e) {} ponerAnchoSec(d, ANCHO_SEC); });
+  asa.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); ponerAnchoSec(d, anchoSec(d) + (e.key === 'ArrowRight' ? 20 : -20), true); });
+  d.addEventListener('toggle', () => {
+    try { localStorage.setItem(`dm-editor-sec:${d.dataset.sec}`, d.open ? '1' : '0'); } catch (e) {}
+    anchoIzq(); if (d.open) setTimeout(() => d.scrollIntoView({ inline: 'nearest', block: 'nearest' }), 250);
+  });
+  const t = d.querySelector(':scope > summary'); t.draggable = true;
+  t.addEventListener('dragstart', (e) => { arrastrada = d; d.classList.add('arrastrando'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', d.dataset.sec); });
+  t.addEventListener('dragend', () => { arrastrada?.classList.remove('arrastrando'); limpiarDestino(); arrastrada = null; });
+  d.addEventListener('dragover', (e) => {
+    if (!arrastrada || arrastrada === d) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    const r = d.getBoundingClientRect(), antes = e.clientX < r.left + r.width / 2; limpiarDestino(); d.classList.add(antes ? 'destino-antes' : 'destino-despues');
+  });
+  d.addEventListener('drop', (e) => {
+    if (!arrastrada || arrastrada === d) return; e.preventDefault();
+    const antes = d.classList.contains('destino-antes'); limpiarDestino(); izqEl.insertBefore(arrastrada, antes ? d : d.asa.nextSibling); izqEl.insertBefore(arrastrada.asa, arrastrada.nextSibling); guardarOrden();
+  });
+}
+$('#izq-orden').addEventListener('click', () => { ponerOrden(ORDEN_PARTIDA); try { localStorage.removeItem('dm-editor-izq-orden'); } catch (e) {} });
+try { ponerOrden(JSON.parse(localStorage.getItem('dm-editor-izq-orden')) || []); } catch (e) {} // (las asas ya existen: se vuelve a acomodar)
+new MutationObserver(anchoIzq).observe($('#sec-elemento'), { attributes: true, attributeFilter: ['hidden'] }); // «Elemento» aparece al elegir una puerta
+addEventListener('resize', anchoIzq);
+anchoIzq();
 const selMel = $('#melamina');
 function pintarSelMel() {
   selMel.innerHTML = enVenta().map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)} · ${esc(x.linea || '')}</option>`).join('');
