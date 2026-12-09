@@ -43,6 +43,9 @@ const puertaDe = (m, col, f) => { const js = columnasPuerta(m, col); return js.i
 // de lado hasta el nicho de la puerta y salen al frente), intercaladas en alto. Cada una = base sin canto + 4 bordes de 10 cm
 // por fuera de la base, unidos a 45° (canto arriba y abajo del largo). Puerta: 1 par; placa: 1 par al frente + 1 de lado.
 export const BORDE_REPISA = 10;
+// La repisa de la puerta mide de fondo lo mismo que su corredera y va al ras de adelante (dueño, 2026-12-07: «más corta»):
+// así, afuera, deja libre el paso a la de la esquina, que queda este poco más corta para que no se rocen.
+const AIRE_REPISA = .5;
 const BORDE_VIDEO = 5; // según el video de referencia (2026-12-02): bandejas bajas; las de la placa solo se corren de lado, sobre un riel atrás
 function geoRepisas({ n, T, esc, pue, y0, y1, Pk, s, video }) {
   // Cada nivel lleva 2 repisas EN LA MISMA LÍNEA (mismo alto): la principal (puerta) sale al frente y deja libre su lugar; la de la
@@ -57,7 +60,8 @@ function geoRepisas({ n, T, esc, pue, y0, y1, Pk, s, video }) {
   if (!lado) return { error: `El recorrido de lado (${cm(shift)} cm) pasa de la corredera más larga (60).` };
   const nivel = (i) => y0 + i * paso + (paso - borde) / 2; // la repisa mide «borde» de alto
   const puerta = Array.from({ length: n }, (_, i) => nivel(i)), placa = puerta;
-  return { fondo, wP, wE, corr, oculta: ocultaDe(fondo), lado, shift: s * shift, paso, borde, video: !!video, apoyo: r1(fondo - 2 * T), placa, puerta };
+  const fondoP = r1(Math.min(fondo, corr)), fondoE = r1(Math.min(fondo, fondoP + fondo - corr - AIRE_REPISA));
+  return { fondo, fondoP, fondoE, wP, wE, corr, oculta: ocultaDe(fondo), lado, shift: s * shift, paso, borde, bordeCorto: Math.floor((borde + T) * 5) / 10, video: !!video, apoyo: r1(fondo - 2 * T), placa, puerta };
 }
 
 // Correderas ocultas (Kutz 2D, cierre suave; Imperial 126171–126173): 40, 45 y 50 cm. Las repisas de la puerta llevan UNA
@@ -150,15 +154,18 @@ export function piezasRincon(r, { id, add, mat, BLANCA, cajones, herrajes, color
   const chol = `cholguan:${colorCholguan('')}`, ranura = ' (ranura 3 × 5 mm a 5 mm del borde inferior)', uno = { ancho: 1, alto: 0 }, parado = { ancho: 0, alto: 2 };
   if (r.modo === 'repisas') { // base sin canto + 4 bordes de 10 cm (canto arriba y abajo del largo) + 2 soportes para las correderas
     const q = r.rep, sin = { ancho: 0, alto: 0 }, largo = { ancho: 2, alto: 0 };
-    const repisa = (k, M, w, i, N) => {
-      add(`${k}|caja`, `${N} base (sin tapacanto)`, M, r1(w - 2 * T), r1(q.fondo - 2 * T), sin, 'tablero', { acostada: true });
-      for (const [n, l] of [['borde delantero', w], ['borde de atrás', w], ['borde izquierdo', q.fondo], ['borde derecho', q.fondo]])
-        add(`${k}|caja`, `${N} ${n} de ${q.borde} cm, enchapado en sus 2 cantos largos, forma un marco sobre los 4 cantos de la base, centrado en su espesor (5 cm arriba y 5 cm abajo), a 45° en las esquinas`, M, r1(l), q.borde, largo, 'tablero', { eje_z: true });
+    // en la repisa de la placa, el borde delantero y los 2 costados pasan sobre la corredera oculta: van más cortos (dueño, 2026-12-07)
+    const repisa = (k, M, w, d, N, pasa = false) => {
+      add(`${k}|caja`, `${N} base (sin tapacanto)`, M, r1(w - 2 * T), r1(d - 2 * T), sin, 'tablero', { acostada: true });
+      for (const [n, l] of [['borde delantero', w], ['borde de atrás', w], ['borde izquierdo', d], ['borde derecho', d]]) {
+        const corto = pasa && n !== 'borde de atrás', alto = corto ? q.bordeCorto : q.borde;
+        add(`${k}|caja`, `${N} ${n} de ${alto} cm, enchapado en sus 2 cantos largos, ${corto ? 'desde el canto de abajo de la base hacia arriba (pasa sobre la corredera oculta)' : 'centrado en el espesor de la base (5 cm arriba y 5 cm abajo)'}, a 45° en las esquinas`, M, r1(l), alto, largo, 'tablero', { eje_z: true });
+      }
       if (!q.video) for (let l = 0; l < 2; l++) add(`${k}|caja`, `${N} soporte horizontal ${l + 1}, lleva la corredera (por confirmar)`, M, q.apoyo, q.borde, largo, 'tablero', { eje_z: true });
     };
     // repisa de la puerta: media corredera normal (la de su costado) + media oculta (la de la línea de la placa); las correderas se compran de a juego
-    for (let i = 0; i < r.n; i++) { repisa(kq, MQ, q.wP, i, `Rincón, repisa de la puerta ${i + 1}:`); corr(q.corr, .5); corr(`o${q.oculta}`, .5); }
-    for (let i = 0; i < r.n; i++) { repisa(ke, ME, q.wE, i, `Rincón, repisa de la placa ${i + 1}:`); if (!q.video) corr(q.corr); corr(q.lado); }
+    for (let i = 0; i < r.n; i++) { repisa(kq, MQ, q.wP, q.fondoP, `Rincón, repisa de la puerta ${i + 1}:`); corr(q.corr, .5); corr(`o${q.oculta}`, .5); }
+    for (let i = 0; i < r.n; i++) { repisa(ke, ME, q.wE, q.fondoE, `Rincón, repisa de la placa ${i + 1}:`, true); if (!q.video) corr(q.corr); corr(q.lado); }
     return;
   }
   const { base: b, jaula: j } = r;
@@ -199,32 +206,34 @@ export function dibujarRincon(G, r, { id, abiertos, grupoMovil, MCe, MCq, MFo })
     const q = r.rep, z0 = r.z0 + H, z1 = z0 + q.fondo, BH = q.borde;
     // lados: dónde se ve la corredera normal pegada al borde ('ambos' en las de la placa; en las de la puerta solo el costado de afuera,
     // porque del lado de la placa va la oculta, bajo la base)
-    const repisa = (g, x0, x1, y, tex, rf, lados = 'ambos') => {
+    const repisa = (g, x0, x1, y, za, zb, tex, rf, lados = 'ambos') => { // za..zb = fondo total, con su marco
+      const ya = lados === 'ambos' ? y + BH - q.bordeCorto : y; // la de la placa: delantero y costados cortos, para pasar sobre la oculta
       const yb = y + BH / 2 - T / 2; // la base va en el medio del borde: 5 cm arriba y 5 cm abajo desde el centro de la melamina
-      caja(g, x0, x1, yb, yb + T, z0, z1, tex, rf);
-      if (lados !== 'ambos') caja(g, s > 0 ? x0 : x1 - 1.2, s > 0 ? x0 + 1.2 : x1, yb - .9, yb, z0, z1, METAL, rf); // oculta: bajo la base, en el borde del lado de la placa
-      caja(g, x0 - T, x0, y, y + BH, z0, z1, tex, rf); caja(g, x1, x1 + T, y, y + BH, z0, z1, tex, rf);
-      caja(g, x0, x1, y, y + BH, z0 - T, z0, tex, rf); caja(g, x0, x1, y, y + BH, z1, z1 + T, tex, rf);
+      caja(g, x0, x1, yb, yb + T, za + T, zb - T, tex, rf);
+      if (lados !== 'ambos') caja(g, s > 0 ? x0 : x1 - 1.2, s > 0 ? x0 + 1.2 : x1, yb - .9, yb, za + T, zb - T, METAL, rf); // oculta: bajo la base, en el borde del lado de la placa
+      caja(g, x0 - T, x0, ya, y + BH, za, zb, tex, rf); caja(g, x1, x1 + T, ya, y + BH, za, zb, tex, rf);
+      caja(g, x0, x1, y, y + BH, za, za + T, tex, rf); caja(g, x0, x1, ya, y + BH, zb - T, zb, tex, rf); // atrás, adelante
       // contorno negro solo sobre el canto de arriba de los 4 bordes (antes era una placa entera que tapaba la base y su material)
-      for (const [a, b, c, d] of [[x0 - T, x0, z0 - T, z1 + T], [x1, x1 + T, z0 - T, z1 + T], [x0, x1, z0 - T, z0], [x0, x1, z1, z1 + T]])
+      for (const [a, b, c, d] of [[x0 - T, x0, za, zb], [x1, x1 + T, za, zb], [x0, x1, za, za + T], [x0, x1, zb - T, zb]])
         caja(g, a, b, y + BH + .02, y + BH + .1, c, d, NEG, rf, { caras: ['top'] });
       const lados2 = [[x0 - T - H, x0 - T], [x1 + T, x1 + T + H]].filter((_, i) => lados === 'ambos' || (s > 0 ? i === 1 : i === 0));
-      for (const [p, w] of lados2) caja(g, p, w, y + BH / 2 - 1.8, y + BH / 2 + 1.8, z0, z1, METAL, rf);
+      for (const [p, w] of lados2) caja(g, p, w, y + BH / 2 - 1.8, y + BH / 2 + 1.8, za, zb, METAL, rf);
     };
+    const zP = z1 - q.fondoP, zE = z0 + q.fondoE; // la de la puerta, al ras de adelante; la de la esquina, desde atrás
     const cp = (r.pue[0] + r.pue[1]) / 2, ce = (r.esc[0] + r.esc[1]) / 2;
     // corredera oculta fija (la parte del mueble): corre por la línea entre las dos repisas de cada nivel, bajo sus bases, y no se mueve;
     // la repisa de la esquina pasa por sobre ella
     const bx = s > 0 ? cp - (q.wP - 2 * T) / 2 : cp + (q.wP - 2 * T) / 2;
-    q.puerta.forEach((y) => caja(G, bx - .6, bx + .6, y + BH / 2 - T / 2 - 1.7, y + BH / 2 - T / 2 - .9, z0, z1, METAL, ref(r.puerta)));
+    q.puerta.forEach((y) => caja(G, bx - .6, bx + .6, y + BH / 2 - T / 2 - 1.7, y + BH / 2 - T / 2 - .9, zP, z1, METAL, ref(r.puerta)));
     q.puerta.forEach((y, i) => {
       const g = grupoMovil(G, `${k}m${i}`, cero, { x: 0, y: 0, z: q.corr }, .9, abiertos);
-      repisa(g, cp - (q.wP - 2 * T) / 2, cp + (q.wP - 2 * T) / 2, y, MCq, ref(r.puerta), 'puerta');
+      repisa(g, cp - (q.wP - 2 * T) / 2, cp + (q.wP - 2 * T) / 2, y, zP, z1, MCq, ref(r.puerta), 'puerta');
     });
     q.placa.forEach((y, i) => {
       const lado = grupoMovil(G, `${k}e${i}`, cero, { x: q.shift, y: 0, z: 0 }, .9, abiertos);
       let sale = lado;
       if (!q.video) { sale = grupoMovil(lado, `${k}e${i}`, cero, { x: 0, y: 0, z: q.corr }, .9, abiertos); lado.el.dataset.esperaCierra = '.9'; sale.el.dataset.esperaAbre = '.9'; } // primero se corre de lado y después sale; al guardar, al revés
-      repisa(sale, ce - (q.wE - 2 * T) / 2, ce + (q.wE - 2 * T) / 2, y, MCe, ref(r.col));
+      repisa(sale, ce - (q.wE - 2 * T) / 2, ce + (q.wE - 2 * T) / 2, y, z0, zE, MCe, ref(r.col));
     });
     return;
   }

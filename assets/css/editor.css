@@ -667,3 +667,11 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 
 .ed-cub-off .ed-esfera { filter: grayscale(.6); opacity: .5; }
 .ed-cub-off span::after { content: ' · sin stock'; color: #e8a39a; }
+
+/* Revisión de aperturas (fisica.js) */
+.ed-falla { display: grid; grid-template-columns: 12px 1fr; gap: 8px; align-items: start; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(236, 231, 221, .1); background: rgba(236, 231, 221, .03); }
+.ed-falla i { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; }
+.ed-falla small { display: block; }
+.ed-falla .ed-botones { margin-top: 6px; }
+.ed-falla .ed-botones:empty { display: none; }
+#fisica-sel:not(:empty) { margin-bottom: 12px; }
