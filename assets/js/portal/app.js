@@ -95,8 +95,8 @@ export async function startApp(api, cargador = {}) {
 
   // ----- escena
   const scene = createScene($('#pcanvas'));
-  // pieza del modelo bajo el puntero: en CSS 3D es un elemento; en un lienzo la escena la busca con un rayo
-  const bajo = (x, y) => { if (scene.bajo) return scene.bajo(x, y); const el = document.elementFromPoint(x, y); return { ref: el?.closest('#pcanvas [data-ref]')?.dataset.ref, mueve: el?.closest('#pcanvas [data-esq-anim]')?.dataset.esqAnim }; };
+  // pieza del modelo bajo el puntero (la busca la escena, pinte quien pinte)
+  const bajo = (x, y) => scene.bajo(x, y);
   scene.setProject(proyecto, resolved(), catalogo);
   document.querySelector('[data-tool="solo"]')?.setAttribute('aria-pressed', String(scene.soloMuebles));
   $('#ploading').remove();
@@ -681,7 +681,7 @@ export async function startApp(api, cargador = {}) {
       // lo que se mueve y es del mueble enfocado aunque lo dibuje otro: la puerta compartida con el otro space corner y las de su brazo
       const q = mueve && scene.foco ? scene.modulos().find((x) => x.id === mid) : null;
       const delFoco = scene.foco && (mid === scene.foco || q?.union?.con === scene.foco || (q?.anexo?.brazo && q.anexo.esq === scene.foco));
-      if (delFoco && (mueve || hojaGiro)) { scene.alternar(mueve, hojaGiro); mostrarFoco(); return; }
+      if (delFoco && (mueve || hojaGiro)) { avisoApertura(scene.alternar(mueve, hojaGiro)); mostrarFoco(); return; }
       if (scene.esMueble(mid) && scene.foco !== mid) { scene.enfocar(mid); mostrarFoco(); irA('personalizar', 'melamina'); abrirPanel(); if (esquineroFoco() && !lastQuote?.esquinas_precio?.[mid]) quote(); return; }
       if (!ref && cubMueble) { cubMueble = null; pintarAlcanceCub(); }
       if (!ref && scene.foco) { scene.desenfocar(); mostrarFoco(); return; }
@@ -738,8 +738,8 @@ export async function startApp(api, cargador = {}) {
       pintarMedidas(); // las medidas de los muebles reacomodados
       mostrarFoco(); schedule(); return;
     }
-    if (b.dataset.focoTodo != null) { scene.todos(b.dataset.focoTodo === '1'); mostrarFoco(); return; }
-    if (b.dataset.foco) { const k = b.dataset.foco; if (k === 'vueltaA' || k === 'vueltaB') scene.alternar(null, k.slice(-1)); else scene.alternar(k); mostrarFoco(); }
+    if (b.dataset.focoTodo != null) { avisoApertura(scene.todos(b.dataset.focoTodo === '1')); mostrarFoco(); return; }
+    if (b.dataset.foco) { const k = b.dataset.foco; if (k === 'vueltaA' || k === 'vueltaB') scene.alternar(null, k.slice(-1)); else avisoApertura(scene.alternar(k)); mostrarFoco(); }
   });
   $('#pinpop [data-cancel]').addEventListener('click', closePinPop);
   $('#pinpop').addEventListener('submit', async (e) => {
@@ -900,6 +900,12 @@ export async function startApp(api, cargador = {}) {
 
   // ----- aprobar / pedir cambios
   function status(msg) { $('#pstatus').textContent = msg; }
+  // por qué algo no abre completo: se borra solo
+  function avisoApertura(msg) {
+    if (!msg) return;
+    status(msg);
+    setTimeout(() => { if ($('#pstatus').textContent === msg) status(''); }, 5000);
+  }
   function paintApproval() {
     const ap = proyecto.aprobacion;
     $('#papprove').hidden = !!ap || isOwner;

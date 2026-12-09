@@ -5,7 +5,7 @@
 // Uno de los 2 es el «dueño»: lleva la puerta, la repisa y los soportes compartidos. Cada uno guarda en m.union los datos
 // del otro, así el dibujo, el despiece y el portal trabajan módulo por módulo. Funciones puras sobre el modelo.
 import { girar } from './modelo.js';
-import { geoEsquinero, ladoUnion, repisasTrap } from './esquinero.js';
+import { geoEsquinero, ladoUnion, repisasTrap, PUERTA_DESDE } from './esquinero.js';
 import { anchoEsquinero } from './vecinos.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -103,7 +103,7 @@ export function frenteCajonEnUnion(modelo, m, v) {
 // Ancho de la puerta compartida (medida final), visto desde cualquiera de los 2
 export function anchoPuertaCentral(m) {
   if (!m.union) return 0;
-  return ladoUnion(geoEsquinero(m), m.union.lado).lat + (+m.union.ext || 0) - .3;
+  return ladoUnion(geoEsquinero(m), m.union.lado).lat + (+m.union.ext || 0) - 2 * PUERTA_DESDE;
 }
 // Tras cualquier cambio: si uno cambió el largo de ese lado, el otro se ajusta para seguir tocándose; si se separan, se
 // mueve uno o dejan de ser space corner, se deshace la unión. Devuelve los avisos.

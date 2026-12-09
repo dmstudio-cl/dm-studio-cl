@@ -2,7 +2,7 @@
 // la cocina al cambiar el tipo de esquina. Lo usan el editor (al elegir el tipo), la publicación (una variante por tipo
 // para el portal) y la elección del cliente (el editor la aplica sola). Funciones puras sobre el modelo que reciben.
 import { girar, nuevoModulo, uid, cuerpoDe, celdas, apoyaRincon, ladoRincon, divisionesH, tablero, tiradorDef, esAbatible, MAX_HOJA_BRAZO } from './modelo.js';
-import { geoEsquinero, medidasSugeridas, ORDEN_SOLUCIONES, ORDEN_AEREO, solucionesQueCalzan, frentesEsquinero, luzRincon } from './esquinero.js';
+import { geoEsquinero, medidasSugeridas, ORDEN_SOLUCIONES, ORDEN_AEREO, solucionesQueCalzan, frentesEsquinero, luzRincon, PUERTA_DESDE } from './esquinero.js';
 import { frentesFinales, frenteDe, esSub, reindexar } from './secciones.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -139,7 +139,7 @@ export function cambiarTipoConVecinos(modelo, e, sol, medidas = null) {
       continue;
     }
     // 4) space corner: el esquinero absorbe al basal
-    const g = geoEsquinero(e), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + .15; // largo del lado hasta donde parte la puerta lateral
+    const g = geoEsquinero(e), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + PUERTA_DESDE; // largo del lado hasta donde parte la puerta lateral
     const S = total[l] - base0, sm = (b.columnas || []).reduce((s, c) => s + minColumna(c), 0) || MIN_CAJON_VECINO;
     let d = Math.min(60, Math.max(35, largo(l) - base0 - .3)), wx = S - d - .3; // la puerta lateral se queda como estaba, si cabe
     if (aMano && wx < sm - .05) { // (dueño, 2026-11-29) la medida escrita se respeta: lo que no alcanza para el basal queda libre
@@ -186,6 +186,11 @@ export function limpiarAnexos(modelo) {
         if (Math.abs(d) > .05) { if (l === 'a') anchoEsquinero(e, r1(+e.ancho + d)); else e.profundidad = r1(+e.profundidad + d); }
         sincronizarBrazo(modelo, e, ax); mover = true; continue;
       }
+      // puerta giratoria (dueño, 2026-12-07): lo que sobra de un lado después de la hoja va en puertas o cajones (una sección)
+      if (!ax && e.solucion === '1' && !e.aereo && !e.union) {
+        const g = geoEsquinero(cuerpoDe(e).m), resto = l === 'a' ? g.restA : g.restB, w = r1(resto + g.T);
+        if (w >= 25) { nuevaSeccion(modelo, e, l, w); mover = true; avisos.push(`Lo que sobra del lado ${l === 'a' ? 1 : 2} queda como sección de ${cm(w)} cm: tócala para ponerle puertas o cajones`); continue; }
+      }
       if (e.solucion !== '3') { // 1, 2a, 2b (dueño, 2026-11-28): la hoja queda igual y el lado crece o se acorta con la sección
         const w0 = +e[k] || 0, w1 = ax ? r1(+ax.ancho) : 0; if (Math.abs(w0 - w1) < .05) continue;
         if (w1) e[k] = w1; else delete e[k];
@@ -193,7 +198,7 @@ export function limpiarAnexos(modelo) {
         avisos.push(...ajustarEsquineroConVecinos(modelo, e, med)); continue;
       }
       if (!ax) { if (e[k]) { delete e[k]; mover = true; } continue; }
-      const g = geoEsquinero({ ...e, [k]: 0 }), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + .15, largo = l === 'a' ? +e.ancho : +e.profundidad;
+      const g = geoEsquinero({ ...e, [k]: 0 }), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + PUERTA_DESDE, largo = l === 'a' ? +e.ancho : +e.profundidad;
       const max = Math.floor((largo - base0 - .3 - 35) * 10) / 10; // la puerta lateral no baja de 35 cm
       if (+ax.ancho > max) { ax.ancho = Math.max(10, max); ax.columnas?.forEach((c, i, cs) => { c.ancho = +(ax.ancho / cs.length).toFixed(3); }); avisos.push(`La sección del lado ${l === 'a' ? 1 : 2} queda de ${cm(ax.ancho)} cm: la puerta lateral no baja de 35 cm`); }
       if (+e[k] !== +ax.ancho) { e[k] = r1(+ax.ancho); mover = true; }
@@ -211,7 +216,7 @@ export function agregarSeccion(modelo, e, l, ancho = 40) {
   if (modelo.modulos.some((m) => m.anexo?.esq === e.id && m.anexo.lado === l)) return { error: 'Ese lado ya tiene una sección: tócala para editarla.' };
   if (e.union?.lado === l) return { error: 'Ese lado comparte su compartimento con otro space corner: sepáralos para agregar una sección.' };
   if (e.solucion !== '3') return seccionDespuesDeHoja(modelo, e, l, ancho);
-  const g = geoEsquinero(e), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + .15, largo = l === 'a' ? +e.ancho : +e.profundidad;
+  const g = geoEsquinero(e), base0 = (l === 'a' ? g.fb : g.fa) + g.ld + PUERTA_DESDE, largo = l === 'a' ? +e.ancho : +e.profundidad;
   const max = Math.floor((largo - base0 - .3 - 35) * 10) / 10;
   if (max < 25) return { error: `No cabe: con este largo, la puerta lateral quedaría bajo 35 cm. Alarga el lado ${l === 'a' ? 1 : 2}.` };
   const w = Math.min(ancho, max);
@@ -228,13 +233,18 @@ export function agregarSeccion(modelo, e, l, ancho = 40) {
 // Cuánto crece el lado con una sección de ancho w: en la puerta giratoria la hoja va entre los costados y el lateral del
 // esquinero pasa a ser el costado de afuera de la sección (crece w − tablero); en 2a y 2b la hoja va sobre el costado (w)
 const crece = (e, w) => (w ? (e.solucion === '1' ? w - geoEsquinero(e).T : w) : 0);
-function seccionDespuesDeHoja(modelo, e, l, ancho) {
-  const g = geoEsquinero(cuerpoDe(e).m), w = Math.max(25, r1(ancho)), fondo = l === 'a' ? g.fa : g.fb;
+// El basal que va dentro del esquinero, después de la hoja
+function nuevaSeccion(modelo, e, l, w) {
+  const g = geoEsquinero(cuerpoDe(e).m), fondo = l === 'a' ? g.fa : g.fb;
   if (!e.grupo) { e.grupo = uid('g'); e.grupo_nombre = e.grupo_nombre || 'Mueble en L'; }
   const b = nuevoModulo({ ancho: w, alto: +e.alto, profundidad: fondo, zocalo: +e.zocalo || 0 });
   Object.assign(b, { nombre: `Sección del esquinero (lado ${l === 'a' ? 1 : 2})`, grupo: e.grupo, grupo_nombre: e.grupo_nombre, cubierta: false,
     anexo: { esq: e.id, lado: l, fuera: l === 'a' ? (e.esquina === 'izq' ? 'der' : 'izq') : (e.esquina === 'izq' ? 'izq' : 'der'), antes: { cubierta: !!e.cubierta, profundidad: fondo } } });
   modelo.modulos.push(b); e[`anexo_${l}`] = w;
+  return b;
+}
+function seccionDespuesDeHoja(modelo, e, l, ancho) {
+  const w = Math.max(25, r1(ancho)), b = nuevaSeccion(modelo, e, l, w);
   const d = crece(e, w), med = { ancho: +e.ancho + (l === 'a' ? d : 0), profundidad: +e.profundidad + (l === 'b' ? d : 0) };
   const av = ajustarEsquineroConVecinos(modelo, e, med);
   return { aviso: `Sección de ${cm(w)} cm en el lado ${l === 'a' ? 1 : 2}, después de la hoja: el lado crece ${cm(d)} cm${av.length ? ` (${av.join('; ')})` : ''}. Tócala para ponerle puertas, cajones, divisiones o repisas.`, id: b.id };

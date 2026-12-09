@@ -3,6 +3,7 @@ import { optimizarDespiece } from './optimizador.js';
 import { gastosQueFaltan } from './insumos.js';
 import { aMelamina, sinColoresViejos } from './colores.js';
 import { tiposPosibles, tieneVecinos, cambiarTipoConVecinos, aplicarEsquinerosCliente } from './vecinos.js';
+import { tapasFijas } from './esquinero.js';
 // Proyectos de clientes en el editor: abrir desde el repo privado, ver y responder comentarios,
 // y "Publicar versión" (commit en el repo + registro en el chat + aviso al cliente).
 //
@@ -171,7 +172,7 @@ async function leerCliente(id) {
 
 /**
  * Conecta la interfaz de proyectos con el editor.
- * ed: { modelo(): modelo actual, abrir(modelo, info), aviso(texto), pines(lista), enfocarPin(pin) }
+ * ed: { modelo(): modelo actual, abrir(modelo, info), aviso(texto), elegir(id de mueble), pines(lista), enfocarPin(pin) }
  */
 export function iniciarProyectos(ed) {
   let info = null;      // { id, sha, raw }
@@ -369,6 +370,19 @@ export function iniciarProyectos(ed) {
   // --- publicar versión (como un commit)
   btnPub.addEventListener('click', async () => {
     if (!info) return;
+    // advertencias de módulo sin confirmar (dueño, 2026-12-07): así no se publica ni se actualiza el modelo
+    const pend = ed.modelo().modulos.flatMap((m) => tapasFijas(m).filter((t) => !t.ok).map((t) => ({ ...t, id: m.id, nombre: m.nombre })));
+    if (pend.length) {
+      $('.ed-dlg-cuerpo', dlgV).innerHTML = `
+        <div class="ed-form">
+          <p class="ed-ayuda ed-error"><b>No se puede publicar todavía.</b> Confirma estas advertencias en el panel de cada mueble:</p>
+          ${pend.map((p) => `<p class="ed-ayuda">«${esc(p.nombre)}»: tapa fija de ${String(p.ancho).replace('.', ',')} cm junto a la hoja del lado ${p.n}.</p>`).join('')}
+          <div class="ed-botones"><button type="button" class="ed-primario" data-cerrar>Ir al mueble</button></div>
+        </div>`;
+      dlgV.showModal();
+      ed.elegir(pend[0].id);
+      return;
+    }
     // antes de publicar: si el cliente cambió materiales recién, primero se decide si aplicarlos (si no, se perderían)
     if (await revisarCliente()) { ed.aviso('El cliente cambió materiales en su portal recién: revisa el aviso de abajo antes de publicar.'); return; }
     const v = (+info.raw.version || 1) + 1;
