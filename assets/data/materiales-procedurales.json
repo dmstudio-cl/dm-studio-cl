@@ -1,0 +1,6 @@
+---
+layout: null
+sitemap: false
+---
+{%- assign mel = site.data["materiales-procedurales"].melaminas | default: empty -%}{%- assign cub = site.data["materiales-procedurales"].cubiertas | default: empty -%}{%- assign lista = mel | concat: cub -%}
+[{%- for m in lista -%}{"id":{{ m.id | jsonify }},"tipoPatron":{{ m.tipoPatron | jsonify }},"colorBase":{{ m.colorBase | jsonify }},"colorVeta":{{ m.colorVeta | jsonify }},"colorMota2":{{ m.colorMota2 | jsonify }},"colorMota3":{{ m.colorMota3 | jsonify }},"arco":{{ m.arco | jsonify }},"rampa":{{ m.rampa | jsonify }},"nudos":{{ m.nudos | jsonify }},"tronco":{{ m.tronco | jsonify }},"escalaNudos":{{ m.escalaNudos | jsonify }},"anillo":{{ m.anillo | jsonify }},"escalaGrano":{{ m.escalaGrano | jsonify }},"mota":{{ m.mota | jsonify }},"vena":{{ m.vena | jsonify }},"escalaVena":{{ m.escalaVena | jsonify }},"contrasteVeta":{{ m.contrasteVeta | jsonify }},"rugosidad":{{ m.rugosidad | jsonify }}}{% unless forloop.last %},{% endunless %}{%- endfor -%}]

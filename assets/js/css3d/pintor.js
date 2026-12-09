@@ -7,15 +7,114 @@ import { LAMINA } from './lamina.js';
 import * as THREE from './three.module.min.js';
 import { crearTexturas, leer, uvRepetida } from './fondos.js';
 
+// Materiales procedurales (2026-12-09): melamina dibujada con colores planos + ruido en espacio 3D (vWp, en cm),
+// sin fotos. Parámetros por material en assets/data/materiales-procedurales.json (de _data/materiales-procedurales.yml).
+const MAXP = 80; // materiales procedurales distintos por escena (6 vec4 cada uno, guardados en una textura: no gastan «uniforms»)
 const VERT = `
 attribute vec4 aColor;
+attribute float aMat;   // índice del material procedural (−1 = ninguno)
+varying float vMat;
+varying vec3 vWp;
 attribute vec4 aCara;   // u, v dentro de la cara y su ancho y alto (cm)
 attribute vec4 aLuz;    // brillo, opacidad, estilo, sin borde
 varying vec4 vColor, vCara, vLuz;
 varying vec2 vUv;
 void main() {
-  vColor = aColor; vCara = aCara; vLuz = aLuz; vUv = uv;
+  vColor = aColor; vCara = aCara; vLuz = aLuz; vUv = uv; vMat = aMat;
+  vWp = (modelMatrix * vec4(position, 1.0)).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const PROC = `
+uniform sampler2D uParTex;
+vec4 par(int k, int j) { return texture2D(uParTex, vec2((float(j) + 0.5) / 6.0, (float(k) + 0.5) / ${MAXP}.0)); }
+uniform vec4 uEsc; // ajuste de escala (solo estudio): x tronco, y anillo, z grano, w tamaño de nudos y manchas
+varying float vMat;
+varying vec3 vWp;
+vec3 hash33(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+float noise3D(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash33(i).x, hash33(i + vec3(1.0, 0.0, 0.0)).x, f.x), mix(hash33(i + vec3(0.0, 1.0, 0.0)).x, hash33(i + vec3(1.0, 1.0, 0.0)).x, f.x), f.y),
+    mix(mix(hash33(i + vec3(0.0, 0.0, 1.0)).x, hash33(i + vec3(1.0, 0.0, 1.0)).x, f.x), mix(hash33(i + vec3(0.0, 1.0, 1.0)).x, hash33(i + vec3(1.0, 1.0, 1.0)).x, f.x), f.y),
+    f.z);
+}
+// Voronoi 3D de 8 celdas (2x2x2): x = distancia al centro más cercano, y = id de esa celda
+vec2 voronoi8(vec3 x) {
+  vec3 p = floor(x), f = fract(x), b = step(0.5, f) - 1.0;
+  float md = 8.0, id = 0.0;
+  for (int k = 0; k <= 1; k++) for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
+    vec3 g = b + vec3(float(i), float(j), float(k)), o = hash33(p + g), r = g + o - f;
+    float d = dot(r, r);
+    if (d < md) { md = d; id = o.x; }
+  }
+  return vec2(sqrt(md), id);
+}
+// k = índice del material; pos en cm; dW = fwidth(pos) (suaviza el patrón a distancia, sin parpadeo)
+vec3 patron(vec3 pos, vec3 dW, int k) {
+  vec4 p0 = par(k, 0);
+  int tipo = int(p0.x + 0.5);
+  float escala = p0.y * uEsc.z, contraste = p0.z;
+  vec3 cBase = par(k, 1).rgb, cVeta = par(k, 2).rgb;
+  vec3 coord = pos * escala;
+  float fade = 1.0 - smoothstep(0.35, 1.15, length(dW) * escala);
+  vec3 promedio = mix(cBase, cVeta, 0.25 * contraste), col = cBase;
+  if (tipo == 0) { // liso con porosidad
+    float poro = noise3D(coord);
+    col = clamp(cBase + (poro - 0.5) * 0.25 * contraste * (cVeta - cBase + 0.08), 0.0, 1.0);
+  } else if (tipo == 1) { // madera: la veta sale de la foto (rampa de 5 tonos, arcos de «catedral» y nudos) y se calcula en el espacio 3D
+    float h = pos.x + pos.z, y = pos.y, arco = par(k, 1).w, nudos = par(k, 2).w, tronco = par(k, 3).w * uEsc.x, anillo = par(k, 4).w * uEsc.y;
+    float nes = par(k, 5).w;
+    float warp = noise3D(vec3(h / (tronco * 0.4), y / (anillo * 2.5), 3.7));
+    float zona = smoothstep(0.3, 0.7, noise3D(vec3(h / 120.0, y / 180.0, 7.3))); // el corte cambia a lo largo de la plancha: recto aquí, catedral allá
+    float fib = mix(0.5, noise3D(vec3(h * escala, y * escala * 0.035, 1.3)), fade);
+    float fino = mix(0.5, noise3D(vec3(h * escala * 3.0, y * escala * 0.08, 9.1)), fade);
+    float hc = h / tronco + warp * 0.5;
+    vec3 az = hash33(vec3(floor(hc), 1.0, 2.0)); // cada «tronco» con su propio azar: el dibujo no se repite
+    float u = fract(hc) - 0.5;
+    float arcos = sin(6.2832 * (u * u * (1.6 + az.x * 1.2) + y / anillo * (0.75 + az.y * 0.6) + az.z * 6.0 + warp * 1.1)) * 0.5 + 0.5;
+    float t = mix(fib, arcos * 0.45 + fib * 0.55, arco * mix(0.35, 1.0, zona));
+    float v = clamp(0.5 + (t - 0.5) * 2.0 + (fino - 0.5) * 0.5 + (zona - 0.5) * 0.12, 0.0, 0.999) * 4.0; // posición en la rampa de la foto
+    int s = int(v);
+    vec3 c0 = par(k, 1 + s).rgb, c1 = par(k, 2 + s).rgb;
+    col = mix(c0, c1, fract(v));
+    if (nudos > 0.0) { // manchas oscuras con aro: nudos y vetas locas (rareza según la foto)
+      vec2 q = vec2(h, y) / (110.0 * uEsc.w * nes); vec2 ci = floor(q); vec3 az2 = hash33(vec3(ci, 4.0));
+      if (az2.x < nudos * 0.6) {
+        vec2 c = (ci + 0.3 + 0.4 * az2.yz) * (110.0 * uEsc.w * nes); float d = length(vec2(h - c.x, (y - c.y) * 0.45));
+        float r = (2.0 + az2.y * 3.0) * uEsc.w * nes; // nes = escalaNudos del material (melaminas 0,4, cubiertas 0,55; fijadas por Diego)
+        col = mix(col, par(k, 1).rgb, smoothstep(r, r * 0.35, d) * 0.75 * fade + smoothstep(r * 1.7, r, d) * 0.15);
+      }
+    }
+    return col;
+  } else if (tipo == 3) { // textil: hilos cruzados (lino, fibra)
+    float h = pos.x + pos.z, y = pos.y;
+    float a = noise3D(vec3(h * escala * 0.25, y * escala, 0.0)), b = noise3D(vec3(h * escala, y * escala * 0.25, 5.0));
+    col = mix(cBase, cVeta, smoothstep(0.3, 0.8, (a + b) * 0.5) * contraste);
+  } else if (tipo == 4) { // piedra de cubierta: moteado (granito) y venas (mármol) según lo medido en la foto
+    float mt = par(k, 2).w, vn = par(k, 3).w, ev = par(k, 4).w;
+    vec2 vor = voronoi8(coord);
+    float fino = noise3D(coord * 2.2), mota = smoothstep(0.55, 0.25, vor.x);
+    vec3 tono = vor.y > 0.66 ? par(k, 4).rgb : vor.y > 0.33 ? par(k, 3).rgb : cVeta;
+    col = mix(cBase, cVeta, fino * 0.2 * contraste);
+    col = mix(col, tono, mota * mt * contraste);
+    if (vn > 0.0) { // venas: línea fina donde un ruido deformado cruza su valor medio
+      vec3 q = pos * ev;
+      float w1 = noise3D(q + vec3(noise3D(q * 2.3 + 3.0), noise3D(q * 2.1 + 7.0), noise3D(q * 1.9 + 11.0)) * 1.6);
+      float ve = smoothstep(0.88, 0.99, 1.0 - abs(w1 * 2.0 - 1.0)) * fade;
+      col = mix(col, cVeta, ve * vn * min(1.0, contraste * 1.6));
+    }
+  } else { // piedra, cuarzo, mármol moteado
+    vec2 vor = voronoi8(coord);
+    float fino = noise3D(coord * 2.2), mota = smoothstep(0.55, 0.25, vor.x);
+    vec3 tono = vor.y > 0.66 ? par(k, 4).rgb : vor.y > 0.33 ? par(k, 3).rgb : cVeta;
+    col = mix(mix(cBase, cVeta, fino * 0.22 * contraste), tono, mota * contraste);
+  }
+  return mix(promedio, col, fade);
 }`;
 const FRAG = `
 uniform sampler2D map;
@@ -23,11 +122,14 @@ uniform float conMapa, bordeAncho;
 uniform vec4 bordeColor, selColor;
 varying vec4 vColor, vCara, vLuz;
 varying vec2 vUv;
+${PROC}
 float borde(float d, float ancho) { float px = max(fwidth(d), 1e-4); return clamp((ancho - d) / px + 0.5, 0.0, 1.0) * clamp(ancho / px, 0.0, 1.0); }
 void main() {
   vec4 t = conMapa > 0.5 ? texture2D(map, vUv) : vec4(0.0);
   float a = t.a + vColor.a * (1.0 - t.a);
   vec3 c = a > 0.0 ? (t.rgb * t.a + vColor.rgb * vColor.a * (1.0 - t.a)) / a : vec3(0.0);
+  vec3 dW = fwidth(vWp); // fuera de las ramas: las derivadas necesitan que todos los píxeles vecinos lleguen aquí
+  if (vMat > -0.5) { c = patron(vWp, dW, int(vMat + 0.5)); a = 1.0; }
   float d = min(min(vCara.x, vCara.z - vCara.x), min(vCara.y, vCara.w - vCara.y));
   float estilo = vLuz.z;
   if (estilo > 3.5) { // piso con grilla de 10 cm que se desvanece hacia los bordes
@@ -99,6 +201,25 @@ function dentro(pts, u, v) {
   return r;
 }
 
+// parámetros de los materiales procedurales: id de melamina → colores (0–1) y ruido
+let promesaProc = null;
+const hex3 = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+// ajuste de escala compartido por todas las escenas; lo mueve el panel de estudio (assets/js/portal/ajuste-veta.js)
+const ESC = new THREE.Vector4(1, 1, 1, 1), REPINTAR = new Set(), REDIM = new Set();
+const RES_CEL = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900 ? 0.75 : 1; // celulares: 75 % de resolución (Adreno 613 pasa de 47 a 60 cuadros/s; Diego, 2026-12-09)
+window.DMVeta = { v: ESC, res: RES_CEL, resBase: RES_CEL, aplicar() { REPINTAR.forEach((f) => f()); }, redim() { REDIM.forEach((f) => f()); } }; // res = fracción de la resolución de pantalla (prueba de rendimiento)
+function cargarProcedurales() {
+  promesaProc ||= fetch(`${window.DM?.base || ''}/assets/data/materiales-procedurales.json`).then((r) => r.json()).then((lista) => {
+    const m = new Map();
+    for (const d of lista) {
+      const base = hex3(d.colorBase), veta = hex3(d.colorVeta);
+      m.set(d.id, { tipo: { liso: 0, madera: 1, granito: 2, textil: 3, piedra: 4 }[d.tipoPatron] ?? 0, arco: d.arco ?? 0, nudos: d.nudos ?? 0, tronco: d.tronco ?? 60, nudoEsc: d.escalaNudos ?? 0.4, anillo: d.anillo ?? 35, rampa: d.rampa ? d.rampa.map(hex3) : null, base, veta, m2: d.colorMota2 ? hex3(d.colorMota2) : veta, m3: d.colorMota3 ? hex3(d.colorMota3) : base, escala: d.escalaGrano, mota: d.mota ?? 0, vena: d.vena ?? 0, escV: d.escalaVena ?? 0.03, contraste: d.contrasteVeta, rug: d.rugosidad });
+    }
+    return m;
+  }).catch(() => new Map());
+  return promesaProc;
+}
+
 export function pintar(st) {
   const el = st.el, rig = st.rig;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
@@ -114,11 +235,18 @@ export function pintar(st) {
   const escena = new THREE.Scene(), camara = new THREE.Camera();
   camara.matrixAutoUpdate = false;
   const selColor = el.closest('#pcanvas') ? new THREE.Vector4(.925, .906, .867, .95) : new THREE.Vector4(.706, .196, .18, .95);
-  const comun = { bordeAncho: { value: .08 }, bordeColor: { value: new THREE.Vector4(1, .925, .839, .13) }, selColor: { value: selColor } };
+  const datosPar = new Float32Array(MAXP * 6 * 4), parTex = new THREE.DataTexture(datosPar, 6, MAXP, THREE.RGBAFormat, THREE.FloatType);
+  parTex.minFilter = parTex.magFilter = THREE.NearestFilter; parTex.needsUpdate = true;
+  const uPar = Array.from({ length: MAXP * 6 }, (_, n) => ({ set(x, y, z, w) { datosPar.set([x, y, z, w], n * 4); parTex.needsUpdate = true; } }));
+  const comun = { uParTex: { value: parTex }, uEsc: { value: ESC }, bordeAncho: { value: .08 }, bordeColor: { value: new THREE.Vector4(1, .925, .839, .13) }, selColor: { value: selColor } };
 
   let sucio = true, pendiente = 0, vivo = true;
   const pedir = () => { if (!pendiente && vivo) pendiente = requestAnimationFrame(cuadro); };
+  REPINTAR.add(() => { sucio = true; pedir(); });
   const texturas = crearTexturas(() => pedir());
+  let procedurales = null; // se carga una vez; al llegar, se vuelve a armar con colores planos + ruido
+  cargarProcedurales().then((m) => { procedurales = m; sucio = true; pedir(); });
+  const paleta = new Map(); // id de melamina → índice en uPar (por armado)
 
   const materiales = new Map();
   function material(tex, transparente, piso) {
@@ -207,7 +335,7 @@ export function pintar(st) {
   const brilloDe = (n) => { const i = n.firstElementChild; return i && i.tagName === 'I' ? 1 - (+i.style.opacity || 0) : 1; };
 
   function malla(c, lamina, noche, plano) {
-    const pos = [], col = [], uv = [], cara = [], luz = [], sPos = [], sPiso = [];
+    const pos = [], col = [], uv = [], cara = [], luz = [], mat = [], sPos = [], sPiso = [];
     const porMaterial = new Map(); // material → índices
     const p = new DOMPoint();
     const punto = (M, u, v, z = 0) => { p.x = u; p.y = v; p.z = z; const q = M.transformPoint(p); return [q.x, q.y, q.z]; };
@@ -224,6 +352,21 @@ export function pintar(st) {
         let f = leer(bg);
         // «sólidos con color plano» (editor liviano, 2026-12-09): el color del material sin foto ni textura
         if (plano && !emisiva && !grilla && (f.url || f.pintar)) f = { base: f.base[3] > 0 ? f.base : [.8, .78, .74, 1] };
+        // melamina del catálogo con parámetros procedurales: color plano + ruido (no en el editor liviano)
+        let proc = -1;
+        if (!plano && !emisiva && !grilla && procedurales && f.url) {
+          const mm = /\/(?:melaminas\/([^/.]+)|cubiertas\/([^/]+\/[^/.]+))\.webp/.exec(f.url), clave = mm && (mm[1] || mm[2]), pr = clave && procedurales.get(clave);
+          if (pr) {
+            let i = paleta.get(clave);
+            if (i === undefined && paleta.size < MAXP) {
+              i = paleta.size; paleta.set(clave, i);
+              uPar[i * 6].set(pr.tipo, pr.escala, pr.contraste, pr.rug);
+              if (pr.rampa) { pr.rampa.forEach((c, n) => uPar[i * 6 + 1 + n].set(...c, n === 0 ? pr.arco : n === 1 ? pr.nudos : n === 2 ? pr.tronco : n === 3 ? pr.anillo : n === 4 ? pr.nudoEsc : 0)); } // madera: 5 tonos de la foto
+              else { uPar[i * 6 + 1].set(...pr.base, pr.arco); uPar[i * 6 + 2].set(...pr.veta, pr.mota); uPar[i * 6 + 3].set(...pr.m2, pr.vena); uPar[i * 6 + 4].set(...pr.m3, pr.escV); }
+            }
+            if (i !== undefined) { proc = i; f = { base: [...pr.base, 1] }; }
+          }
+        }
         let tex = null, uvDe = () => [0, 0];
         if (f.url) { tex = texturas.repetida(f); uvDe = (u, v) => uvRepetida(f, u, v, r.w, r.h); } else if (f.pintar) { const a = texturas.pintada(f, String(bg), r.w, r.h); tex = a.t; uvDe = a.uv; }
         const calado = emisiva || grilla || (f.pintar ? f.calada : !f.url && f.base[3] < 1);
@@ -237,6 +380,7 @@ export function pintar(st) {
           uv.push(...uvDe(u, v));
           cara.push(u, v, r.w, r.h);
           luz.push(brillo, opacidad, estilo, piso ? 1 : 0);
+          mat.push(proc);
         }
         // emisiva: las dos caras (en CSS no se ocultan al darse vuelta)
         for (const t of T) { idx.push(...t.map((i) => n + i)); if (emisiva) idx.push(n + t[0], n + t[2], n + t[1]); }
@@ -261,6 +405,7 @@ export function pintar(st) {
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.setAttribute('aCara', new THREE.Float32BufferAttribute(cara, 4));
       geo.setAttribute('aLuz', new THREE.Float32BufferAttribute(luz, 4));
+      geo.setAttribute('aMat', new THREE.Float32BufferAttribute(mat, 1));
       for (const [m, lista] of porMaterial) { geo.addGroup(idx.length, lista.length, mats.length); mats.push(m); for (const i of lista) idx.push(i); }
       geo.setIndex(idx);
       const o = new THREE.Mesh(geo, mats);
@@ -285,6 +430,7 @@ export function pintar(st) {
     for (const c of conts) if (c.el._cont === c) c.el._cont = null;
     conts = []; caras = new Map(); listaPines = [];
     texturas.depurar();
+    paleta.clear();
     const base = { obj: raiz.obj, world: raiz.world, caras: [] };
     recorrer(rig, base, new DOMMatrix(), false);
     const lamina = el.classList.contains('c3-lamina'), noche = el.classList.contains('c3-noche'), plano = el.classList.contains('c3-plano');
@@ -308,10 +454,11 @@ export function pintar(st) {
   function ajustarTamano() {
     W = el.clientWidth; H = el.clientHeight;
     if (!W || !H) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min((devicePixelRatio || 1) * (window.DMVeta?.res ?? 1), 2));
     renderer.setSize(W, H, false);
     ubicarPines(); pedir();
   }
+  REDIM.add(ajustarTamano);
   const aPantalla = (x, y, z) => { const s = st.scale, q = proyeccion().transformPoint(new DOMPoint(x * s, y * s, z * s)); return [el.clientWidth / 2 + q.x, el.clientHeight / 2 + q.y]; };
   function ubicarPines() {
     for (const k of pines.children) {
