@@ -1800,8 +1800,12 @@ function pintarLuz() {
 
 // Vista «Lámina» del 3D, igual que en los portales (dueño, 2026-12-01): luz por el muro marcado y sombras proyectadas.
 // Frente, Planta y Abajo siguen como dibujo técnico; en la vista 3/4 por dentro no hay sombras, para ver el interior
+// Editor liviano (dueño, 2026-12-09): el 3D del editor es de «sólidos con contorno y color plano» (sin sombras de sol ni
+// fotos de textura); la «Lámina» completa se ve en los portales. «?lamina=1» en la dirección la vuelve a encender para comparar.
+const LAMINA_EN_EDITOR = /[?&]lamina=1/.test(location.search);
 function ponerLamina(mv) {
-  const lam = vista === '3d', ventana = lam ? murosDe(modelo.espacio).find((w) => w.sol) : null;
+  escena.classList.toggle('c3-plano', !LAMINA_EN_EDITOR);
+  const lam = vista === '3d' && LAMINA_EN_EDITOR, ventana = lam ? murosDe(modelo.espacio).find((w) => w.sol) : null;
   usarLamina(modelo.espacio?.lamina); pintarLuz();
   st.sol(lam ? (ventana ? solDeMuro(ventana.n) : SOL) : null);
   lienzo.classList.toggle('lamina', lam);
