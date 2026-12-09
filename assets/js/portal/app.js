@@ -917,6 +917,7 @@ export async function startApp(api, cargador = {}) {
   }
   paintApproval();
 
+  if (api.mode === 'demo' && location.hostname === 'localhost') import('./ajuste-veta.js').then((m) => m.panelAjusteVeta(proyecto.modulos)).catch(() => {}); // perillas de escala de la veta: solo estudio local
   if (api.mode === 'demo') {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'link-btn'; b.textContent = 'Reiniciar demo';
