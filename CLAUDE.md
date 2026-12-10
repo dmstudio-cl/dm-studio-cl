@@ -401,3 +401,7 @@ Tablero de 15 mm (las líneas rojas de la vista Frente = costados, divisiones y 
 
 ## Flujo editor → estudio → cliente (dueño, 2026-12-09)
 Ver `contexto/decisiones.md` («Flujo editor → estudio → cliente»): el editor deja un **borrador** («Pasar al estudio», `assets/js/editor/proyecto.js`), el portal del estudio lo renderiza, ajusta la luz y **publica** (`assets/js/portal/estudio-panel.js`, `#pestudio`). La sección «Luz y sombra» ya no está en el editor. El Worker (`conBorrador`) entrega el borrador solo al estudio.
+
+## Repisas que elige el cliente (2026-12-10)
+- En el mueble enfocado del portal, «Repisas» con − n + por sección (`.prep-fila`, `assets/css/portal.css`): puertas y secciones abiertas de basales, aéreos y torres, y repisas en L o en trapecio de los esquineros (2a, 2c, space corner). Sin cajones ni sets. Mínimo 20 cm libres entre repisas. **Solo sube**: agregar cobra, quitar no descuenta.
+- `assets/js/editor/repisas.js`. Al «Pasar al estudio» el editor manda `despiece.repisas_op` (piezas de cada cantidad); el Worker las suma (`conRepisasElegidas`) y envía al portal solo los topes (`repisas_opciones`). Un proyecto sin ese dato no muestra el contador: hay que pasarlo de nuevo al estudio y publicarlo.

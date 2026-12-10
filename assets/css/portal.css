@@ -312,3 +312,8 @@
 .dm-entorno a { color: inherit; text-decoration: none; font: 500 .75rem/1 var(--sans); padding: 7px 12px; border-radius: 999px; white-space: nowrap; }
 .dm-entorno a:hover, .dm-entorno a[aria-current="page"] { background: #5a0101; color: #ece7dd; }
 @media (max-width: 640px) { .site-header.con-entorno .dm-entorno { order: 9; flex-basis: 100%; justify-content: space-between; } }
+/* Repisas por sección en el mueble enfocado: nombre · − n + */
+.prep-fila { display: grid; grid-template-columns: 1fr 34px 24px 34px; align-items: center; gap: 6px; padding: 3px 0; text-align: center; }
+.prep-fila > span { text-align: left; }
+.pfoco .prep-fila button { font: inherit; font-size: 1.05rem; line-height: 1; height: 32px; border-radius: 999px; border: 1px solid var(--line-2, #333); background: transparent; color: inherit; cursor: pointer; }
+.pfoco .prep-fila button:disabled { opacity: .3; cursor: default; }

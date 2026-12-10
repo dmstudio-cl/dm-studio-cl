@@ -9,6 +9,7 @@ import { gastosQueFaltan } from '../editor/insumos.js';
 import { cantosPorColor } from '../editor/despiece.js';
 import { planoHTML } from '../editor/plano.js';
 import { uid } from '../editor/modelo.js';
+import { aplicarRepisas } from '../editor/repisas.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -23,7 +24,9 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
     const P = await modulos();
     if (!window.MELAMINAS) window.MELAMINAS = await fetch(`${window.DM.base}/assets/data/melaminas.json`).then((r) => r.json()).catch(() => []);
     const { raw } = await P.leerProyecto(proyecto.id);
-    const efectivo = P.conBorrador(raw), modelo = aModelo(efectivo, uid), d = despiece(modelo);
+    const efectivo = P.conBorrador(raw), modelo = aModelo(efectivo, uid);
+    modelo.modulos = aplicarRepisas(modelo.modulos, proyecto.seleccion?.repisas); // con las repisas que eligió el cliente: cortes, plano y materiales
+    const d = despiece(modelo);
     return { raw: efectivo, modelo, d, cfg: await P.leerPrecios().catch(() => null) };
   }
   const nombreMat = (id) => (window.MELAMINAS || []).find((x) => x.id === id)?.nombre || id;

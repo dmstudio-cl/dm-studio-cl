@@ -1,4 +1,5 @@
 import { despiece } from './despiece.js';
+import { opcionesRepisas, repisasEditables } from './repisas.js';
 import { optimizarDespiece } from './optimizador.js';
 import { gastosQueFaltan } from './insumos.js';
 import { aMelamina, sinColoresViejos } from './colores.js';
@@ -303,6 +304,8 @@ export function iniciarProyectos(ed) {
       ${fila('Melamina', `${nombreMel(s.melamina)}${s.melamina_propia ? '' : ' (la tuya)'}`)}${fila('Colores por pieza', piezas ? `${piezas}` : '')}
       ${fila('Tirador', cli.tiradores.find((t) => t.id === s.tirador)?.nombre || s.tirador)}${fila('Cubierta', cli.cubiertas.find((c) => c.id === s.cubierta)?.nombre || s.cubierta)}
       ${fila('Borde', cli.bordes.find((b) => b.id === s.borde)?.nombre || s.borde)}${fila('Cotiza', elegidos.length < mods.length ? `${elegidos.length} de ${mods.length} muebles` : 'todos los muebles')}
+      ${fila('Repisas', Object.entries(s.repisas || {}).map(([k, n]) => { const o = mods.find((m) => m.id === k.split('|')[0]), x = repisasEditables(o).find((r) => r.key === k);
+        return o ? `${o.nombre} · ${x?.nombre || 'sección'}: ${n}` : ''; }).filter(Boolean).join(' / '))}
       ${ap ? fila('Aprobó', `${new Date(ap.fecha).toLocaleDateString('es-CL')} · $${Math.round(ap.total).toLocaleString('es-CL')}`) : ''}
       <p class="ed-ayuda">Se ve en el modelo con la capa «Elección del cliente». Su melamina y sus colores por pieza ya están en el modelo: lo que publiques queda como base y el cliente puede volver a cambiarlo.</p>`;
   }
@@ -458,10 +461,11 @@ export function iniciarProyectos(ed) {
           if (tieneVecinos(c, ce)) cambiarTipoConVecinos(c, ce, sol); else ce.solucion = sol; // sin vecinos: mismas medidas (solo los tipos que calzan)
           const ids = grupoIds(c, ce), todos = new Set([...ids, ...base]), dv = despiece(c), deEsta = (o) => todos.has(o.m);
           (variantes[m.id] ||= {})[sol] = { ids, quitados: base.filter((id) => !ids.includes(id)), modulos: c.modulos.filter((x) => ids.includes(x.id)).map(enRaw),
-            piezas: dv.piezas.filter(deEsta), por_modulo: Object.fromEntries(ids.map((id) => [id, dv.por_modulo?.[id] || {}])),
+            repisas_op: opcionesRepisas(c, despiece, ids), piezas: dv.piezas.filter(deEsta), por_modulo: Object.fromEntries(ids.map((id) => [id, dv.por_modulo?.[id] || {}])),
             esquinero: (dv.esquineros || []).find((o) => o.m === m.id) || null, cajones: (dv.cajones || []).filter(deEsta), cubiertas: (dv.cubiertas || []).filter((o) => (o.partes || [o]).some((x) => todos.has(x.m))) };
         }
       }
+      raw.despiece.repisas_op = opcionesRepisas(modelo, despiece); // repisas que el cliente puede sumar en el portal
       if (Object.keys(variantes).length) { raw.despiece.variantes_esquinero = variantes; raw.despiece.esquinas = esquinas; }
       // espacio: muros y etiquetas del editor; se conservan los datos que solo viven en Decap (fotos, etc.)
       if (modelo.espacio) raw.espacio = { ...(raw.espacio || {}), ...modelo.espacio };

@@ -6,6 +6,7 @@ import { iconoBorde } from '../editor/modelo.js';
 import { esCholguanZocalo } from '../editor/zocalo.js';
 import { frenteDe, nombreFila } from '../editor/secciones.js';
 import { SOLUCIONES } from '../editor/esquinero.js';
+import { repisasEditables } from '../editor/repisas.js';
 import { evaluarCocina } from '../editor/reglas-cocina.js';
 import { RETIRADAS, fondoCub } from '../editor/colores.js';
 import { melaminasDelPortal } from './catalogo.js';
@@ -75,6 +76,7 @@ export async function startApp(api, cargador = {}) {
     // muebles que el cliente quiere cotizar (vacío = todos); si ya aprobó, los aprobados
     modulos: [...(proyecto.aprobacion?.modulos || proyecto.seleccion?.modulos || [])],
     esquineros: { ...(proyecto.seleccion?.esquineros || {}) }, // tipo de esquina elegido en cada esquinero
+    repisas: { ...(proyecto.seleccion?.repisas || {}) }, // repisas por sección: { 'idMueble|col|fila': cantidad }
     cubiertas_mueble: { ...(proyecto.seleccion?.cubiertas_mueble || {}) }, // cubierta elegida solo para un mueble: { idMódulo: idCubierta }
     ...(proyecto.seleccion?.union_cubierta ? { union_cubierta: proyecto.seleccion.union_cubierta } : {}), // unión del rincón de la cubierta
   });
@@ -725,6 +727,27 @@ export async function startApp(api, cargador = {}) {
       <div class="pfoco-btns">${ops.map((s) => `<button type="button" data-esq-tipo="${esc(s)}" aria-pressed="${s === actual}"${fijo ? ' disabled' : ''}>${esc(SOLUCIONES[s]?.nombre || s)}${precios[s] ? `<br><span class="mono">${clp(precios[s])}</span>` : ''}</button>`).join('')}</div>
       ${ayuda ? `<p class="small muted" style="margin:4px 0 8px">${esc(ayuda)}.</p>` : ''}`;
   }
+  // Repisas del mueble enfocado (dueño, 2026-12-10): − n + por sección; solo las que el proyecto sabe cobrar
+  // (repisas_opciones, y las del tipo de esquina elegido). Agregar sube el precio; quitar no descuenta.
+  function repisasPosibles() {
+    const out = { ...(proyecto.repisas_opciones || {}) };
+    for (const [id, sol] of Object.entries(sel.esquineros || {})) {
+      const v = proyecto.esquineros_variantes?.[id]?.[sol]; if (!v) continue;
+      const ids = new Set([...v.modulos.map((m) => m.id), ...(v.quitados || [])]);
+      for (const k of Object.keys(out)) if (ids.has(k.split('|')[0])) delete out[k];
+      Object.assign(out, v.repisas || {});
+    }
+    return out;
+  }
+  function repisasFoco(ids) {
+    const posibles = repisasPosibles(), mods = scene.modulos().filter((m) => ids.includes(m.id)), fijo = aprobado() && !isOwner;
+    const filas = mods.flatMap((m) => repisasEditables(m).filter((s) => posibles[s.key]).map((s) => ({ ...s, ...posibles[s.key], mueble: m.id === ids[0] ? '' : `${m.nombre} · ` })));
+    if (!filas.length) return '';
+    return `<div class="prep"><p class="small" style="margin:8px 0 4px"><b>Repisas</b> <span class="muted">· cada repisa extra suma al precio</span></p>${filas.map((f) => {
+      const n = sel.repisas?.[f.key] ?? f.base, boton = (v, signo, que, no) => `<button type="button" data-rep="${esc(f.key)}" data-n="${v}" data-base="${f.base}" aria-label="${que} una repisa"${no || fijo ? ' disabled' : ''}>${signo}</button>`;
+      return `<div class="prep-fila"><span class="small">${esc(f.mueble + f.nombre)}</span>${boton(n - 1, '−', 'Quitar', n <= 0)}<b class="mono" aria-live="polite">${n}</b>${boton(n + 1, '+', 'Agregar', n >= f.max)}</div>`;
+    }).join('')}</div>`;
+  }
   // Panel del mueble enfocado: nombre, precio, abrir y cerrar, y volver a la vista general
   function mostrarFoco() {
     document.dispatchEvent(new Event('dm-foco')); // el estudio sigue el mueble enfocado (pestaña de insumos)
@@ -737,6 +760,7 @@ export async function startApp(api, cargador = {}) {
     box.innerHTML = `<div class="pfoco-cab"><b>${esc(scene.nombreFoco() || 'Mueble')}</b>${q && !conTipos ? `<span class="mono">${q.por_confirmar ? 'desde ' : ''}${clp(q.precio)}</span>` : ''}</div>
       ${entero}<p class="small muted" style="margin:0">Toca una puerta o un cajón para abrirlo o cerrarlo. Para cambiar el color de una pieza, tócala o arrastra un color encima.</p>
       ${tiposEsquina(id)}
+      ${repisasFoco(q ? [q.id, ...(q.con || [])] : [id])}
       <div class="pfoco-btns">${partes.length
         ? partes.map((p) => `<button type="button" data-foco="${esc(p.key)}" aria-pressed="${abiertos.includes(p.key)}">${esc(p.nombre)}</button>`).join('')
         : '<button type="button" data-foco-todo="1">Abrir todo</button><button type="button" data-foco-todo="0">Cerrar todo</button>'}</div>
@@ -751,6 +775,12 @@ export async function startApp(api, cargador = {}) {
       scene.update(sel); if (b.dataset.esqTipo === '1') scene.enfocar(id); // la puerta giratoria gira sola al enfocarla
       pintarMedidas(); // las medidas de los muebles reacomodados
       mostrarFoco(); schedule(); return;
+    }
+    if (b.dataset.rep) {
+      const key = b.dataset.rep, n = +b.dataset.n, rep = { ...(sel.repisas || {}) };
+      if (n === +b.dataset.base) delete rep[key]; else rep[key] = n;
+      sel.repisas = rep; proyecto.seleccion = { ...(proyecto.seleccion || {}), repisas: rep }; // las herramientas del estudio leen de aquí
+      scene.update(sel); mostrarFoco(); schedule(); return;
     }
     if (b.dataset.focoTodo != null) { avisoApertura(scene.todos(b.dataset.focoTodo === '1')); mostrarFoco(); return; }
     if (b.dataset.foco) { const k = b.dataset.foco; if (k === 'vueltaA' || k === 'vueltaB') scene.alternar(null, k.slice(-1)); else avisoApertura(scene.alternar(k)); mostrarFoco(); }
