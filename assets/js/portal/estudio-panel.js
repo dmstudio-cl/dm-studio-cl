@@ -128,7 +128,10 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   }
 
   // Insumos por mueble (pestaña «3 Insumos por mueble» del estudio)
-  if (insumosCaja) document.querySelector('#ptab-insumos')?.removeAttribute('hidden'); // la pestaña solo existe para el estudio
+  if (insumosCaja) { // la pestaña solo existe para el estudio; con ella, «Mis datos» pasa a ser la 4
+    document.querySelector('#ptab-insumos')?.removeAttribute('hidden');
+    const n = document.querySelector('.pvistas [data-vista="datos"] b'); if (n) n.textContent = '4';
+  }
   if (insumosCaja) import('./estudio-insumos.js').then((M) => { insumos = M.iniciarInsumos({ caja: insumosCaja, proyecto, foco, cotizacion, recotizar,
     desglose: async (mid) => (await herr()).desglose(mid),
     guardar: (mid, lista, nom) => persistir((base) => ({ modulos: (base.modulos || []).map((m) => { if (m.id !== mid) return m; const r = { ...m }; if (lista) r.insumos_extra = lista; else delete r.insumos_extra; return r; }) }), `insumos de «${nom}»`) });

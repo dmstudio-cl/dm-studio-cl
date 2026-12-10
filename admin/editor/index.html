@@ -37,6 +37,12 @@ permalink: /admin/editor/
   <a class="ed-marca" href="{{ '/admin/' | relative_url }}" title="Volver al administrador">
     <img src="{{ '/assets/img/marca/logo-192.webp' | relative_url }}" alt="" width="28" height="28"><span>Editor de modelos</span>
   </a>
+  <nav class="ed-entorno" aria-label="Mi entorno de administrador">
+    <a href="{{ '/admin/' | relative_url }}">Sitio</a>
+    <a href="{{ '/admin/proyectos/' | relative_url }}">Proyectos</a>
+    <span aria-current="page">Editor</span>
+    <a id="ir-estudio" href="{{ '/proyectos/#estudio' | relative_url }}" title="Abrir el estudio (con un proyecto abierto, entra directo a ese proyecto)">Estudio →</a>
+  </nav>
   <button class="ed-proy" id="btn-proyecto" title="Abrir un proyecto de cliente">Modelo local ▾</button>
   <input class="ed-nombre" id="nombre" aria-label="Nombre del modelo" spellcheck="false">
   <div class="ed-grupo" role="group" aria-label="Vista">

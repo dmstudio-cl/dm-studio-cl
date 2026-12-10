@@ -34,6 +34,7 @@ const hash = decodeURIComponent(location.hash.slice(1));
 if (hash === 'demo') {
   open(demoApi());
 } else if (hash.startsWith('estudio')) {
+  import('./portal/entorno.js').then((m) => m.ponerEntorno(hash.split('/')[1]));
   const tok = ownerToken();
   const p = hash.split('/')[1];
   if (!tok) set('error', 'Inicia sesión primero en /admin/proyectos/ con tu cuenta de GitHub.');

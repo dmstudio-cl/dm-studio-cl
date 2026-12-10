@@ -195,6 +195,11 @@ export function iniciarProyectos(ed) {
     btnProy.title = info ? `${info.raw.cliente?.nombre || ''} · ${info.raw.estado || ''}` : 'Abrir un proyecto de cliente';
     btnPub.hidden = !info;
     $('#tab-btn-coment').hidden = !info;
+    // la dirección y el botón «Estudio» siguen al proyecto abierto, para ir y volver sin buscarlo de nuevo
+    const url = new URL(location.href);
+    if (info) url.searchParams.set('p', info.id); else url.searchParams.delete('p');
+    history.replaceState(null, '', url);
+    const ir = $('#ir-estudio'); if (ir) ir.href = `${window.DM.base}/proyectos/#estudio${info ? `/${encodeURIComponent(info.id)}` : ''}`;
   }
 
   // --- elegir proyecto
@@ -477,6 +482,8 @@ export function iniciarProyectos(ed) {
     }
   });
 
+  const pedido = new URLSearchParams(location.search).get('p'); // «Editor» desde el estudio: abre ese proyecto
   pintarBarra();
+  if (pedido && tokenGitHub()) setTimeout(() => abrir(pedido).catch((e) => ed.aviso(e.message)), 0);
   return { get info() { return info; }, abrir };
 }
