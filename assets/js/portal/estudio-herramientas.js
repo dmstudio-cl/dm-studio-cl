@@ -4,7 +4,8 @@ import { despiece, resumenDespiece } from '../editor/despiece.js';
 import { optimizarDespiece } from '../editor/optimizador.js';
 import { resumenInsumos } from '../editor/insumos.js';
 import { descargarImperial, skuDe } from '../editor/imperial.js';
-import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos } from '../editor/tapacantos.js';
+import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos, estadoTapacanto } from '../editor/tapacantos.js';
+import { gastosQueFaltan } from '../editor/insumos.js';
 import { cantosPorColor } from '../editor/despiece.js';
 import { planoHTML } from '../editor/plano.js';
 import { uid } from '../editor/modelo.js';
@@ -113,5 +114,24 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
     dlg.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) dlg.close(); });
   }
 
-  return { plano, imperial, pdf: pdfMateriales, tiempo: lineaTiempo };
+  // Pañol (dueño, 2026-12-10): qué tiene y qué le falta al proyecto para poder comprarse y fabricarse
+  // (materiales sin precio, sin stock o sin tapacanto, y gastos fijos por agregar). Devuelve el HTML de la sección.
+  async function panol() {
+    const { raw, modelo, d, cfg } = await cargar();
+    if (!cfg) return '<p class="small muted">Sin sesión de GitHub no se puede leer la configuración de precios.</p>';
+    const usados = [...new Set(d.piezas.filter((p) => p.tipo === 'tablero').map((p) => (p.material === 'frente' ? modelo.frente : p.material)))].filter(Boolean);
+    const conPrecio = new Set((cfg.planchas || []).filter((x) => +x.precio > 0 || x.url_imperial || x.url_sodimac).map((x) => x.codigo));
+    const plancha = (m) => (cfg.planchas || []).find((x) => x.codigo === m);
+    const sinPrecio = usados.filter((m) => !conPrecio.has(m)), sinStock = usados.filter((m) => plancha(m)?.sin_stock);
+    const sinCanto = usados.filter((m) => { try { return estadoTapacanto(cfg, m)?.ok === false; } catch { return false; } });
+    const faltanGastos = raw.gastos_fijos ? [] : gastosQueFaltan(raw.costos, cfg.gastos_proyecto || []);
+    const fila = (titulo, lista, ayuda) => `<div style="margin:6px 0"><b>${titulo}</b> ${lista.length ? `<span style="color:#e6837f">· ${lista.length}</span>` : '<span class="muted">· todo en orden</span>'}${lista.length ? `<br><span>${lista.map((m) => esc(typeof m === 'string' ? nombreMat(m) : m.item)).join(', ')}</span><br><span class="muted">${ayuda}</span>` : ''}</div>`;
+    return `${fila('Faltan precios', sinPrecio, 'Sin plancha en la configuración de precios: cárgala (precio o link) para que el cotizador la cuente.')}
+      ${fila('Sin stock', sinStock, 'Imperial marca la plancha sin stock: el cliente la ve apagada.')}
+      ${fila('Sin tapacanto disponible', sinCanto, 'La melamina no tiene tapacanto con stock: queda apagada para el cliente.')}
+      ${fila('Gastos fijos por agregar', faltanGastos, 'Se agregan a «Costos internos» la primera vez que se publica.')}
+      <p class="small muted" style="margin-top:6px">${usados.length} melamina${usados.length === 1 ? '' : 's'} en uso en el modelo en revisión.</p>`;
+  }
+
+  return { plano, imperial, pdf: pdfMateriales, tiempo: lineaTiempo, panol };
 }

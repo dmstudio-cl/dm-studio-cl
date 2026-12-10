@@ -7,7 +7,7 @@ import { aMelamina } from '../editor/colores.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, cotizacion = () => null, materiales = null, suave = () => {} }) {
+export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, cotizacion = () => null, materiales = null, suave = () => {}, piezas = () => ({}) }) {
   const E = await import('../editor/proyecto.js'); // lectura y escritura del repo privado (sesión de GitHub de Decap)
   const id = proyecto.id;
   const fecha = (s) => (s ? new Date(s).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -27,12 +27,18 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
         <p class="small muted">Con lo que parte el cliente (él puede cambiarlo dentro de lo permitido). Se guarda en el borrador.</p>
         <label class="ed-campo">Melamina de frentes<select class="ed-input" data-mat="melamina">${materiales.melaminas.map((m) => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('')}</select></label>
         <label class="ed-campo">Cubierta inicial<select class="ed-input" data-mat="cubierta"><option value="">Sin elegir (la primera disponible)</option>${materiales.cubiertas.map((c) => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')}</select></label>
+        <p class="small muted" style="margin-top:8px">Colores por pieza: en «Personalizar» toca una pieza y un color (igual que el cliente). Con este botón pasan a ser la base del proyecto.</p>
+        <button type="button" class="btn" data-pe="piezas">Adoptar los colores por pieza de esta vista como base</button>
       </details>` : ''}
       <details class="pe-luz"><summary>Iluminación por módulo</summary>
         <p class="small muted">Tono e intensidad de las luces LED de cada mueble. Se guarda en el borrador.</p>
         ${proyecto.modulos.filter((m) => m.luces?.length).map((m) => { const L = m.luces[0]; return `<div class="ed-campo" data-lm="${esc(m.id)}"><b>${esc(m.nombre || m.id)}</b> <small class="muted">${m.luces.length} luz${m.luces.length > 1 ? 'ces' : ''}</small>
           <select class="ed-input" data-lt>${Object.entries(TONOS_LUZ).map(([k, v]) => `<option value="${k}"${(L.tono || 'calida') === k ? ' selected' : ''}>${esc(v[0])}</option>`).join('')}</select>
           <input type="range" min="15" max="100" value="${Math.round((L.intensidad ?? .8) * 100)}" data-li title="Intensidad"></div>`; }).join('') || '<p class="small muted">Ningún mueble tiene luces.</p>'}
+      </details>
+      <details class="pe-luz" id="pe-panol"><summary>Pañol</summary>
+        <p class="small muted">Lo que le falta al modelo en revisión para comprarse y fabricarse: precios, stock, tapacanto y gastos fijos.</p>
+        <div id="pe-panol-cuerpo" class="small"><span class="muted">Se revisa al abrir.</span></div>
       </details>
       <p class="eyebrow" style="margin:6px 0 0">Herramientas</p>
       <div class="pe-botones">
@@ -109,6 +115,18 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
     (m.luces || []).forEach((L) => { L.intensidad = Math.round(+e.target.value) / 100; }); suave();
   });
 
+  // Los colores por pieza que se ven en esta vista (los del cliente o los que se probaron aquí) pasan a ser la base del modelo
+  function adoptarPiezas() {
+    const sel = piezas() || {}, claves = Object.keys(sel);
+    if (!claves.length) { msg('No hay colores por pieza en esta vista: toca una pieza en «Personalizar» y elige un color.'); return; }
+    const aplicar = (m) => {
+      const prev = typeof m.materiales === 'string' ? JSON.parse(m.materiales || '{}') : { ...(m.materiales || {}) };
+      for (const [k, v] of Object.entries(sel)) { const i = k.indexOf('|'); if (i > 0 && k.slice(0, i) === m.id) prev[k.slice(i + 1)] = aMelamina(v); }
+      m.materiales = JSON.stringify(prev); return m;
+    };
+    persistir((base) => ({ modulos: (base.modulos || []).map((m) => (claves.some((k) => k.startsWith(`${m.id}|`)) ? aplicar({ ...m }) : m)) }), `${claves.length} colores por pieza`);
+  }
+
   // ----- publicar la versión (lo que antes hacía el editor)
   function publicar() {
     const v = (+proyecto.version || 1) + 1;
@@ -169,17 +187,23 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   }
 
   let her = null;
+  const herr = async () => (her ||= (await import('./estudio-herramientas.js')).herramientasEstudio({ proyecto, cotizacion, mensaje: msg }));
+  caja.addEventListener('toggle', async (e) => { // se revisa cada vez que se abre (el evento no sube: se escucha en captura, por si el panel se repinta)
+    if (e.target.id !== 'pe-panol' || !e.target.open) return;
+    const c = caja.querySelector('#pe-panol-cuerpo'); c.innerHTML = '<span class="muted">Revisando…</span>';
+    try { c.innerHTML = await (await herr()).panol(); } catch (err) { c.textContent = `No se pudo revisar: ${err.message}`; }
+  }, true);
   caja.addEventListener('click', async (e) => {
     const h = e.target.closest('[data-her]');
     if (h) {
       h.disabled = true; msg('Preparando…');
-      try { her ||= (await import('./estudio-herramientas.js')).herramientasEstudio({ proyecto, cotizacion, mensaje: msg }); await her[h.dataset.her](); msg(''); } catch (err) { msg(`No se pudo: ${err.message}`); }
+      try { await (await herr())[h.dataset.her](); msg(''); } catch (err) { msg(`No se pudo: ${err.message}`); }
       h.disabled = false; return;
     }
   });
   caja.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pe]'); if (!b) return;
-    if (b.dataset.pe === 'publicar') publicar(); else descartar();
+    if (b.dataset.pe === 'publicar') publicar(); else if (b.dataset.pe === 'piezas') adoptarPiezas(); else descartar();
   });
   pintar();
 }

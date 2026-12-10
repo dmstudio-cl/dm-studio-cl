@@ -104,6 +104,7 @@ export async function startApp(api, cargador = {}) {
   avanza(80);
   // Estudio (dueño, 2026-12-09): borrador del editor, luz y sombra y publicación; solo con la sesión del estudio
   if (isOwner) import('./estudio-panel.js').then((m) => m.iniciarPanelEstudio({ api, proyecto, refrescar: () => scene.setProject(proyecto, resolved(), catalogo), caja: $('#pestudio'), cotizacion: () => lastQuote,
+    piezas: () => sel.materiales,
     suave: () => scene.update(resolved()), // repinta sin mover la cámara (luces)
     materiales: { melaminas: melaminas.filter((m) => !bloqueadas.has(m.id)), cubiertas: cubiertas.filter((c) => !c.no_disponible), actual: () => ({ melamina: proyecto.opciones?.melamina_inicial || sel.melamina }),
       // melamina o cubierta con la que parte el cliente (si él ya eligió otra, la suya manda)
@@ -941,7 +942,7 @@ export async function startApp(api, cargador = {}) {
         scene.update(resolved()); schedule();
         status('El cliente cambió su elección: ya se actualizó el modelo y el precio. Recarga la página para ver los paneles al día.');
       } catch { /* sin conexión: se reintenta */ }
-    }, 20000);
+    }, 10000);
   }
 
   if (api.mode === 'demo' && location.hostname === 'localhost') import('./ajuste-veta.js').then((m) => m.panelAjusteVeta(proyecto.modulos)).catch(() => {}); // perillas de escala de la veta: solo estudio local
