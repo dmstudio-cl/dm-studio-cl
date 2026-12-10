@@ -735,7 +735,7 @@ export function despieceEsquinero(m, ctx) {
     if (u?.lado !== l) add('soporte|frente', `Soporte delantero del lado ${n} (corte a 45° en el rincón)`, sop, r1(largo), g.sop, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
     else if (u.dueno) add('soporte|frente', 'Soporte delantero compartido, de un space corner al otro (corte a 45° en los 2 rincones)', sop, r1(propio.sopF + +u.sopF), g.sop, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
   }
-  const sopAt = (k, nombre, largo) => { if (m.materiales?.[k]) add(`soporte|${k === 'soporte_atras' ? 'atras' : 'anclaje'}`, `${nombre} (melamina 15 mm, 45° en la esquina)`, mat(k, cuerpo), r1(largo), SOPORTE, { ancho: 0, alto: 0 }); else pino(`${nombre} (pino, 45° en la esquina)`, r1(largo), k === 'soporte_atras' ? 'soporte|atras' : 'soporte|anclaje'); };
+  const sopAt = (k, nombre, largo) => { if (m.materiales?.[k] && !String(m.materiales[k]).startsWith('color:')) add(`soporte|${k === 'soporte_atras' ? 'atras' : 'anclaje'}`, `${nombre} (melamina 15 mm, 45° en la esquina)`, mat(k, cuerpo), r1(largo), SOPORTE, { ancho: 0, alto: 0 }); else pino(`${nombre} (pino, 45° en la esquina)`, r1(largo), k === 'soporte_atras' ? 'soporte|atras' : 'soporte|anclaje'); };
   for (const [l, n, largo] of [['a', 1, W - T - (trB - CHOL)], ['b', 2, L - T - (trA - CHOL)]]) { // delante de cada trasera
     if (u?.lado !== l) sopAt('soporte_atras', `Soporte trasero del lado ${n}`, largo);
     else if (u.dueno) sopAt('soporte_atras', 'Soporte trasero compartido, de un space corner al otro', propio.sopA + +u.sopA);

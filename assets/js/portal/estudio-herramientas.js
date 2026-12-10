@@ -29,6 +29,10 @@ export function filasDesglose(modelo, d, id, nombreMat) {
   const filas = Object.entries(por).map(([k, ps]) => [`${nombreMat(k)}`, `${ps.length} pieza${ps.length === 1 ? '' : 's'} · ${ps.reduce((s, x) => s + (+x.ancho * +x.alto) / 1e4, 0).toFixed(2)} m²`, lista(ps)]);
   const pinos = piezas.filter((x) => x.tipo === 'pino'), pino = pinos.reduce((s, x) => s + Math.max(+x.ancho || 0, +x.alto || 0), 0);
   if (pino) filas.push(['Pino 1x4', `${(pino / 100).toFixed(2)} m`, lista(pinos)]);
+  for (const [t, n] of [['tinta', 'Tinte y sellador sobre pino'], ['blanca', 'Pintura blanca sobre pino'], ['acrilica', 'Pintura acrílica sobre pino']]) {
+    const ps = pinos.filter((x) => x.pintar === t);
+    if (ps.length) filas.push([n, `${(ps.reduce((s, x) => s + +x.ancho, 0) / 100).toFixed(2)} m`]);
+  }
   if (hm.bisagras) filas.push(['Bisagras', `${hm.bisagras}`]);
   for (const [largo, n] of Object.entries(hm.correderas || {})) if (n) filas.push([`Correderas ${largo} cm`, `${n}`]);
   if (hm.pistones) filas.push(['Pistones a gas', `${hm.pistones}`]);

@@ -25,8 +25,10 @@ import { puertasRincon, BISAGRAS_180, rincones, piezasRincon } from './rincon.js
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 import { insumosPorModulo } from './insumos.js';
-import { aMelamina, BLANCA } from './colores.js';
+import { aMelamina, BLANCA, acabadoDe } from './colores.js';
 import { bisagrasPorMedida, PLURAL_BISAGRA, cantoGeneral, CANTO_DE_PARTIDA, textoMm } from './herrajes.js';
+// soporte trasero en melamina: tiene material propio que no es pintura ni tinte
+const enMelamina = (m, k) => !!m.materiales?.[k] && !String(m.materiales[k]).startsWith('color:');
 
 export { BLANCA };
 const CUERPO = { blanco: BLANCA, gris: 'gris', negro: 'negro-natural-matt' };
@@ -285,7 +287,11 @@ export function despiece(modelo) {
       if (marcas.size) p.canto_aparte = [...marcas].join(' / ');
       if (notas.length) p.nombre = `${p.nombre} · ${notas.join(', ')}`;
     };
-    const pino = (nombre, largo, k = 'pino') => { if (largo <= 0) return; pinos.push(largo); piezas.push({ m: m.id, k, mueble: m.nombre, nombre, material: 'pino-1x4', tipo: 'pino', ancho: r1(largo), alto: SOPORTE, area: 0, espesor: PINO.espesor * 10 }); };
+    const pino = (nombre, largo, k = 'pino') => {
+      if (largo <= 0) return; pinos.push(largo);
+      const color = m.materiales?.[claveDePieza(k)], pintar = acabadoDe(color); // pintura o tinte sobre el pino: se cobra
+      piezas.push({ m: m.id, k, mueble: m.nombre, nombre, material: 'pino-1x4', tipo: 'pino', ancho: r1(largo), alto: SOPORTE, area: 0, espesor: PINO.espesor * 10, ...(pintar ? { pintar, color } : {}) });
+    };
     for (const c of cajasPlacas(orig)) { // placas de 15 mm agregadas por fuera (dueño, 2026-11-28)
       const l = c.p.lado, k = `placa|${c.p.id}`, plana = l === 'sup' || l === 'inf', costado = !plana && c.x1 - c.x0 < c.z1 - c.z0; // delgada en x: se mide a lo largo del fondo
       add(k, `Placa de 15 mm agregada, ${nombrePlaca(orig, l)}`, mat(k, mat('frentes', 'frente')), r1(costado ? c.z1 - c.z0 : c.x1 - c.x0), r1(plana ? c.z1 - c.z0 : c.y1 - c.y0),
@@ -378,13 +384,13 @@ export function despiece(modelo) {
       const uL = uniones.find((u) => u.A === orig || u.B === orig), sL = uL ? soportesL(uL, PINO.espesor)[uL.A === orig ? 'A' : 'B'] : null;
       const enL = sL ? ', en L: corte a 45° en la esquina' : '';
       if (conSoporte) add('soporte|frente', `Soporte superior delantero${enL}`, matSoporte, sL ? sL.frente.largo : li, SOPORTE, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
-      if (!anexo && m.materiales?.soporte_atras) add('soporte|atras', `Soporte superior trasero (melamina 15 mm${enL})`, mat('soporte_atras', cuerpoDef), r1(sL ? sL.atras.largo : li), SOPORTE, { ancho: 0, alto: 0 });
+      if (!anexo && enMelamina(m, 'soporte_atras')) add('soporte|atras', `Soporte superior trasero (melamina 15 mm${enL})`, mat('soporte_atras', cuerpoDef), r1(sL ? sL.atras.largo : li), SOPORTE, { ancho: 0, alto: 0 });
       else if (!anexo) pino(`Soporte superior trasero (pino${enL}${isla || tm ? ', por dentro: delante de la trasera de melamina' : ', lo tapa la trasera de cholguán'})`, r1(sL ? sL.atras.largo : li), 'soporte|atras');
     }
     if (E.clase === 'aereo') {
       if (conSoporte) add('soporte|frente', 'Soporte superior delantero', matSoporte, li, SOPORTE, { ancho: 1, alto: 0 }, 'tablero', { edges: { inf: 1 } });
-      if (m.materiales?.soporte_atras) add('soporte|atras', 'Soporte superior trasero (melamina 15 mm)', mat('soporte_atras', cuerpoDef), li, SOPORTE, { ancho: 0, alto: 0 }); else pino('Soporte superior trasero (pino)', li, 'soporte|atras');
-      if (m.materiales?.soporte_anclaje) add('soporte|anclaje', 'Soporte inferior trasero, anclaje al muro (melamina 15 mm)', mat('soporte_anclaje', cuerpoDef), li, SOPORTE, { ancho: 0, alto: 0 }); else pino('Soporte inferior trasero, anclaje al muro (pino)', li, 'soporte|anclaje');
+      if (enMelamina(m, 'soporte_atras')) add('soporte|atras', 'Soporte superior trasero (melamina 15 mm)', mat('soporte_atras', cuerpoDef), li, SOPORTE, { ancho: 0, alto: 0 }); else pino('Soporte superior trasero (pino)', li, 'soporte|atras');
+      if (enMelamina(m, 'soporte_anclaje')) add('soporte|anclaje', 'Soporte inferior trasero, anclaje al muro (melamina 15 mm)', mat('soporte_anclaje', cuerpoDef), li, SOPORTE, { ancho: 0, alto: 0 }); else pino('Soporte inferior trasero, anclaje al muro (pino)', li, 'soporte|anclaje');
     }
     // ---- divisiones verticales entre columnas: misma medida que los costados, con rebaje para los soportes
     const rebaje = isla ? 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás (soportes); va fija a la base, la trasera y los soportes' : E.clase === 'basal' ? 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás'

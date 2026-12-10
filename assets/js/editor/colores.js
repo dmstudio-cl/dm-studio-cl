@@ -35,6 +35,16 @@ export const aMelamina = (v) => {
 // materiales de un mueble al día (el pino pintado del zócalo se deja como está)
 export const sinColoresViejos = (mats) => (mats ? Object.fromEntries(Object.entries(mats).map(([k, v]) => [k, k === 'zocalo' && String(v).startsWith('color:') ? v : aMelamina(v)])) : mats);
 
+// Pinturas y tintes sobre las piezas de pino (dueño, 2026-12-10): se cobran. El tono de una madera es tinte, el blanco es
+// su pintura blanca y cualquier otro color es pintura acrílica. «Madera natural» y «Madera oscura» son solo referencia.
+const REFERENCIA = new Set(['color:#a97d4d', 'color:#6b4a2e']);
+export function acabadoDe(mid, mel = globalThis.window?.MELAMINAS || []) {
+  if (!String(mid || '').startsWith('color:') || REFERENCIA.has(mid)) return null;
+  const hex = mid.slice(6).toLowerCase();
+  if (hex === '#f4f2ee' || hex === '#f2f0eb') return 'blanca';
+  return mel.some((x) => x.tipo === 'madera' && String(x.hex).toLowerCase() === hex) ? 'tinta' : 'acrilica';
+}
+
 export const colorDe = (c, k) => (PALETA[k].opciones[c?.[k]] ? c[k] : PALETA[k].def);
 
 // Materiales para dibujar(): fondos CSS de cada parte. frente = fondo CSS de la melamina elegida.
