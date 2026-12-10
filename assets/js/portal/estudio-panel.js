@@ -205,6 +205,13 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
     try { c.innerHTML = await (await herr()).panol(); } catch (err) { c.textContent = `No se pudo revisar: ${err.message}`; }
   }, true);
   caja.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-tiendas]');
+    if (t) {
+      t.disabled = true; t.textContent = 'Leyendo…';
+      const c = caja.querySelector('#pe-panol-cuerpo');
+      try { c.innerHTML = await (await herr()).panol(true); } catch (err) { c.textContent = `No se pudo actualizar: ${err.message}`; }
+      return;
+    }
     const h = e.target.closest('[data-her]');
     if (h) {
       h.disabled = true; msg('Preparando…');
