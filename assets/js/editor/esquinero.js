@@ -356,6 +356,25 @@ export function zocaloEsquinero(g, e = PINO_E, m = {}) {
   return marcoZocaloL(m, vistaZocaloEsq(g, m), g.T, e, ['atrás', 'frente del lado 1', 'extremo del lado 2', 'extremo del lado 1', 'muro del lado 2', 'frente del lado 2']);
 }
 
+// Placa en L de una sola pieza (base, techo y repisa en L del 2a; dueño, 2026-12-10: no se ven como 2 placas). Se pide
+// rectangular y se cala en el taller. Huella en medidas locales: brazo del lado 1 de z0 a fa y brazo del lado 2 desde xb
+// hasta x1 y z1. Las caras de arriba y abajo van recortadas en L; los cantos, uno por lado de la figura.
+function placaL(G, g, { x0, x1, xb, y0, y1, z0, fa, z1, tex, ref, soloArriba = false }) {
+  const espejo = g.X(1) < g.X(0), der = espejo ? 'left' : 'right', izq = espejo ? 'right' : 'left';
+  const caja = (a, b, c, d, caras, tx = tex) => G.box({ w: b - a, h: y1 - y0, d: d - c, x: g.X((a + b) / 2), y: (y0 + y1) / 2, z: (c + d) / 2, tex: tx, ref, caras });
+  const X0 = Math.min(g.X(x0), g.X(x1)), w = x1 - x0, huella = [[x0, z0], [x1, z0], [x1, z1], [xb, z1], [xb, fa], [x0, fa]];
+  const recortada = (cara, fw, fh) => {
+    const base = (typeof tex === 'function' ? tex(cara, fw, fh) : tex) || {};
+    return { ...base, clip: `polygon(${huella.map(([x, z]) => { const v = (z - z0) / (z1 - z0); return `${((g.X(x) - X0) / w * 100).toFixed(3)}% ${((cara === 'bottom' ? 1 - v : v) * 100).toFixed(3)}%`; }).join(', ')})` };
+  };
+  caja(x0, x1, z0, z1, soloArriba ? ['top'] : ['top', 'bottom'], recortada);
+  if (soloArriba) return;
+  caja(x0, x1, z0, z1, ['back', der]);
+  caja(x0, x1, z0, fa, [izq]);
+  caja(x0, xb, z0, fa, ['front']);
+  caja(xb, x1, fa, z1, [izq, 'front']);
+}
+
 // Dibujo CSS 3D del esquinero cerrado (en la vista general solo se ven los frentes cerrados; el interior se verá en
 // el acercamiento fijo 3/4). o = { M, ver, fab, propio, PINO }.
 export function dibujarEsquinero(G, m, o) {
@@ -371,11 +390,12 @@ export function dibujarEsquinero(G, m, o) {
     // cada pieza con el material que se le soltó (dueño, 2026-11-28: el despiece ya lo cobraba, el dibujo lo ignoraba)
     const MP = propio('cuerpo|piso') || MC, MI = propio('cuerpo|izq') || MC, MD = propio('cuerpo|der') || MC, MT = propio('cuerpo|techo') || MC;
     const zr = g.melA ? T : 0, xr = g.melB ? T : 0; // la melamina va por detrás: base, techo y laterales parten delante de ella
-    B(0, W - xr, Z, Z + T, zr, fa, MP, `${id}|cuerpo|piso`); B(xb, W - xr, Z, Z + T, fa, L, MP, `${id}|cuerpo|piso`); // base en L
+    const enL = (y0, y1, tex, ref) => placaL(G, g, { x0: 0, x1: W - xr, xb, y0, y1, z0: zr, fa, z1: L, tex, ref });
+    enL(Z, Z + T, MP, `${id}|cuerpo|piso`); // base en L, una sola pieza
     const yl = g.aereo ? H - T : H; // en el aéreo los laterales van entre la base y el techo
     const uA = m.union?.lado === 'a', uB = m.union?.lado === 'b'; // compartimento compartido: sin el costado del encuentro
     if (!uA) B(0, T, Z + T, yl, zr, fa, MI, `${id}|cuerpo|izq`); if (!uB) B(xb, W - xr, Z + T, yl, L - T, L, MD, `${id}|cuerpo|der`); // laterales
-    if (g.aereo) { B(0, W - xr, H - T, H, zr, fa, MT, `${id}|cuerpo|techo`); B(xb, W - xr, H - T, H, fa, L, MT, `${id}|cuerpo|techo`); } // techo en L
+    if (g.aereo) enL(H - T, H, MT, `${id}|cuerpo|techo`); // techo en L
     // traseras: las 2 van por detrás y tapan los cantos (dueño, 2026-11-30). La de melamina del lado 1 pasa hasta el
     // rincón y la del lado 2 topa contra ella; el cholguán de un lado tapa la punta de la melamina del otro
     const MA = propio('cuerpo|fondo') || MC, MB = propio('cuerpo|fondo_b') || MC;
@@ -602,7 +622,11 @@ function dibujarInterior(G, m, g, o, top) {
       plano(x0 - fx, x1, y + T / 2 - .2, z0, z1 + fz, NEGRO); est(x0, x1, y - T / 2, y + T / 2, z0, z1);
     };
     if (sol !== '2b') { // repisas fijas en L, repartidas parejo en el alto (se agregan o se quitan en el panel)
-      for (const y of nivelesL(g)) { repisa(g.ana || T, W - g.trB, y, g.trA, fa - .3, 0, e); repisa(xb, W - g.trB, y, fa - .3, L - (g.anb || T), e, 0); }
+      const x0 = g.ana || T, x1 = W - g.trB, z0 = g.trA, z1 = L - (g.anb || T), ref = `${id}|esq|int`;
+      for (const y of nivelesL(g)) {
+        placaL(G, g, { x0, x1, xb: xb - e, y0: y + T / 2 - .25, y1: y + T / 2 - .15, z0, fa: fa - .3 + e, z1, tex: NEGRO, ref, soloArriba: true });
+        placaL(G, g, { x0, x1, xb, y0: y - T / 2, y1: y + T / 2, z0, fa: fa - .3, z1, tex: MC, ref });
+      }
     } else {
       const va = ventana(g, ['a']), vb = ventana(g, ['b']);
       if (va) repisa(g.ana || T, W - g.trB, va[0] + (va[1] - va[0]) / 3, g.trA, fa - .3, 0, e);

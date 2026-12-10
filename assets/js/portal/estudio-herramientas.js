@@ -16,6 +16,24 @@ const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const clp = (v) => `$${Math.round(+v || 0).toLocaleString('es-CL')}`;
 const REPO = 'dmstudio-cl/proyectos-clientes';
 
+// Materiales de un mueble: [nombre, resumen, piezas]. «piezas» es lo que se cobra en esa fila, para poder comprobarlo:
+// nombre y medida final de cada una (las iguales, juntas).
+export function filasDesglose(modelo, d, id, nombreMat) {
+  const piezas = d.piezas.filter((x) => x.m === id), hm = d.por_modulo?.[id] || {}, por = {};
+  const cm = (v) => String(Math.round(+v * 10) / 10).replace('.', ',');
+  const lista = (ps) => { const g = new Map(); for (const x of ps) { const k = `${x.nombre}|${x.tipo === 'pino' ? `${cm(Math.max(+x.ancho || 0, +x.alto || 0))} cm de largo` : `${cm(x.ancho)} × ${cm(x.alto)} cm`}`; g.set(k, (g.get(k) || 0) + 1); }
+    return [...g].map(([k, n]) => { const [nombre, medida] = k.split('|'); return [`${n > 1 ? `${n} × ` : ''}${nombre}`, medida]; }); };
+  for (const x of piezas.filter((y) => y.tipo !== 'pino')) { const k = x.material === 'frente' ? modelo.frente : x.material; (por[k] ||= []).push(x); }
+  const filas = Object.entries(por).map(([k, ps]) => [`${nombreMat(k)}`, `${ps.length} pieza${ps.length === 1 ? '' : 's'} · ${ps.reduce((s, x) => s + (+x.ancho * +x.alto) / 1e4, 0).toFixed(2)} m²`, lista(ps)]);
+  const pinos = piezas.filter((x) => x.tipo === 'pino'), pino = pinos.reduce((s, x) => s + Math.max(+x.ancho || 0, +x.alto || 0), 0);
+  if (pino) filas.push(['Pino 1x4', `${(pino / 100).toFixed(2)} m`, lista(pinos)]);
+  if (hm.bisagras) filas.push(['Bisagras', `${hm.bisagras}`]);
+  for (const [largo, n] of Object.entries(hm.correderas || {})) if (n) filas.push([`Correderas ${largo} cm`, `${n}`]);
+  if (hm.pistones) filas.push(['Pistones a gas', `${hm.pistones}`]);
+  if (hm.led_cm) filas.push(['Tira LED', `${(hm.led_cm / 100).toFixed(2)} m`]);
+  return filas;
+}
+
 export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
   let E = null, aModelo = null, cache = null;
   async function modulos() { E ||= await import('../editor/proyecto.js'); aModelo ||= E.aModelo; return E; }
@@ -139,16 +157,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
   // Desglose de lo que lleva un mueble (cantidades, sin precios sueltos): tableros por material, pino, herrajes, luces y tapacanto
   async function desglose(id) {
     const { modelo, d } = await cargar();
-    const piezas = d.piezas.filter((x) => x.m === id), hm = d.por_modulo?.[id] || {}, por = {};
-    for (const x of piezas.filter((y) => y.tipo !== 'pino')) { const k = x.material === 'frente' ? modelo.frente : x.material, g = (por[k] ||= { n: 0, m2: 0 }); g.n++; g.m2 += (+x.ancho * +x.alto) / 1e4; }
-    const filas = Object.entries(por).map(([k, g]) => [`${nombreMat(k)}`, `${g.n} pieza${g.n === 1 ? '' : 's'} · ${g.m2.toFixed(2)} m²`]);
-    const pino = piezas.filter((x) => x.tipo === 'pino').reduce((s, x) => s + Math.max(+x.ancho || 0, +x.alto || 0), 0);
-    if (pino) filas.push(['Pino 1x4', `${(pino / 100).toFixed(2)} m`]);
-    if (hm.bisagras) filas.push(['Bisagras', `${hm.bisagras}`]);
-    for (const [largo, n] of Object.entries(hm.correderas || {})) if (n) filas.push([`Correderas ${largo} cm`, `${n}`]);
-    if (hm.pistones) filas.push(['Pistones a gas', `${hm.pistones}`]);
-    if (hm.led_cm) filas.push(['Tira LED', `${(hm.led_cm / 100).toFixed(2)} m`]);
-    return filas;
+    return filasDesglose(modelo, d, id, nombreMat);
   }
 
   return { plano, imperial, pdf: pdfMateriales, tiempo: lineaTiempo, panol, desglose };
