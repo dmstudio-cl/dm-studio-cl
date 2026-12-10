@@ -3923,7 +3923,7 @@ function panelEsquinero(m) {
     <div class="ed-botones">${(g.aereo ? ORDEN_AEREO : ORDEN_SOLUCIONES).map((k) => bot(k, `${k} · ${SOLUCIONES[k].nombre}`)).join('')}${bot('', 'Sin elegir')}</div>
     ${g.aereo ? '<p class="ed-ayuda">Aéreo: lleva base y techo (en L, calado en el taller), sin zócalo ni cubierta, 3 soportes de 10 cm (adelante arriba en melamina; atrás arriba y abajo en pino, para anclar al muro) y puertas 1 cm bajo el alto total. Solo 2a o 2b.</p>' : ''}
     <p class="ed-ayuda">${S ? esc(S.ayuda) : 'Mientras no se elija, se ve un «?» rojo en el rincón y el cliente ve «precio por confirmar».'}</p>
-    ${bloqueTapas(m)}
+    ${bloqueHojaLarga(m)}${bloqueTapas(m)}
     <div class="ed-campos">
       <label class="ed-campo ancho2">Nombre<input type="text" data-k="nombre" value="${esc(m.nombre)}"></label>
       ${num('ancho', 'Largo lado 1 (muro de atrás)', m.ancho)}${num('profundidad', 'Largo lado 2 (muro del costado)', m.profundidad)}
@@ -3968,6 +3968,14 @@ function panelEsquinero(m) {
     ${bloqueAislar(m)}${bloqueGrupo(m)}
     <p class="ed-ayuda">Lado 1 = el que va junto al muro de atrás; lado 2 = el que sale hacia adelante junto al muro del costado. El fondo de cada lado es el del cuerpo, como la profundidad de un basal. Al cambiar un largo, el rincón queda en su lugar.</p>
     <p class="ed-ayuda">Agrupado con basales: al cambiar el tipo, el largo de cada muro se mantiene y el basal de al lado se achica o crece. Si sus puertas quedarían bajo 25 cm o sus cajones bajo 30, el space corner lo absorbe (después de su puerta lateral). Ctrl+Z lo deshace.</p>${g.ana || g.anb || m.absorbido_a || m.absorbido_b ? `<p class="ed-ayuda">Absorbió: ${[['a', 'lado 1'], ['b', 'lado 2']].filter(([l]) => g[`an${l}`] || m[`absorbido_${l}`]).map(([l, n]) => `${n}, ${g[`an${l}`] ? `anexo de ${cm(g[`an${l}`])} cm` : textoAbsorbido(m[`absorbido_${l}`])}`).join(' · ')}.</p>` : ''}</div>`;
+}
+// Una hoja del esquinero más ancha que su máximo no se puede fabricar: arriba del panel va la salida, armar ese brazo como basal
+function bloqueHojaLarga(m) {
+  const he = hojasEditables(cuerpoDe(m).m); if (!he?.rango) return '';
+  return ['a', 'b'].filter((l) => he[l] > he.rango[1] + .15 && admiteBrazo(m, l) && !m[`brazo_${l}`] && !m[`anexo_${l}`]).map((l) => { const n = l === 'a' ? 1 : 2; return `<div class="ed-plantilla" style="margin-top:12px">
+    <p class="sub">⚠ La puerta del lado ${n} mide ${cm(he[l])} cm</p>
+    <p class="ed-ayuda ed-error">Una hoja llega hasta ${he.rango[1]} cm. Para repartirla en puertas, cajones, divisiones o repisas, ármala como un basal.</p>
+    <div class="ed-botones"><button data-a="esq-brazo:${l}" class="ed-primario">Armar el lado ${n} como un basal</button></div></div>`; }).join('');
 }
 // Advertencia de tapa fija junto a la puerta giratoria (dueño, 2026-12-07): sin confirmarla no se publica
 function bloqueTapas(m) {
