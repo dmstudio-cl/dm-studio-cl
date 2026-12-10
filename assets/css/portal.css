@@ -36,7 +36,7 @@
 .is-locked #mellist, .is-locked #tirlist, .is-locked #cublist, .is-locked #melfilters { opacity: .45; cursor: not-allowed; }
 .is-locked #mellist *, .is-locked #tirlist *, .is-locked #cublist * { cursor: not-allowed; }
 /* Tres vistas de la barra lateral: 1 Muebles · 2 Personalizar · 3 Mis datos */
-.pvistas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-bottom: 1px solid var(--line); margin: -4px 0 0; }
+.pvistas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; border-bottom: 1px solid var(--line); margin: -4px 0 0; }
 .pvistas button { position: relative; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font: 500 .8rem var(--sans); padding: 10px 2px 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .pvistas .ptab-dot { margin-left: 0; }
 .pvistas button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-2); font: 600 .68rem var(--mono); }
@@ -297,3 +297,9 @@
 .pestudio .ed-campo { display: grid; gap: 4px; margin-bottom: 8px; }
 .pestudio .ed-input, .pestudio select { background: var(--ink-2); color: var(--bone); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 8px; }
 .pestudio [data-partida] { margin-top: 6px; background: transparent; color: var(--bone); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+
+/* Pestaña «Insumos por mueble» (solo estudio) */
+.ins-tabla { width: 100%; border-collapse: collapse; } .ins-tabla td { padding: 3px 0; border-bottom: 1px solid rgba(236,231,221,.1); } .ins-tabla td:last-child { text-align: right; }
+.ins-fila { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid rgba(236,231,221,.1); }
+.ins-nuevo { display: grid; grid-template-columns: 1fr 90px 60px; gap: 6px; margin-top: 8px; } .ins-nuevo input[name=item] { grid-column: 1 / -1; } .ins-nuevo .btn { grid-column: 1 / -1; }
+.btn-mini { background: none; border: 1px solid rgba(236,231,221,.25); color: inherit; border-radius: 4px; width: 22px; height: 22px; cursor: pointer; line-height: 1; }

@@ -7,11 +7,11 @@ import { aMelamina } from '../editor/colores.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, cotizacion = () => null, materiales = null, suave = () => {}, piezas = () => ({}) }) {
+export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, cotizacion = () => null, materiales = null, suave = () => {}, piezas = () => ({}), insumosCaja = null, foco = () => null, recotizar = () => {} }) {
   const E = await import('../editor/proyecto.js'); // lectura y escritura del repo privado (sesión de GitHub de Decap)
   const id = proyecto.id;
   const fecha = (s) => (s ? new Date(s).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '');
-  let cola = Promise.resolve(), estado = '';
+  let cola = Promise.resolve(), estado = '', insumos = null;
 
   function pintar() {
     const b = proyecto.borrador;
@@ -126,6 +126,13 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
     };
     persistir((base) => ({ modulos: (base.modulos || []).map((m) => (claves.some((k) => k.startsWith(`${m.id}|`)) ? aplicar({ ...m }) : m)) }), `${claves.length} colores por pieza`);
   }
+
+  // Insumos por mueble (pestaña «3 Insumos por mueble» del estudio)
+  if (insumosCaja) document.querySelector('#ptab-insumos')?.removeAttribute('hidden'); // la pestaña solo existe para el estudio
+  if (insumosCaja) import('./estudio-insumos.js').then((M) => { insumos = M.iniciarInsumos({ caja: insumosCaja, proyecto, foco, cotizacion, recotizar,
+    desglose: async (mid) => (await herr()).desglose(mid),
+    guardar: (mid, lista, nom) => persistir((base) => ({ modulos: (base.modulos || []).map((m) => { if (m.id !== mid) return m; const r = { ...m }; if (lista) r.insumos_extra = lista; else delete r.insumos_extra; return r; }) }), `insumos de «${nom}»`) });
+    document.querySelector('.pvistas [data-vista="insumos"]')?.addEventListener('click', () => insumos.pintar()); });
 
   // ----- publicar la versión (lo que antes hacía el editor)
   function publicar() {

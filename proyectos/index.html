@@ -80,7 +80,8 @@ body_class: portal-page
     <nav class="pvistas" role="tablist" aria-label="Secciones del proyecto">
       <button role="tab" aria-selected="true" data-vista="productos" aria-controls="pv-productos"><b>1</b> Muebles</button>
       <button role="tab" aria-selected="false" data-vista="personalizar" aria-controls="pv-personalizar"><b>2</b> Personalizar</button>
-      <button role="tab" aria-selected="false" data-vista="datos" aria-controls="pv-datos"><b>3</b> Mis datos<i class="ptab-dot" id="perfildot" hidden></i></button>
+      <button role="tab" aria-selected="false" data-vista="insumos" aria-controls="pv-insumos" id="ptab-insumos" hidden><b>3</b> Insumos por mueble</button>
+      <button role="tab" aria-selected="false" data-vista="datos" aria-controls="pv-datos"><b>4</b> Mis datos<i class="ptab-dot" id="perfildot" hidden></i></button>
     </nav>
 
     <section class="pvista" id="pv-productos" data-vista="productos" role="tabpanel">
@@ -130,6 +131,10 @@ body_class: portal-page
     <div class="ppanel pelectro" data-panel="electro" hidden id="pelectro"></div>
     <div class="pselected small mono" id="psel"></div>
     <button type="button" class="btn btn-block pvista-sig" data-ir="datos">Siguiente: mis datos y aprobar →</button>
+    </section>
+
+    <section class="pvista" id="pv-insumos" data-vista="insumos" role="tabpanel" hidden>
+      <div class="panel" id="pinsumos"></div>
     </section>
 
     <section class="pvista" id="pv-datos" data-vista="datos" role="tabpanel" hidden>

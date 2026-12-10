@@ -105,6 +105,7 @@ export async function startApp(api, cargador = {}) {
   // Estudio (dueño, 2026-12-09): borrador del editor, luz y sombra y publicación; solo con la sesión del estudio
   if (isOwner) import('./estudio-panel.js').then((m) => m.iniciarPanelEstudio({ api, proyecto, refrescar: () => scene.setProject(proyecto, resolved(), catalogo), caja: $('#pestudio'), cotizacion: () => lastQuote,
     piezas: () => sel.materiales,
+    insumosCaja: $('#pinsumos'), foco: () => scene.foco, recotizar: () => schedule(),
     suave: () => scene.update(resolved()), // repinta sin mover la cámara (luces)
     materiales: { melaminas: melaminas.filter((m) => !bloqueadas.has(m.id)), cubiertas: cubiertas.filter((c) => !c.no_disponible), actual: () => ({ melamina: proyecto.opciones?.melamina_inicial || sel.melamina }),
       // melamina o cubierta con la que parte el cliente (si él ya eligió otra, la suya manda)
@@ -381,7 +382,9 @@ export async function startApp(api, cargador = {}) {
     totales.forEach((n) => n.classList.add('loading'));
     try {
       const esq = esquineroFoco(); // con un esquinero enfocado, también el precio de su esquina completa por tipo
-      lastQuote = await api.cotizar(sel, esq ? { esquina: esq } : {});
+      // el estudio manda los insumos propios de cada mueble tal como están en pantalla (el precio se ve al instante, sin esperar el guardado)
+      const ins = isOwner ? { insumos: Object.fromEntries((proyecto.modulos || []).filter((m) => m?.id).map((m) => [m.id, m.insumos_extra || []])) } : {};
+      lastQuote = await api.cotizar(sel, { ...(esq ? { esquina: esq } : {}), ...ins });
       ['#ptotalhdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.total); });
       ['#panticipohdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.anticipo); });
       pintarMuebles(lastQuote);
@@ -724,6 +727,7 @@ export async function startApp(api, cargador = {}) {
   }
   // Panel del mueble enfocado: nombre, precio, abrir y cerrar, y volver a la vista general
   function mostrarFoco() {
+    document.dispatchEvent(new Event('dm-foco')); // el estudio sigue el mueble enfocado (pestaña de insumos)
     const box = $('#pfoco'); if (!box) return;
     const id = scene.foco;
     box.hidden = !id; if (!id) { box.innerHTML = ''; return; }

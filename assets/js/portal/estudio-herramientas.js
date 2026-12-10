@@ -133,5 +133,20 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
       <p class="small muted" style="margin-top:6px">${usados.length} melamina${usados.length === 1 ? '' : 's'} en uso en el modelo en revisión.</p>`;
   }
 
-  return { plano, imperial, pdf: pdfMateriales, tiempo: lineaTiempo, panol };
+  // Desglose de lo que lleva un mueble (cantidades, sin precios sueltos): tableros por material, pino, herrajes, luces y tapacanto
+  async function desglose(id) {
+    const { modelo, d } = await cargar();
+    const piezas = d.piezas.filter((x) => x.m === id), hm = d.por_modulo?.[id] || {}, por = {};
+    for (const x of piezas.filter((y) => y.tipo !== 'pino')) { const k = x.material === 'frente' ? modelo.frente : x.material, g = (por[k] ||= { n: 0, m2: 0 }); g.n++; g.m2 += (+x.ancho * +x.alto) / 1e4; }
+    const filas = Object.entries(por).map(([k, g]) => [`${nombreMat(k)}`, `${g.n} pieza${g.n === 1 ? '' : 's'} · ${g.m2.toFixed(2)} m²`]);
+    const pino = piezas.filter((x) => x.tipo === 'pino').reduce((s, x) => s + Math.max(+x.ancho || 0, +x.alto || 0), 0);
+    if (pino) filas.push(['Pino 1x4', `${(pino / 100).toFixed(2)} m`]);
+    if (hm.bisagras) filas.push(['Bisagras', `${hm.bisagras}`]);
+    for (const [largo, n] of Object.entries(hm.correderas || {})) if (n) filas.push([`Correderas ${largo} cm`, `${n}`]);
+    if (hm.pistones) filas.push(['Pistones a gas', `${hm.pistones}`]);
+    if (hm.led_cm) filas.push(['Tira LED', `${(hm.led_cm / 100).toFixed(2)} m`]);
+    return filas;
+  }
+
+  return { plano, imperial, pdf: pdfMateriales, tiempo: lineaTiempo, panol, desglose };
 }
