@@ -19,7 +19,7 @@
 //   delantero solo el frontal. De partida 0,45 mm en blanco y 1 mm en color (cambiable en el proyecto y por borde).
 //   La medida de corte descuenta el espesor de cada canto, redondeada al mm hacia abajo.
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
-import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
+import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, traseraDentro, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { puertasRincon, BISAGRAS_180, rincones, piezasRincon } from './rincon.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
@@ -226,10 +226,10 @@ export function despiece(modelo) {
     const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, u: herrajes.bisagras_curvas || 0, g: herrajes.bisagras_180 || 0, p: herrajes.pistones || 0, c: { ...herrajes.correderas } };
     const T = tablero(m), W = +m.ancho, H = +m.alto, D = +m.profundidad;
     const E = estructura(m), Z = E.Z, isla = !!E.isla, G = grosorCostado(m); // G: costado (doble en la isla, crece hacia adentro)
-    // trasera de melamina 15 mm por detrás, tapando los cantos (dueño, 2026-11-30); en una sección de un esquinero,
-    // la de su lado. Dk: fondo de todo lo que va delante de la trasera
+    // trasera de melamina 15 mm (en una sección de un esquinero, la de su lado). Dk: fondo de todo lo que va delante de
+    // ella. «dentro» (dueño, 2026-12-10): va sobre la base y entre los costados, y esos llegan hasta el muro
     const gm = traseraPorDetras(m, modelo), tm = gm > 0;
-    const Dk = r1(D - (gm || CHOLGUAN)), Hc = H - Z;
+    const Dk = r1(D - (gm || CHOLGUAN)), Hc = H - Z, dentro = traseraDentro(m), bajaT = dentro ? traseraBaja(m) : 0;
     // anexo de un esquinero (dueño, 2026-11-26): sin su costado de afuera, trasera, base, soportes ni zócalo (los del esquinero)
     const anexo = m.anexo || null;
     const quitar = [...(Array.isArray(m.quitar) ? m.quitar : []), ...(anexo ? [anexo.fuera, 'fondo', 'soporte', ...(anexo.brazo ? ['izq', 'der'] : [])] : [])], ext = Math.max(0, +m.costados_atras || 0);
@@ -331,10 +331,10 @@ export function despiece(modelo) {
       }
       const ps = partesCostado(m, p), vis = def === 'frente' ? ' (visible)' : '';
       if (!ps && anexo) { add(`cuerpo|${p}`, `${n} (separa el anexo del compartimento del esquinero; rebaje para sus soportes)`, mat(`cuerpo|${p}`, mat('cuerpo', cuerpoDef)), Dk, hs, { ancho: 0, alto: 1 }); continue; }
-      if (!ps) { add(`cuerpo|${p}`, `${n}${vis}`, mat(`cuerpo|${p}`, mat('cuerpo', def)), (tm && ext ? D : Dk) + ext, ext ? Hc : hs, { ancho: ext ? 1 : 0, alto: ext ? 2 : 1 }); continue; } // alargado atrás, pasa junto a la trasera
+      if (!ps) { add(`cuerpo|${p}`, `${n}${vis}`, mat(`cuerpo|${p}`, mat('cuerpo', def)), (dentro || (tm && ext) ? D : Dk) + ext, ext ? Hc : hs, { ancho: ext ? 1 : 0, alto: ext ? 2 : 1 }); continue; } // alargado atrás, pasa junto a la trasera
       // Costado dividido (dueño, 2026-11-25): cada parte que queda es una pieza aparte. Canto en el borde delantero
       // (y, si se alarga atrás, también en el trasero y el inferior), igual que el costado entero.
-      const bc = { y0: ext ? Z : Z + (conBase ? T : 0), y1: H - (conTecho ? T : 0), z0: tm && !ext ? gm : (tm ? 0 : CHOLGUAN) - ext, z1: D }; // el costado parte delante de la trasera
+      const bc = { y0: ext ? Z : Z + (conBase ? T : 0), y1: H - (conTecho ? T : 0), z0: tm && !ext && !dentro ? gm : (tm ? 0 : CHOLGUAN) - ext, z1: D }; // con cholguán, el costado parte delante de él
       // Borde cortado que queda a la vista (no toca otra parte), ej. el que se apoya sobre la cubierta: lleva tapacanto
       // (dueño, 2026-11-25). El que queda contra otra parte del mismo costado va sin canto.
       const rs = ps.map((q) => rectParte(q, bc));
@@ -354,9 +354,12 @@ export function despiece(modelo) {
       });
     }
     // (las bases de los aéreos se ven desde abajo, pero van en blanco por decisión del estudio)
-    if (conBase && !anexo) add('cuerpo|piso', 'Base', mat('cuerpo|piso', mat('cuerpo', cuerpoDef)), W, Dk, { ancho: 1, alto: 2 }, 'tablero', isla ? { canto_color: 1 } : {});
-    if (conTecho) add('cuerpo|techo', 'Techo', mat('cuerpo|techo', mat('cuerpo', cuerpoDef)), W, Dk, { ancho: 1, alto: 2 });
-    if (!quitar.includes('fondo') && tm && !anexo) // una sola pieza con tapacanto en sus 4 bordes; entre los costados solo si se alargan atrás
+    if (conBase && !anexo) add('cuerpo|piso', 'Base', mat('cuerpo|piso', mat('cuerpo', cuerpoDef)), W, dentro && !bajaT ? D : Dk, { ancho: 1, alto: 2 }, 'tablero', isla ? { canto_color: 1 } : {});
+    if (conTecho) add('cuerpo|techo', 'Techo', mat('cuerpo|techo', mat('cuerpo', cuerpoDef)), W, dentro ? D : Dk, { ancho: 1, alto: 2 });
+    if (!quitar.includes('fondo') && dentro) // como un costado: sin tapacanto (se pega en el taller si hace falta)
+      add('cuerpo|fondo', bajaT ? 'Trasera de melamina 15 mm (por dentro de los costados, tapa la base por detrás)' : 'Trasera de melamina 15 mm (sobre la base, por dentro de los costados)',
+        mat('cuerpo|fondo', mat('cuerpo', cuerpoDef)), r1(W - (quitar.includes('izq') ? 0 : G) - (quitar.includes('der') ? 0 : G)), r1(Hc - (conTecho ? T : 0) - (conBase && !bajaT ? T : 0)));
+    else if (!quitar.includes('fondo') && tm && !anexo) // isla o costados alargados: por detrás, con tapacanto en sus 4 bordes
       add('cuerpo|fondo', ext ? 'Trasera de melamina 15 mm (entre los costados alargados: tapa la base y las divisiones)' : 'Trasera de melamina 15 mm (por detrás: tapa los cantos)',
         mat('cuerpo|fondo', isla ? mat('frentes', 'frente') : mat('cuerpo', cuerpoDef)), r1(W - (ext ? 2 * G : 0)), Hc, { ancho: 2, alto: 2 });
     else if (!quitar.includes('fondo')) { // trasera de cholguán por detrás del cuerpo: tapa todos los cantos

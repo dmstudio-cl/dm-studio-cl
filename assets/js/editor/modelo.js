@@ -445,10 +445,19 @@ export function cajaPieza(m, k) {
   if (/^cuerpo\|fondo(_b)?$/.test(k)) {
     if (b.tipo === 'esquinero') {
       const g = geoEsquinero(b), lado2 = k === 'cuerpo|fondo_b', x = (a, c) => (g.izq ? [g.W - c, g.W - a] : [a, c]);
-      if (lado2) return en(...x(g.W - (g.melB ? g.T : .3), g.W), g.Z, g.H, g.melB ? g.trA : g.melA ? 0 : .3, g.L);
-      return en(...x(0, g.melA && !g.melB ? g.W - .3 : g.W), g.Z, g.H, 0, g.melA ? g.T : .3);
+      const y = (mel) => (mel ? [g.Z + g.T, g.aereo ? g.H - g.T : g.H] : [g.Z, g.H]); // la melamina va sobre la base (y bajo el techo)
+      if (lado2) return en(...x(g.W - (g.melB ? g.T : .3), g.W), ...y(g.melB), g.melB ? g.trA : g.melA ? 0 : .3, g.melB ? g.L - g.T : g.L);
+      return en(...x(g.melA ? g.T : 0, g.melA && !g.melB ? g.W - .3 : g.W), ...y(g.melA), 0, g.melA ? g.T : .3);
     }
     if (!traseraMelamina(b)) return en(0, W, Z, H, 0, CHOLGUAN);
+    if (traseraDentro(b)) { // sobre la base y entre los costados; si baja hasta el piso, tapa la base por detrás
+      const quita = (p) => Array.isArray(b.quitar) && b.quitar.includes(p), G = grosorCostado(b);
+      // sin base o sin techo (las mismas reglas de estructura() del despiece)
+      const sinBase = quita('piso') || (b.tipo === 'torre' && !Z && (+b.elevacion || 0) > 20);
+      const conTecho = !quita('techo') && (b.techo === 'si' || (b.techo !== 'no' && (b.tipo === 'aereo' || b.tipo === 'torre')));
+      const abajo = traseraBaja(b) > 0 || sinBase ? 0 : T, arriba = conTecho ? T : 0;
+      return en(quita('izq') ? 0 : G, W - (quita('der') ? 0 : G), Z + abajo, H - arriba, 0, T);
+    }
     const G = +b.costados_atras > 0 ? grosorCostado(b) : 0; // con costados alargados hacia atrás queda entre ellos
     return en(G, W - G, Z, H, 0, T);
   }
@@ -805,6 +814,10 @@ export const esIsla = (m) => m?.tipo === 'isla';
 // Trasera del mueble: cholguán de 3 mm o melamina de 15 mm (la isla siempre). Las dos van por detrás y tapan los cantos
 // de costados, base, techo y divisiones (dueño, 2026-11-30): todo lo de adelante se corta ese grosor menos de fondo.
 export const traseraMelamina = (m) => !!m && !m.anexo && m.tipo !== 'esquinero' && (m.tipo === 'isla' || m.trasera === 'melamina');
+// Melamina «por dentro» (dueño, 2026-12-10; reemplaza «por detrás» del 11-30): se arma como un costado, sobre la base y
+// entre los costados; base, techo y costados llegan hasta el muro. El cholguán sigue por detrás. La isla (trasera a la
+// vista) y los costados alargados hacia atrás quedan como estaban.
+export const traseraDentro = (m) => traseraMelamina(m) && !esIsla(m) && !(+m.costados_atras > 0);
 // Trasera de melamina en una pieza de trasera (clave 'cuerpo|fondo' o, en el lado 2 del esquinero, 'cuerpo|fondo_b')
 export const traseraMelaminaEn = (m, k) => (m?.tipo === 'esquinero' ? m[k === 'cuerpo|fondo_b' ? 'trasera_b' : 'trasera_a'] === 'melamina' : traseraMelamina(m));
 // Grosor (cm) de la melamina que va por detrás de un mueble; 0 si es cholguán. En una sección de un esquinero manda la
@@ -1199,7 +1212,8 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       const piso = quitada('piso') ? Z : Z + T; // sin base: el interior llega hasta abajo (ej. sobre una cubierta)
       // Costados alargados hacia atrás (isla con barra): llegan hasta la línea de la cubierta y bajan al piso, y el fondo
       // (los listones) queda retirado: el hueco sirve para las sillas.
-      const ext = Math.max(0, +m.costados_atras || 0), cy0 = ext ? 0 : Z, z0c = ext ? -ext : zT; // los costados alargados pasan por detrás de la trasera
+      const ext = Math.max(0, +m.costados_atras || 0), cy0 = ext ? 0 : Z, dentro = traseraDentro(m), z0c = ext ? -ext : dentro ? 0 : zT; // los costados alargados pasan por detrás de la trasera
+      const bajaT = dentro ? traseraBaja(m) : 0; // si la trasera baja hasta el piso, la base se corta delante de ella
       const costado = (p, x, cara) => { // entero, o en partes si se dividió (cada parte se elige y se borra aparte)
         if (quitada(p)) return;
         const ps = partesCostado(m, p);
@@ -1211,7 +1225,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         });
       };
       costado('izq', TC / 2, 'left'); costado('der', W - TC / 2, 'right');
-      if (!quitada('piso') && !anexo) B({ w: W - 2 * TC, h: T, d: Di, x: W / 2, y: Z + T / 2, z: zi }, canto(tab('piso')), `${id}|cuerpo|piso`); // base (el anexo se apoya en la del esquinero)
+      if (!quitada('piso') && !anexo) B({ w: W - 2 * TC, h: T, d: dentro && !bajaT ? D : Di, x: W / 2, y: Z + T / 2, z: dentro && !bajaT ? D / 2 : zi }, canto(tab('piso')), `${id}|cuerpo|piso`); // base (el anexo se apoya en la del esquinero)
       if (isla) { // divisiones entre columnas: sus cantos se ven entre las puertas empotradas
         const xs = [...new Set(celdas(m).filter((c) => c.x1 < W - .05 && bordeDeColumna(m, c.col, c.x1)).map((c) => +c.x1.toFixed(2)))];
         xs.forEach((x, i) => B({ w: T, h: H - piso, d: D - T, x, y: piso + (H - piso) / 2, z: T + (D - T) / 2 }, canto(propio(`div|${i}`, 'cuerpo') || M.cuerpo, `div|${i}`), `${id}|cuerpo|dv${i}`));
@@ -1219,8 +1233,12 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       // Techo de melamina: por defecto los basales no llevan (quedan abiertos arriba) y aéreos y torres sí;
       // cada mueble puede forzarlo con m.techo = 'si' | 'no' (ej. el nicho del microondas o una torre con placa arriba)
       const conTechoDib = m.techo === 'si' ? true : m.techo === 'no' ? false : !(fab && esBasal);
-      if (!quitada('techo') && conTechoDib) B({ w: W - 2 * T, h: T, d: Di, x: W / 2, y: H - T / 2, z: zi }, tab('techo'), `${id}|cuerpo|techo`); // techo
-      if (!quitada('fondo') && tm && !anexo) { // melamina por detrás: tapa los cantos (entre los costados solo si se alargan atrás)
+      if (!quitada('techo') && conTechoDib) B({ w: W - 2 * T, h: T, d: dentro ? D : Di, x: W / 2, y: H - T / 2, z: dentro ? D / 2 : zi }, tab('techo'), `${id}|cuerpo|techo`); // techo
+      if (!quitada('fondo') && dentro) { // melamina por dentro: sobre la base y entre los costados
+        const x0 = quitada('izq') ? 0 : TC, x1 = W - (quitada('der') ? 0 : TC), y0 = bajaT ? Z : piso, y1 = H - (!quitada('techo') && conTechoDib ? T : 0);
+        B({ w: x1 - x0, h: y1 - y0, d: T, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: T / 2 }, tab('fondo'), `${id}|cuerpo|fondo`);
+      }
+      else if (!quitada('fondo') && tm && !anexo) { // isla o costados alargados: la melamina va por detrás
         B({ w: W - (ext ? 2 * TC : 0), h: H - Z, d: T, x: W / 2, y: Z + (H - Z) / 2, z: T / 2 }, isla ? propio('cuerpo|fondo') || M.frente : tab('fondo'), `${id}|cuerpo|fondo`);
       }
       else if (!quitada('fondo') && !uB) B({ w: W, h: H - Z, d: .3, x: W / 2, y: Z + (H - Z) / 2, z: -.15 }, tab('fondo'), `${id}|cuerpo|fondo`); // cholguán por detrás de los costados, de abajo del cuerpo hasta arriba: tapa los cantos y el soporte de pino
