@@ -1,0 +1,136 @@
+// Cortes de la cubierta (dueño, 2026-12-10): de las tiras del despiece salen las piezas y los cortes entre ellas
+// (unión del rincón en 90° o 45°, largo sobre el máximo del material y cambio de color). En el estudio se elige un
+// corte y se borra (Supr): las dos piezas quedan como una. Lo usan el estudio y la lámina «Cubiertas».
+// Solo dibuja y mide: no cambia el precio.
+import { girar, artefactosDe } from './modelo.js';
+import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
+
+export const slugCub = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const r1 = (v) => Math.round(v * 10) / 10;
+export const cmCub = (v) => String(r1(v)).replace('.', ',');
+// Un calado queda a 15 cm o más de una unión (manual de encimeras; la estructura va antes que la estética, dueño 2026-12-10)
+const LIBRE_CALADO = 15;
+// Calados de un mueble en cm del plano: la cuba de cada lavaplatos y el hueco de cada encimera
+function caladosEnPlano(m) {
+  return artefactosDe(m).flatMap((a) => {
+    const def = ARTEFACTOS[a.tipo];
+    const cajas = def?.cubas ? caladosLavaplatos(a, def).map((c) => [a.x0 + c.x0, a.x0 + c.x1, a.z0 + c.z0, a.z0 + c.z1]) : [[a.x0, a.x1, a.z0, a.z1]];
+    return cajas.map(([x0, x1, z0, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => { const [dx, dz] = girar(x, z, +m.rotacion || 0); return [+m.x + dx, +m.z + dz]; }));
+  });
+}
+// distancia de una línea (p0-p1) a un calado (su caja)
+function distancia(p0, p1, hueco) {
+  const xs = hueco.map((q) => q[0]), zs = hueco.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  let min = Infinity;
+  for (let i = 0; i <= 40; i++) { const x = p0[0] + (p1[0] - p0[0]) * i / 40, z = p0[1] + (p1[1] - p0[1]) * i / 40; min = Math.min(min, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))); }
+  return min;
+}
+
+// Color y material de la cubierta de un mueble: la que eligió el cliente, la del mueble o la del proyecto
+export function colorDeMueble(modelo, mid, { cfg = null, seleccion = null } = {}) {
+  const m = modelo.modulos.find((x) => x.id === mid), lista = cfg?.cubiertas || [];
+  const id = seleccion?.cubiertas_mueble?.[mid] || (!seleccion?.cubierta_propia && m?.cubierta_mat) || seleccion?.cubierta || modelo.cubierta_inicial || '';
+  const c = lista.find((x) => slugCub(x.nombre) === slugCub(id)) || null;
+  return { id: c ? slugCub(c.nombre) : id, color: c, material: (cfg?.cubiertas_materiales || []).find((x) => x.id === c?.material) || null };
+}
+
+// punto del plano (x, z) a partir de «u» (a lo largo) y «v» (desde la línea de atrás) de una tira girada «rot»
+const punto = (rot, u, v) => girar(u, v, rot);
+const normal = (rot) => { const a = rot * Math.PI / 180; return [Math.sin(a), Math.cos(a)]; };
+// cruce de la línea v = va de una tira con la línea v = vb de otra
+function cruce(ra, va, rb, vb) {
+  const [a, b] = normal(ra), [c, d] = normal(rb), det = a * d - b * c;
+  return Math.abs(det) < 1e-6 ? null : [(va * d - b * vb) / det, (a * vb - va * c) / det];
+}
+
+export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusiones = modelo.cubierta_fusiones || [] } = {}) {
+  const base = [], cortes = [], quitados = new Set(fusiones);
+  const col = (mid) => colorDeMueble(modelo, mid, { cfg, seleccion });
+  const huecos = new Map(modelo.modulos.map((m) => [m.id, caladosEnPlano(m)]));
+  (d.cubiertas || []).forEach((t) => {
+    if (!t.geo || !t.partes?.length) return;
+    const partes = [...t.partes].sort((a, b) => a.s0 - b.s0), { rot, v } = t.geo;
+    // tramos del mismo color: entre 2 colores el corte es obligado
+    const tramos = [];
+    for (const p of partes) {
+      const c = col(p.m), u = tramos[tramos.length - 1];
+      if (u && u.id === c.id) { u.b = Math.max(u.b, p.s1); u.partes.push(p); } else tramos.push({ id: c.id, c, a: u ? Math.max(u.b, p.s0) : p.s0, b: p.s1, partes: [p] });
+    }
+    let anterior = null;
+    tramos.forEach((tr) => {
+      const largo = tr.b - tr.a, lmax = +tr.c.material?.largo_max_sin_union || 0;
+      const n = lmax && largo + 2 > lmax ? Math.floor((largo + 2) / lmax) : 0; // misma cuenta que el precio
+      const bordes = tr.partes.flatMap((p) => [p.s0, p.s1]).filter((x) => x > tr.a + 1 && x < tr.b - 1);
+      // zonas a lo largo de la tira donde no puede caer un corte (a menos de 15 cm de un calado)
+      const zonas = tr.partes.flatMap((p) => huecos.get(p.m) || []).map((h) => { const us = h.map(([x, z]) => girar(x, z, -rot)[0]); return [Math.min(...us) - LIBRE_CALADO, Math.max(...us) + LIBRE_CALADO]; });
+      const libre = (x) => zonas.every(([a, b]) => x <= a + .05 || x >= b - .05);
+      // primero lo que se puede (máximo del material y calados), después la estética: partes iguales, arrimado al encuentro de 2 muebles
+      const donde = [];
+      for (let k = 1; k <= n; k++) {
+        const ideal = tr.a + largo * k / (n + 1), prev = donde[k - 2] ?? tr.a;
+        const sirve = (x) => libre(x) && x - prev > 20 && x - prev <= lmax && tr.b - x > 20 && tr.b - x <= lmax * (n - k + 1);
+        const cerca = (lista) => lista.filter(sirve).sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal))[0];
+        donde.push(cerca(bordes) ?? cerca([ideal, ...zonas.flat()]) ?? ideal); // si nada sirve, queda a la mitad y se avisa
+      }
+      const limites = [tr.a, ...donde, tr.b];
+      limites.slice(1).forEach((hasta, k) => {
+        const desde = limites[k];
+        const rects = tr.partes.filter((p) => p.s1 > desde + .5 && p.s0 < hasta - .5).map((p) => ({ m: p.m, rot, v, s0: Math.max(p.s0, desde), s1: Math.min(p.s1, hasta), ancho: p.ancho, p }));
+        const pieza = { rects, color: tr.c };
+        base.push(pieza);
+        if (anterior) {
+          const esColor = k === 0, ancho = Math.max(...rects.map((r) => r.ancho));
+          cortes.push({ id: `${esColor ? 'color' : 'largo'}:${tr.partes[0].m}:${k}`, tipo: esColor ? 'material' : 'largo', grados: '90', fijo: esColor,
+            p0: punto(rot, desde, v), p1: punto(rot, desde, v + ancho), a: anterior, b: pieza });
+        }
+        anterior = pieza;
+      });
+    });
+  });
+  // rincón de cada esquinero: el brazo 2 parte donde termina el fondo del brazo 1
+  for (const a of base) for (const ra of a.rects) {
+    const e = ra.p.union_esquina; if (!e) continue;
+    for (const b of base) for (const rb of b.rects) {
+      if (rb.p.esquina !== e || cortes.some((c) => c.id === `rincon:${e}`)) continue;
+      const local = (u) => girar(...punto(rb.rot, u, rb.v), -ra.rot)[1] - (ra.v + ra.ancho);
+      const u = Math.abs(local(rb.p.s0)) <= Math.abs(local(rb.p.s1)) ? rb.p.s0 : rb.p.s1;
+      if (Math.abs(local(u)) > 2 || u < rb.s0 - 1 || u > rb.s1 + 1) continue; // este tramo no es el del rincón
+      const mt = a.color.material, grados = mt?.permite_union_45 === false ? '90' : (seleccion?.union_cubierta || modelo.union_cubierta) === '45' ? '45' : '90';
+      const afuera = grados === '45' && cruce(ra.rot, ra.v, rb.rot, rb.v), adentro = grados === '45' && cruce(ra.rot, ra.v + ra.ancho, rb.rot, rb.v + rb.ancho);
+      cortes.push({ id: `rincon:${e}`, tipo: 'rincon', grados, fijo: a.color.id !== b.color.id, a, b,
+        p0: afuera || punto(rb.rot, u, rb.v), p1: adentro || punto(rb.rot, u, rb.v + rb.ancho) });
+    }
+  }
+  // piezas finales: las que ya no tienen corte entre sí se juntan
+  const padre = new Map(base.map((p) => [p, p])), raiz = (p) => { while (padre.get(p) !== p) p = padre.get(p); return p; };
+  for (const c of cortes) { c.fusionado = !c.fijo && quitados.has(c.id); if (c.fusionado) padre.set(raiz(c.b), raiz(c.a)); }
+  const grupos = new Map();
+  for (const p of base) { const k = raiz(p); (grupos.get(k) || grupos.set(k, { rects: [], color: k.color }).get(k)).rects.push(...p.rects); }
+  const piezas = [...grupos.values()].map((g, i) => {
+    const porGiro = new Map();
+    for (const r of g.rects) { const q = porGiro.get(r.rot) || { rot: r.rot, v: r.v, s0: r.s0, s1: r.s1, ancho: r.ancho }; q.s0 = Math.min(q.s0, r.s0); q.s1 = Math.max(q.s1, r.s1); q.ancho = Math.max(q.ancho, r.ancho); porGiro.set(r.rot, q); }
+    const lados = [...porGiro.values()].map((q) => ({ ...q, largo: r1(q.s1 - q.s0) })).sort((a, b) => b.largo - a.largo);
+    const lmax = +g.color.material?.largo_max_sin_union || 0;
+    return { nombre: `C${i + 1}`, rects: g.rects, lados, color: g.color, enL: lados.length > 1,
+      medida: lados.map((q) => `${cmCub(q.largo)} × ${cmCub(q.ancho)}`).join(' + '),
+      calados: [...new Set(g.rects.map((r) => r.p))].flatMap((p) => p.calados || []),
+      aviso: lmax && lados.some((q) => q.largo + 2 > lmax) ? `pasa el máximo sin unión (${cmCub(lmax)} cm)` : '' };
+  });
+  for (const c of cortes) {
+    c.entre = [c.a, c.b].map((p) => piezas.find((q) => q.rects.includes(p.rects[0]))?.nombre || '');
+    delete c.a; delete c.b;
+    c.aviso = !c.fusionado && [...huecos.values()].flat().some((h) => distancia(c.p0, c.p1, h) < LIBRE_CALADO - .1) ? `a menos de ${LIBRE_CALADO} cm de un calado` : '';
+  }
+  return { piezas, cortes };
+}
+
+// Esquinas (en cm del plano) de un rectángulo de cubierta
+export const esquinas = (r) => [[r.s0, r.v], [r.s1, r.v], [r.s1, r.v + r.ancho], [r.s0, r.v + r.ancho]].map(([u, v]) => punto(r.rot, u, v));
+export const centroDe = (pieza) => { const r = pieza.rects.reduce((m, q) => (q.s1 - q.s0 > m.s1 - m.s0 ? q : m)); return punto(r.rot, (r.s0 + r.s1) / 2, r.v + r.ancho / 2); };
+
+// Dibuja las piezas (solo su borde de afuera: dos pasadas) con X, Y que pasan de cm a la hoja
+export function svgPiezas(piezas, X, Y, { relleno = () => '#948d83', borde = '#141414', grosor = .5 } = {}) {
+  const n = (v) => Math.round(v * 100) / 100, pts = (r) => esquinas(r).map(([x, z]) => `${n(X(x))},${n(Y(z))}`).join(' ');
+  return piezas.map((p) => p.rects.map((r) => `<polygon points="${pts(r)}" fill="none" stroke="${borde}" stroke-width="${grosor * 2}" stroke-linejoin="miter"/>`).join('')
+    + p.rects.map((r) => `<polygon points="${pts(r)}" fill="${relleno(p)}" stroke="${relleno(p)}" stroke-width="${grosor * .6}" data-pieza="${p.nombre}"/>`).join('')).join('');
+}

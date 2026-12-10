@@ -343,3 +343,20 @@
 .pvistas { grid-auto-columns: minmax(0, 1fr); }
 .pvistas button { flex-wrap: wrap; align-content: center; text-align: center; }
 .pvistas:has(#ptab-insumos:not([hidden])) button { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; font-size: .68rem; line-height: 1.2; gap: 4px; padding-inline: 0; white-space: normal; }
+
+/* Cortes de cubierta (solo el estudio, dueño 2026-12-10): plano con las líneas que se eligen y se borran */
+.pdialog.pe-cub{width:min(860px,94vw);max-width:94vw;max-height:92vh;overflow:auto}
+.pe-cub-plano{display:block;width:100%;max-height:50vh;background:#141416;border-radius:6px;margin-top:8px}
+.pe-cub .pe-botones{margin-top:10px}
+.pe-cub-plano [data-corte]:focus-visible{outline:1px dashed var(--hueso, #ece7dd)}
+.pe-cub-tabla{width:100%;border-collapse:collapse}.pe-cub-tabla td{padding:4px 6px;border-top:1px solid rgba(236,231,221,.15);vertical-align:top}
+.pe-cub-aviso{color:#e6837f}
+
+/* Cubiertas a cotizar (portal, dueño 2026-12-10): hasta 3 esferas; la «×» sale en la esquina al pasar el mouse */
+.cub-cotizar{margin:0 0 .9rem}.cub-cotizar h2{margin:0 0 .2rem}
+.cub-favs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 2px 0}
+.cub-fav{position:relative;display:flex;justify-content:center;min-width:0}
+.cub-fav.vacia i{width:54px;height:54px;border-radius:50%;border:1px dashed var(--line-2)}
+.cub-quitar{position:absolute;top:-6px;left:calc(50% + 14px);width:20px;height:20px;border-radius:50%;border:1px solid var(--line-2);background:var(--ink-2);color:var(--bone);font:14px/1 var(--mono);cursor:pointer;padding:0;opacity:0;transition:opacity .15s}
+.cub-fav:hover .cub-quitar,.cub-quitar:focus-visible{opacity:1}
+@media (hover:none){.cub-quitar{opacity:1}}

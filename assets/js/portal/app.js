@@ -79,6 +79,7 @@ export async function startApp(api, cargador = {}) {
     repisas: { ...(proyecto.seleccion?.repisas || {}) }, // repisas por sección: { 'idMueble|col|fila': cantidad }
     cubiertas_mueble: { ...(proyecto.seleccion?.cubiertas_mueble || {}) }, // cubierta elegida solo para un mueble: { idMódulo: idCubierta }
     ...(proyecto.seleccion?.union_cubierta ? { union_cubierta: proyecto.seleccion.union_cubierta } : {}), // unión del rincón de la cubierta
+    cubiertas_cotizar: [...(proyecto.seleccion?.cubiertas_cotizar || [])].slice(0, 3), // hasta 3 colores guardados para cotizar la cubierta
   });
   const sel = armarSel(proyecto);
   // modulos: los muebles elegidos para cotizar (vacío = todos); los demás no se dibujan
@@ -143,6 +144,7 @@ export async function startApp(api, cargador = {}) {
   let cubQ = '', cubMatF = '', cubMueble = null; // cubMueble: mueble cuya cubierta se tocó en el modelo (el color elegido vale solo para él)
   const cubActiva = () => { const m = cubMueble && (proyecto.modulos || []).find((x) => x.id === cubMueble); return m ? sel.cubiertas_mueble?.[cubMueble] || (!sel.cubierta_propia && m.cubierta_mat) || sel.cubierta : sel.cubierta; };
   // Cubiertas solo de catálogo (dueño, 2026-12-05): el color se elige para ver el modelo; no cambia el valor
+  $('#cublist')?.insertAdjacentHTML('beforebegin', '<div class="cub-cotizar" id="cub-cotizar"></div>');
   if (proyecto.cubiertas_solo_catalogo) $('#cublist')?.insertAdjacentHTML('beforebegin', '<p class="small cub-aviso-cat"><b>Solo para presentación.</b> El color de la cubierta no cambia el valor de tu propuesta, que corresponde al trabajo de los muebles. Cuando elijas tu color, cotizamos la cubierta aparte con los planos.</p>');
   // Título corto por tipo y empresa (dueño, 2026-12-05): «Granitos-Brescia», «Postformado-Arredondo»; primero se ordena por empresa
   const quitaTil = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -195,7 +197,37 @@ export async function startApp(api, cargador = {}) {
       <div class="cub-muebles">${ms.map((m) => { const id = cubDe(m); return `<label class="cub-mueble"><span><b>${esc(m.nombre || 'Mueble')}</b><small class="muted">${esc(nom(id))}</small></span>
         <select data-cub-mueble="${esc(m.id)}"${fijo ? ' disabled' : ''} aria-label="Cubierta de ${esc(m.nombre || 'mueble')}">${ops(id)}</select></label>`; }).join('')}</div>`;
   }
+  // Cubiertas a cotizar (dueño, 2026-12-10): cada color que el cliente elige queda guardado aquí (hasta 3) para
+  // probarlos de nuevo con un toque; la «×» de la esquina (al pasar el mouse) lo quita
+  const MAX_COTIZAR = 3;
+  const favoritas = () => (sel.cubiertas_cotizar || []).filter((id) => byId(cubiertas, id));
+  function pintarCotizar() {
+    const box = $('#cub-cotizar'); if (!box) return;
+    box.hidden = !cubiertas.length;
+    const favs = favoritas(), fijo = aprobado() && !isOwner;
+    box.innerHTML = `<h2 class="eyebrow">Cubiertas a cotizar</h2>
+      <p class="small muted">Los colores que elijas quedan aquí (hasta ${MAX_COTIZAR}). Tócalos para compararlos en el modelo.</p>
+      <div class="cub-favs">${favs.map((id) => { const c = byId(cubiertas, id); return `<span class="cub-fav">
+        <button type="button" class="sw2" data-fav="${esc(id)}" aria-pressed="${id === cubActiva()}" title="${esc(c.nombre)}"><i style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>
+        ${fijo ? '' : `<button type="button" class="cub-quitar" data-quitar="${esc(id)}" aria-label="Quitar ${esc(c.nombre)} de las cubiertas a cotizar" title="Quitar">×</button>`}</span>`; }).join('')}${'<span class="cub-fav vacia" aria-hidden="true"><i></i></span>'.repeat(Math.max(0, MAX_COTIZAR - favs.length))}</div>`;
+  }
+  function guardarFavorita(id) {
+    const favs = favoritas();
+    if (!byId(cubiertas, id) || favs.includes(id)) return;
+    if (favs.length >= MAX_COTIZAR) { status(`Ya tienes ${MAX_COTIZAR} cubiertas para cotizar: quita una para guardar esta.`); return; }
+    sel.cubiertas_cotizar = [...favs, id]; pintarCotizar();
+  }
   let cubArrastrada = false; // tras arrastrar una esfera no se cuenta también como clic
+  $('#cub-cotizar')?.addEventListener('click', (e) => {
+    const q = e.target.closest('[data-quitar]'), b = e.target.closest('[data-fav]'); if (!q && !b) return;
+    if (q) {
+      if (aprobado() && !isOwner) return;
+      sel.cubiertas_cotizar = favoritas().filter((id) => id !== q.dataset.quitar); pintarCotizar(); schedule(); return;
+    }
+    const c = byId(cubiertas, b.dataset.fav);
+    if (c?.no_disponible) { status(`${c.no_disponible} Elige otra o escríbenos.`); return; }
+    if (b.dataset.fav !== cubActiva()) choose('cubierta', b.dataset.fav);
+  });
   $('#cublist').addEventListener('click', (e) => {
     const b = e.target.closest('.sw2[data-id]'); if (!b) return;
     if (cubArrastrada) { cubArrastrada = false; return; }
@@ -221,7 +253,7 @@ export async function startApp(api, cargador = {}) {
       const ref = (bajo(ev.clientX, ev.clientY).ref || '').split('|'), mid = ref[1] === 'cubierta' ? ref[0] : null;
       const m = mid && (proyecto.modulos || []).find((x) => x.id === mid && x.cubierta && !x.artefacto);
       if (!m) { status('Suelta la cubierta sobre la cubierta de un mueble.'); return; }
-      sel.cubiertas_mueble = { ...sel.cubiertas_mueble, [mid]: id }; cubMueble = mid;
+      sel.cubiertas_mueble = { ...sel.cubiertas_mueble, [mid]: id }; cubMueble = mid; guardarFavorita(id);
       pintarAlcanceCub(); paintSelection(); scene.update(resolved()); schedule();
       status(`Cubierta ${byId(cubiertas, id)?.nombre || ''} en «${m.nombre || 'el mueble'}».`);
     };
@@ -232,7 +264,7 @@ export async function startApp(api, cargador = {}) {
     if (aprobado() && !isOwner) { status('La propuesta ya fue aprobada. Para cambios, escríbenos en la conversación.'); pintarCubMuebles(); return; }
     const mid = s.dataset.cubMueble, m = (proyecto.modulos || []).find((x) => x.id === mid), nueva = { ...sel.cubiertas_mueble };
     if (s.value === sel.cubierta && !(m?.cubierta_mat && !sel.cubierta_propia)) delete nueva[mid]; else nueva[mid] = s.value; // igual a la general = sin elección propia
-    sel.cubiertas_mueble = nueva; paintSelection(); scene.update(resolved()); schedule();
+    sel.cubiertas_mueble = nueva; guardarFavorita(s.value); paintSelection(); scene.update(resolved()); schedule();
   });
   pintarAlcanceCub();
   // Bordes de cubierta: foto si la hay; si no, el ícono del perfil
@@ -248,7 +280,7 @@ export async function startApp(api, cargador = {}) {
   function paintSelection() {
     document.querySelectorAll('#mellist [data-id]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === sel.melamina)));
     document.querySelectorAll('.opt[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === sel[b.dataset.kind])));
-    marcarCub(); pintarCubMuebles();
+    marcarCub(); pintarCubMuebles(); pintarCotizar();
     const r = resolved();
     $('#psel').innerHTML = [
       r.melamina && `Melamina: <b>${esc(r.melamina.nombre)}</b>`,
@@ -504,6 +536,7 @@ export async function startApp(api, cargador = {}) {
     if (aprobado() && !isOwner) { status('La propuesta ya fue aprobada. Para cambios, escríbenos en la conversación.'); return; }
     if (kind === 'melamina') { recolorear(id); sel.melamina_propia = true; } // elegida por el cliente: se respeta hasta la próxima publicación
     if (kind === 'cubierta') {
+      guardarFavorita(id);
       if (cubMueble) { // solo la cubierta del mueble tocado (dueño, 2026-12-03); tocar de nuevo la misma vuelve a la general
         const nueva = { ...sel.cubiertas_mueble }; if (nueva[cubMueble] === id) delete nueva[cubMueble]; else nueva[cubMueble] = id;
         sel.cubiertas_mueble = nueva; paintSelection(); scene.update(resolved()); schedule(); return;

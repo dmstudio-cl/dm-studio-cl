@@ -5,12 +5,13 @@ import { muros, huella, girar, celdas, espacioPortal, tablero, artefactosDe, TIR
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
 import { matsColores, fondoCub } from './colores.js';
 import { despiece } from './despiece.js';
+import { cortesCubierta, svgPiezas, esquinas, centroDe, slugCub } from './cubierta-cortes.js';
 import { revisarRecorrido } from './recorrido.js';
 import { svgCubierta } from './plano.js';
 import { SOL, solDeMuro, solAjustado, usarLamina, MATS_LAMINA } from '../css3d/lamina.js';
 
-const ROJO = '#bd150c', TINTA = '#141414', GRIS = '#757575', PAPEL = '#d8d5ce';
-const RUTAS_COLOR = { desayuno: '#8f1d14', almuerzo: '#1d46c4', limpieza: '#141414' };
+const ROJO = '#5a0101', TINTA = '#141414', GRIS = '#757575', PAPEL = '#d8d5ce';
+const RUTAS_COLOR = { desayuno: '#5a0101', almuerzo: '#1d46c4', limpieza: '#141414' };
 const AEREO = 130; // desde esta altura un mueble va segmentado en planta
 
 const n = (v) => +(+v).toFixed(2);
@@ -106,7 +107,7 @@ function grupos(modelo, W, codigo) {
   return out.sort((a, b) => b.mods.length - a.mods.length).map((g, i) => ({ ...g, nombre: g.muro?.etiqueta || String.fromCharCode(65 + i), titulo: g.isla ? 'isla' : `muro ${g.muro?.etiqueta || String.fromCharCode(65 + i)}`, mods: g.mods.sort((a, b) => codigo(a) - codigo(b)) }));
 }
 
-export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', cfg = null } = {}) {
+export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', cfg = null, seleccion = null } = {}) {
   usarLamina(modelo.espacio?.lamina);
   const logo = await fetch(`${window.DM.base}/assets/img/marca/logo-192.webp`).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }) : '')).catch(() => '');
   const datos = { titulo, rev: String.fromCharCode(64 + Math.min(26, Math.max(1, +version || 1))), fecha: new Date().toLocaleDateString('es-CL'), logo };
@@ -221,6 +222,49 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
     const ya = 187 - alt + claves.length * 9;
     s += rc(231, ya, 9, 5, .18, 'none', GRIS, '1.4 1') + txt(244, ya + 4, 'Aéreo (arriba)', 2.5) + globo(235.5, ya + 11.5, 'M1') + txt(244, ya + 12.5, 'Mueble', 2.5);
     paginas.push({ titulo: 'Planta general', escala: `1:${cm(P.e)}`, subt: 'Sombra del mismo sol del 3D; los aéreos van en línea segmentada', cuerpo: s });
+  }
+  // 2. Cubiertas: piezas, cortes (90° o 45°), materiales y los colores que el cliente dejó para cotizar
+  {
+    const { piezas, cortes } = cortesCubierta(modelo, d, { cfg, seleccion });
+    if (piezas.length) {
+      const V = VISTAS.planta([0, 0, 1]), M = medir(abajo, V), e = escala(M.x1 - M.x0, M.y1 - M.y0, 156, 118), k = 10 / e;
+      const ox = 22 + (156 - (M.x1 - M.x0) * k) / 2 - M.x0 * k, oy = 42 + (118 - (M.y1 - M.y0) * k) / 2 - M.y0 * k;
+      const P = pintar(abajo.filter((f) => /^muro\||^suelo/.test(f.ref)), V, k, ox, oy);
+      let s = P.svg + svgPiezas(piezas, P.X, P.Y, { relleno: () => '#b6afa3', borde: TINTA, grosor: .25 }) + artefactosPlanta(P.X, P.Y);
+      for (const p of piezas) for (const q of p.lados) { // largo de cada lado, por fuera del muro
+        const r = { rot: q.rot, v: q.v - 18 - 4 / k, s0: q.s0, s1: q.s1, ancho: q.ancho }, [c0, c1] = esquinas(r), [r0, r1] = esquinas({ ...r, v: q.v });
+        const A = [P.X(c0[0]), P.Y(c0[1])], B = [P.X(c1[0]), P.Y(c1[1])];
+        s += Math.abs(A[1] - B[1]) < .1 ? cotaH(Math.min(A[0], B[0]), Math.max(A[0], B[0]), A[1], cm(q.largo), P.Y(r0[1])) : cotaV(Math.min(A[1], B[1]), Math.max(A[1], B[1]), A[0], cm(q.largo), P.X(r1[0]));
+      }
+      for (const c of cortes) {
+        const a = [P.X(c.p0[0]), P.Y(c.p0[1])], b = [P.X(c.p1[0]), P.Y(c.p1[1])];
+        if (c.fusionado) { s += ln(a[0], a[1], b[0], b[1], .2, GRIS, '1 1'); continue; }
+        const d_ = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = [b[0] + (b[0] - a[0]) / d_ * 4, b[1] + (b[1] - a[1]) / d_ * 4];
+        s += ln(a[0], a[1], b[0], b[1], .7, ROJO) + txt(t[0], t[1] + 1, `${c.grados}°`, 2.8, { ancla: 'middle', color: ROJO, peso: 700 });
+      }
+      for (const p of piezas) { const [x, z] = centroDe(p); s += globo(P.X(x), P.Y(z), p.nombre); }
+      const x0 = 192; s += rotulo(x0, 30, 'PIEZAS') + ln(x0, 33, 286, 33, .4);
+      let y = 39;
+      for (const p of piezas.slice(0, 8)) {
+        s += txt(x0, y, p.nombre, 2.6, { peso: 700 }) + txt(x0 + 9, y, `${p.medida} cm${p.enL ? ' (en L)' : ''}`, 2.4, { mono: true });
+        s += txt(x0 + 9, y + 3.6, String(p.color.color?.nombre || 'Color por elegir').slice(0, 52), 2.2, { color: GRIS });
+        y += 9;
+        if (p.calados.length) { s += txt(x0 + 9, y - 1.4, `Calado: ${p.calados.map((c) => `${cm(c.ancho)} × ${cm(c.fondo)}`).join(' · ')}`, 2.2, { color: GRIS }); y += 3.4; }
+        if (p.aviso) { s += txt(x0 + 9, y - 1.4, p.aviso, 2.2, { color: ROJO }); y += 3.4; }
+      }
+      const rinc = cortes.filter((c) => c.tipo === 'rincon' && !c.fusionado);
+      const nom = (id) => (cfg?.cubiertas || []).find((c) => slugCub(c.nombre) === id)?.nombre || id;
+      const mats = [...new Set(piezas.map((p) => p.color.material?.nombre).filter(Boolean))];
+      const favs = (seleccion?.cubiertas_cotizar || []).slice(0, 3);
+      for (const c of cortes.filter((x) => x.aviso)) { s += txt(x0, y, `Corte ${c.entre.join(' / ')}: ${c.aviso}`, 2.2, { color: ROJO }); y += 3.4; }
+      y = Math.max(y + 4, 128);
+      s += rotulo(x0, y, 'MATERIAL') + (mats.length ? mats.slice(0, 2) : ['Por elegir']).map((t, i) => txt(x0, y + 5 + i * 4, t.slice(0, 60), 2.3)).join('');
+      if (rinc.length) s += txt(x0, y + 13, `Rincón en ${[...new Set(rinc.map((c) => `${c.grados}°`))].join(' y ')}`, 2.4, { peso: 700 });
+      s += rotulo(x0, y + 21, 'COLORES A COTIZAR');
+      (favs.length ? favs.map(nom) : ['El cliente no ha elegido']).forEach((t, i) => { s += rc(x0, y + 24 + i * 5.4, 3.2, 3.2, .25) + txt(x0 + 5.5, y + 27 + i * 5.4, String(t).slice(0, 52), 2.4); });
+      s += txt(14, 182, 'Medidas del modelo: cada tira se pide con 1 cm de más en cada extremo. Rectificar en terreno.', 2.2, { color: GRIS });
+      paginas.push({ titulo: 'Cubiertas', escala: `1:${cm(e)}`, subt: 'En rojo, los cortes', cuerpo: s });
+    }
   }
   // hacia dónde se mira la isométrica: entre los frentes de los 2 muros principales
   const hacia = (() => {

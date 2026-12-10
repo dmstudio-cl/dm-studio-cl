@@ -44,6 +44,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       <div class="pe-botones">
         <button type="button" class="btn" data-her="pdf" title="Desglose de materiales para imprimir o guardar como PDF">PDF de materiales</button>
         <button type="button" class="btn" data-her="imperial" title="Excel de cortes para el optimizador de Imperial">Cortes para Imperial</button>
+        <button type="button" class="btn" data-her="cubiertas" title="Ver los cortes de la cubierta y unir piezas">Cortes de cubierta</button>
         <button type="button" class="btn" data-her="plano" title="Láminas de taller: planta, isométrica, recorrido, fichas y piezas">Láminas de taller</button>
         <button type="button" class="btn" data-her="tiempo" title="Cambios del proyecto en el tiempo">Línea de tiempo</button>
       </div>
@@ -197,7 +198,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   }
 
   let her = null;
-  const herr = async () => (her ||= (await import('./estudio-herramientas.js')).herramientasEstudio({ proyecto, cotizacion, mensaje: msg }));
+  const herr = async () => (her ||= (await import('./estudio-herramientas.js')).herramientasEstudio({ proyecto, cotizacion, mensaje: msg, guardar: (cambio, nota) => persistir(() => cambio, nota) }));
   caja.addEventListener('toggle', async (e) => { // se revisa cada vez que se abre (el evento no sube: se escucha en captura, por si el panel se repinta)
     if (e.target.id !== 'pe-panol' || !e.target.open) return;
     const c = caja.querySelector('#pe-panol-cuerpo'); c.innerHTML = '<span class="muted">Revisando…</span>';
