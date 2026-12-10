@@ -2,7 +2,6 @@
 // Vista 3D para revisar y vista Frente (ortogonal, a escala) para dibujar, dividir y medir en cm.
 import { crearEscenario } from '../css3d/motor.js';
 import { SOL, solDeMuro, MATS_LAMINA, usarLamina } from '../css3d/lamina.js';
-import { iniciarLuz } from './luz.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
 import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
@@ -1792,11 +1791,6 @@ function ponerMuroLuz(e, i) {
   for (const q of [...(e.muros || []), ...(e.tramos || [])]) if (q) delete q.sol;
   if (i != null) metaMuro(e, i).sol = true;
 }
-let luzPanel = null;
-function pintarLuz() {
-  luzPanel ||= iniciarLuz({ modelo: () => modelo, cambiar, muros: () => murosDe(modelo.espacio), ponerMuroLuz });
-  luzPanel();
-}
 
 // Vista «Lámina» del 3D, igual que en los portales (dueño, 2026-12-01): luz por el muro marcado y sombras proyectadas.
 // Frente, Planta y Abajo siguen como dibujo técnico; en la vista 3/4 por dentro no hay sombras, para ver el interior
@@ -1806,7 +1800,7 @@ const LAMINA_EN_EDITOR = /[?&]lamina=1/.test(location.search);
 function ponerLamina(mv) {
   escena.classList.toggle('c3-plano', !LAMINA_EN_EDITOR);
   const lam = vista === '3d' && LAMINA_EN_EDITOR, ventana = lam ? murosDe(modelo.espacio).find((w) => w.sol) : null;
-  usarLamina(modelo.espacio?.lamina); pintarLuz();
+  usarLamina(modelo.espacio?.lamina); // la luz y sombra se ajustan en el portal del estudio (dueño, 2026-12-09)
   st.sol(lam ? (ventana ? solDeMuro(ventana.n) : SOL) : null);
   lienzo.classList.toggle('lamina', lam);
   if (lam && !v34) st.sombras(limites(mv, { conMuros: capas.muros }), 150); // al arrastrar, se calculan al soltar o detenerse

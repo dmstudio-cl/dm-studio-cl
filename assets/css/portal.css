@@ -286,3 +286,14 @@
 /* comuna que falta para poder aprobar */
 #pf-comuna.falta { border-color: var(--red-accent); box-shadow: 0 0 0 2px rgba(180, 50, 46, .35); }
 #pstatus:not(:empty) { color: var(--bone); font-size: .82rem; text-align: center; }
+
+/* panel del estudio: borrador, luz y sombra, publicar (2026-12-09) */
+.pestudio { margin-top: 12px; padding: 12px; border: 1px dashed rgba(169, 125, 77, .7); border-radius: 10px; display: grid; gap: 8px; font-size: .84rem; }
+.pestudio .pe-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.pestudio details > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+.pestudio .ed-perilla { display: grid; gap: 2px; margin: 8px 0; }
+.pestudio .ed-perilla span { display: flex; justify-content: space-between; }
+.pestudio .ed-perilla small { color: rgba(236, 231, 221, .6); }
+.pestudio .ed-campo { display: grid; gap: 4px; margin-bottom: 8px; }
+.pestudio .ed-input, .pestudio select { background: var(--ink-2); color: var(--bone); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 8px; }
+.pestudio [data-partida] { margin-top: 6px; background: transparent; color: var(--bone); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }

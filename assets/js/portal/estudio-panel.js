@@ -1,0 +1,185 @@
+// Panel del estudio dentro del portal (dueño, 2026-12-09): el editor deja su trabajo como borrador («Pasar al estudio»);
+// aquí se ve renderizado con la «Lámina» y con lo que elige el cliente, se ajusta la luz y recién se publica.
+// Solo carga para el estudio (sesión de GitHub); el cliente nunca recibe nada de esto.
+import { iniciarLuz } from '../editor/luz.js';
+import { muros, metaMuro, espacioPortal, TONOS_LUZ } from '../editor/modelo.js';
+import { aMelamina } from '../editor/colores.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, cotizacion = () => null, materiales = null, suave = () => {} }) {
+  const E = await import('../editor/proyecto.js'); // lectura y escritura del repo privado (sesión de GitHub de Decap)
+  const id = proyecto.id;
+  const fecha = (s) => (s ? new Date(s).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '');
+  let cola = Promise.resolve(), estado = '';
+
+  function pintar() {
+    const b = proyecto.borrador;
+    caja.hidden = false;
+    caja.innerHTML = `<p class="eyebrow" style="margin:0 0 4px">Solo el estudio · publicación</p>
+      <p class="small" id="pe-estado">${b
+    ? `<b>Borrador del editor</b> (${esc(fecha(b.fecha))}). <b>El cliente todavía ve la versión ${proyecto.version}</b>, sin estos cambios.${b.nota ? `<br><span class="muted">Nota: ${esc(b.nota)}</span>` : ''}`
+    : `Sin borrador: lo que ves es lo publicado (versión ${proyecto.version}). Los ajustes de luz de abajo quedan como borrador hasta que publiques.`}</p>
+      <details class="pe-luz" open><summary>Luz y sombra</summary>
+        <p class="small muted">Se guarda en el borrador de este proyecto. La luz entra por el muro que elijas y se ve en el modelo de al lado.</p>
+        <div id="luz"></div></details>
+      ${materiales ? `<details class="pe-luz"><summary>Materiales del proyecto</summary>
+        <p class="small muted">Con lo que parte el cliente (él puede cambiarlo dentro de lo permitido). Se guarda en el borrador.</p>
+        <label class="ed-campo">Melamina de frentes<select class="ed-input" data-mat="melamina">${materiales.melaminas.map((m) => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('')}</select></label>
+        <label class="ed-campo">Cubierta inicial<select class="ed-input" data-mat="cubierta"><option value="">Sin elegir (la primera disponible)</option>${materiales.cubiertas.map((c) => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')}</select></label>
+      </details>` : ''}
+      <details class="pe-luz"><summary>Iluminación por módulo</summary>
+        <p class="small muted">Tono e intensidad de las luces LED de cada mueble. Se guarda en el borrador.</p>
+        ${proyecto.modulos.filter((m) => m.luces?.length).map((m) => { const L = m.luces[0]; return `<div class="ed-campo" data-lm="${esc(m.id)}"><b>${esc(m.nombre || m.id)}</b> <small class="muted">${m.luces.length} luz${m.luces.length > 1 ? 'ces' : ''}</small>
+          <select class="ed-input" data-lt>${Object.entries(TONOS_LUZ).map(([k, v]) => `<option value="${k}"${(L.tono || 'calida') === k ? ' selected' : ''}>${esc(v[0])}</option>`).join('')}</select>
+          <input type="range" min="15" max="100" value="${Math.round((L.intensidad ?? .8) * 100)}" data-li title="Intensidad"></div>`; }).join('') || '<p class="small muted">Ningún mueble tiene luces.</p>'}
+      </details>
+      <p class="eyebrow" style="margin:6px 0 0">Herramientas</p>
+      <div class="pe-botones">
+        <button type="button" class="btn" data-her="pdf" title="Desglose de materiales para imprimir o guardar como PDF">PDF de materiales</button>
+        <button type="button" class="btn" data-her="imperial" title="Excel de cortes para el optimizador de Imperial">Cortes para Imperial</button>
+        <button type="button" class="btn" data-her="plano" title="Plano técnico con cotas">Plano técnico</button>
+        <button type="button" class="btn" data-her="tiempo" title="Cambios del proyecto en el tiempo">Línea de tiempo</button>
+      </div>
+      <div class="pe-botones">
+        <button type="button" class="btn btn-red" data-pe="publicar">Publicar…</button>
+        ${b ? '<button type="button" class="btn" data-pe="descartar">Descartar borrador</button>' : ''}
+      </div>
+      <p class="small form-status" id="pe-msg" role="status" aria-live="polite">${esc(estado)}</p>`;
+    const sm = caja.querySelector('[data-mat=melamina]'), sc = caja.querySelector('[data-mat=cubierta]');
+    if (sm && materiales) sm.value = materiales.actual().melamina || '';
+    if (sc && materiales) sc.value = proyecto.opciones?.cubierta_inicial || '';
+    luz = iniciarLuz({ modelo: () => ({ espacio: proyecto.espacio }), cambiar, muros: () => muros(espacioPortal(proyecto.espacio)), ponerMuroLuz });
+    luz();
+  }
+  let luz = null;
+  const msg = (t) => { estado = t; const el = caja.querySelector('#pe-msg'); if (el) el.textContent = t; };
+  // el muro por donde entra la luz es uno solo (igual que en el editor)
+  function ponerMuroLuz(e, i) {
+    for (const q of [...(e.muros || []), ...(e.tramos || [])]) if (q) delete q.sol;
+    if (i != null) metaMuro(e, i).sol = true;
+  }
+  // Un ajuste de luz: se ve al instante en el modelo y se guarda (de a uno, en orden) en el borrador del repo
+  function cambiar(fn) {
+    const firma = () => JSON.stringify([proyecto.espacio?.muros, proyecto.espacio?.tramos]), antes = firma();
+    const d = { espacio: proyecto.espacio }; fn(d); proyecto.espacio = d.espacio;
+    if (firma() !== antes) refrescar(); // cambió el muro de luz: la escena reordena el sol; la luz y sombra ya se vieron en vivo
+    msg('Guardando en el borrador…');
+    cola = cola.then(async () => {
+      const { raw, sha } = await E.leerProyecto(id);
+      const base = E.conBorrador(raw), dd = { espacio: JSON.parse(JSON.stringify(base.espacio || proyecto.espacio || {})) };
+      fn(dd);
+      raw.borrador = { ...(raw.borrador || {}), espacio: dd.espacio, fecha: new Date().toISOString() };
+      await E.escribirProyecto(id, raw, sha, `Proyecto: «${id}» luz y sombra (borrador)`);
+      proyecto.borrador = { nota: raw.borrador.nota || '', fecha: raw.borrador.fecha };
+      msg('Guardado en el borrador. El cliente no lo ve hasta que publiques.');
+    }).catch((e) => msg(`No se pudo guardar: ${e.message}`));
+  }
+
+  // Guarda en el borrador del repo lo que arma `construir(base)` (base = lo publicado más el borrador); de a uno, en orden
+  function persistir(construir, nota) {
+    msg('Guardando en el borrador…');
+    cola = cola.then(async () => {
+      const { raw, sha } = await E.leerProyecto(id);
+      raw.borrador = { ...(raw.borrador || {}), ...construir(E.conBorrador(raw)), fecha: new Date().toISOString() };
+      await E.escribirProyecto(id, raw, sha, `Proyecto: «${id}» ${nota} (borrador)`);
+      proyecto.borrador = { nota: raw.borrador.nota || '', fecha: raw.borrador.fecha };
+      msg('Guardado en el borrador. El cliente no lo ve hasta que publiques.');
+    }).catch((e) => msg(`No se pudo guardar: ${e.message}`));
+  }
+  caja.addEventListener('change', (e) => {
+    const s = e.target.closest('[data-mat]');
+    if (s && materiales) { // melamina de frentes o cubierta inicial del proyecto
+      const k = s.dataset.mat === 'melamina' ? 'melamina_inicial' : 'cubierta_inicial', v = s.value;
+      materiales.aplicar(s.dataset.mat, v);
+      persistir((base) => { const o = { ...(base.opciones || {}) }; if (v) o[k] = v; else delete o[k]; return { opciones: o }; }, s.dataset.mat === 'melamina' ? 'melamina de frentes' : 'cubierta inicial');
+      return;
+    }
+    const f = e.target.closest('[data-lm]');
+    if (f) { // luces de un mueble: tono e intensidad de todas
+      const m = proyecto.modulos.find((x) => x.id === f.dataset.lm); if (!m) return;
+      const tono = f.querySelector('[data-lt]').value, inten = Math.round(+f.querySelector('[data-li]').value) / 100, poner = (x) => { (x.luces || []).forEach((L) => { L.tono = tono; L.intensidad = inten; }); };
+      poner(m); suave();
+      persistir((base) => ({ modulos: (base.modulos || []).map((x) => { if (x.id === m.id) poner(x); return x; }) }), `luces de «${m.nombre || m.id}»`);
+    }
+  });
+  caja.addEventListener('input', (e) => { // la intensidad se ve mientras se arrastra
+    const f = e.target.closest('[data-lm]'); if (!f || !e.target.matches('[data-li]')) return;
+    const m = proyecto.modulos.find((x) => x.id === f.dataset.lm); if (!m) return;
+    (m.luces || []).forEach((L) => { L.intensidad = Math.round(+e.target.value) / 100; }); suave();
+  });
+
+  // ----- publicar la versión (lo que antes hacía el editor)
+  function publicar() {
+    const v = (+proyecto.version || 1) + 1;
+    const dlg = document.createElement('dialog'); dlg.className = 'pdialog';
+    dlg.innerHTML = `<h2>Publicar</h2>
+      <form class="form" style="margin-top:12px">
+        <p class="small muted">${proyecto.borrador ? 'Se publica el borrador completo (modelo, materiales y luz).' : 'No hay borrador del editor: se publica lo de hoy con los ajustes de luz.'}</p>
+        <label class="small" style="display:flex;gap:8px;margin:8px 0"><input type="radio" name="modo" value="avisar" checked><span><b>Publicar versión ${v} y avisar</b><br><span class="muted">Queda en el chat del cliente y le llega el aviso.</span></span></label>
+        <label class="small" style="display:flex;gap:8px;margin:8px 0"><input type="radio" name="modo" value="silencio"><span><b>Solo actualizar el modelo</b><br><span class="muted">Sin mensaje ni aviso; sigue la versión ${v - 1}.</span></span></label>
+        <label class="small" id="pe-msgl">¿Qué cambió?<textarea id="pe-texto" rows="3" required style="width:100%"></textarea></label>
+        <label class="small" id="pe-av" style="display:flex;gap:8px;margin:8px 0"><input type="checkbox" id="pe-correo" checked> Avisar por correo</label>
+        <div style="display:flex;gap:10px;margin-top:12px"><button class="btn btn-red" type="submit">Publicar versión ${v}</button><button class="btn" type="button" data-x>Cancelar</button></div>
+        <div id="pe-res" class="small" style="margin-top:10px"></div>
+      </form>`;
+    document.body.append(dlg); dlg.showModal();
+    const modo = () => { const s = dlg.querySelector('[name=modo]:checked').value === 'silencio'; dlg.querySelector('#pe-texto').required = !s; dlg.querySelector('#pe-av').hidden = s; dlg.querySelector('#pe-msgl').firstChild.textContent = s ? 'Nota para ti (opcional)' : '¿Qué cambió?'; };
+    dlg.addEventListener('change', modo);
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) dlg.close(); });
+    dlg.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const silencio = dlg.querySelector('[name=modo]:checked').value === 'silencio', texto = dlg.querySelector('#pe-texto').value.trim(), btn = e.submitter, out = dlg.querySelector('#pe-res');
+      btn.disabled = true; btn.textContent = 'Publicando…';
+      try {
+        await cola; // que termine de guardarse cualquier ajuste de luz
+        const { raw, sha } = await E.leerProyecto(id);
+        const nuevo = E.conBorrador(raw), ver = (+raw.version || 1) + (silencio ? 0 : 1);
+        nuevo.version = ver;
+        if (!silencio && nuevo.estado === 'cambios') nuevo.estado = 'propuesta';
+        const titulo = silencio ? `Proyecto: «${id}» actualizado sin aviso (versión ${ver})${texto ? ` · ${texto}` : ''}` : `Proyecto: «${id}» versión ${ver} · ${texto}`;
+        const { commit } = await E.escribirProyecto(id, nuevo, sha, titulo.slice(0, 200));
+        const mel = aMelamina(nuevo.opciones?.melamina_inicial || ''), cub = nuevo.opciones?.cubierta_inicial || '';
+        proyecto.borrador = null; proyecto.version = ver;
+        if (silencio) {
+          let sync = true; try { await E.api('sincronizar', { method: 'POST', p: id, body: { melamina: mel, cubierta: cub } }); } catch { sync = false; }
+          out.innerHTML = `<p class="ed-ok">Publicado sin avisar (commit ${commit}). El cliente lo ve en cerca de un minuto.${sync ? '' : ' No se pudo actualizar la melamina del cliente.'}</p>`;
+        } else {
+          const r = await E.api('mensajes', { method: 'POST', p: id, body: { texto: `Versión ${ver}: ${texto}`, tipo: 'version', avisar: dlg.querySelector('#pe-correo').checked, melamina: mel, cubierta: cub } });
+          const perfil = (await api.perfil().catch(() => ({}))).perfil || {}, cli = { ...(nuevo.cliente || {}), ...(perfil.telefono ? { telefono: perfil.telefono } : {}) };
+          const wa = perfil.avisos_whatsapp !== false && cli.telefono ? E.linkWhatsApp(cli, `Hola ${(perfil.nombre || cli.nombre || '').split(' ')[0]}, publiqué la versión ${ver} de tu proyecto «${nuevo.titulo}»: ${texto}\n\nRevísala aquí: ${new URL(`${window.DM.base}/proyectos/`, location.origin).href}${nuevo.access_key ? `\n\nTu clave de acceso: ${nuevo.access_key}` : ''}`) : null;
+          out.innerHTML = `<p class="ed-ok">Versión ${ver} publicada (commit ${commit}). ${esc(E.textoAviso[r.aviso] || '')}</p>${wa ? `<a class="btn" href="${wa}" target="_blank" rel="noopener">Avisar por WhatsApp</a>` : ''}`;
+        }
+        estado = ''; pintar();
+        btn.textContent = 'Listo'; btn.disabled = true;
+      } catch (err) { out.innerHTML = `<p class="ed-error" style="color:#e6837f">${esc(err.message)}</p>`; btn.disabled = false; btn.textContent = 'Reintentar'; }
+    });
+  }
+
+  async function descartar() {
+    if (!confirm('¿Descartar el borrador? Se pierde lo que dejó el editor y los ajustes de luz; el cliente sigue con lo publicado.')) return;
+    try {
+      await cola;
+      const { raw, sha } = await E.leerProyecto(id);
+      delete raw.borrador;
+      await E.escribirProyecto(id, raw, sha, `Proyecto: «${id}» borrador descartado`);
+      location.reload();
+    } catch (e) { msg(`No se pudo descartar: ${e.message}`); }
+  }
+
+  let her = null;
+  caja.addEventListener('click', async (e) => {
+    const h = e.target.closest('[data-her]');
+    if (h) {
+      h.disabled = true; msg('Preparando…');
+      try { her ||= (await import('./estudio-herramientas.js')).herramientasEstudio({ proyecto, cotizacion, mensaje: msg }); await her[h.dataset.her](); msg(''); } catch (err) { msg(`No se pudo: ${err.message}`); }
+      h.disabled = false; return;
+    }
+  });
+  caja.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pe]'); if (!b) return;
+    if (b.dataset.pe === 'publicar') publicar(); else descartar();
+  });
+  pintar();
+}

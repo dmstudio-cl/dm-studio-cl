@@ -64,7 +64,7 @@ permalink: /admin/editor/
     <button data-acc="respaldos" title="Copias automáticas del modelo guardadas en este navegador">Respaldos</button>
     <button data-acc="despiece" title="m² de melamina por material, cholguán, bisagras, correderas y tapacanto">Materiales</button>
     <button data-acc="plano" title="Plano técnico: planta general y frente de cada mueble con cotas">Plano</button>
-    <button id="btn-publicar" class="ed-primario" hidden title="Guardar el modelo en el proyecto: como versión nueva con aviso al cliente, o solo actualizarlo sin avisar">Publicar versión</button>
+    <button id="btn-publicar" class="ed-primario" hidden title="Guardar el modelo como borrador y pasarlo al portal del estudio: ahí se revisa (luz, movimientos) y se publica al cliente">Pasar al estudio</button>
     <input type="file" id="archivo" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -95,11 +95,6 @@ permalink: /admin/editor/
         <label title="Oscurece la escena para ver cómo iluminan las luces"><input type="checkbox" data-capa="noche"> Noche</label>
       </div>
       <div class="ed-arbol" id="arbol"></div>
-    </details>
-    <details class="ed-sec" data-sec="luz">
-      <summary>Luz y sombra</summary>
-      <p class="ed-ayuda">Se guarda con este proyecto: así lo ven el cliente y el estudio al publicar. Se nota en la vista 3D.</p>
-      <div id="luz"></div>
     </details>
     <details class="ed-sec" data-sec="coloresymate">
       <summary>Colores y materiales</summary>
@@ -243,7 +238,7 @@ permalink: /admin/editor/
   </div>
 </dialog>
 <dialog class="ed-dlg" id="dlg-publicar">
-  <div class="ed-dlg-cab"><h2>Publicar versión</h2><button data-cerrar aria-label="Cerrar">✕</button></div>
+  <div class="ed-dlg-cab"><h2>Pasar al estudio</h2><button data-cerrar aria-label="Cerrar">✕</button></div>
   <div class="ed-dlg-cuerpo"></div>
 </dialog>
 

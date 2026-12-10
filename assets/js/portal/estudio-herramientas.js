@@ -1,0 +1,117 @@
+// Herramientas del estudio (dueño, 2026-12-09): plano técnico, Excel para Imperial, PDF de materiales y línea de tiempo.
+// Salen del modelo que está en revisión (borrador del editor si lo hay, si no lo publicado), no de lo que haya abierto el editor.
+import { despiece, resumenDespiece } from '../editor/despiece.js';
+import { optimizarDespiece } from '../editor/optimizador.js';
+import { resumenInsumos } from '../editor/insumos.js';
+import { descargarImperial, skuDe } from '../editor/imperial.js';
+import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos } from '../editor/tapacantos.js';
+import { cantosPorColor } from '../editor/despiece.js';
+import { planoHTML } from '../editor/plano.js';
+import { uid } from '../editor/modelo.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const clp = (v) => `$${Math.round(+v || 0).toLocaleString('es-CL')}`;
+const REPO = 'dmstudio-cl/proyectos-clientes';
+
+export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
+  let E = null, aModelo = null, cache = null;
+  async function modulos() { E ||= await import('../editor/proyecto.js'); aModelo ||= E.aModelo; return E; }
+  // El modelo en revisión, con sus piezas calculadas
+  async function cargar() {
+    const P = await modulos();
+    if (!window.MELAMINAS) window.MELAMINAS = await fetch(`${window.DM.base}/assets/data/melaminas.json`).then((r) => r.json()).catch(() => []);
+    const { raw } = await P.leerProyecto(proyecto.id);
+    const efectivo = P.conBorrador(raw), modelo = aModelo(efectivo, uid), d = despiece(modelo);
+    return { raw: efectivo, modelo, d, cfg: await P.leerPrecios().catch(() => null) };
+  }
+  const nombreMat = (id) => (window.MELAMINAS || []).find((x) => x.id === id)?.nombre || id;
+  function ventana(titulo, cuerpo, extraCss = '') {
+    const w = window.open('', '_blank'); if (!w) { mensaje('Permite las ventanas emergentes para imprimir.'); return; }
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
+      body { font-family: system-ui, sans-serif; margin: 24px; color: #111; } h1 { margin: 0 0 2px; } h2 { margin: 22px 0 6px; font-size: 16px; } p.sub { color: #555; font-size: 13px; margin: 0 0 14px; }
+      table { border-collapse: collapse; width: 100%; font-size: 13px; } th, td { border-bottom: 1px solid #ddd; padding: 5px 8px; text-align: left; } td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      .tot td { font-weight: 700; border-top: 2px solid #111; } ${extraCss}
+    </style></head><body>${cuerpo}</body></html>`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 400);
+  }
+
+  async function plano() {
+    const { modelo } = await cargar();
+    const doc = planoHTML(modelo, { titulo: `Plano técnico · ${proyecto.titulo}` });
+    ventana('Plano técnico', doc, `
+      .plano-cab h2 { margin: 0 0 2px; } .plano-cab p { margin: 0 0 16px; color: #555; font-size: 13px; }
+      .plano-mueble { margin: 0 0 26px; page-break-inside: avoid; } .plano-mueble h3 { margin: 0 0 6px; font-size: 15px; } .plano-mueble small { color: #666; font-weight: 400; }
+      .plano-svg { width: 100%; max-height: 640px; height: auto; } .plano-svg .pieza { fill: #f4f1ea; stroke: #222; stroke-width: .6; } .plano-svg .zocalo { fill: #ddd6c8; stroke: #222; stroke-width: .5; }
+      .plano-svg .frente { fill: none; stroke: #444; stroke-width: .5; } .plano-svg .div { stroke: #222; stroke-width: .8; } .plano-svg .muro { stroke: #222; stroke-width: 3; stroke-linecap: square; }
+      .plano-svg .mueble { fill: #f4f1ea; stroke: #333; stroke-width: .8; } .plano-svg .et { font: 4px system-ui, sans-serif; fill: #333; } .plano-svg .et.chico { font-size: 3.2px; fill: #777; }
+      .plano-svg .cota line { stroke: #b4322e; stroke-width: .4; } .plano-svg .cota text { font: 3.6px system-ui, sans-serif; fill: #b4322e; }`);
+  }
+
+  // Excel para el optimizador de Imperial, uno por melamina (el SKU de la plancha y del tapacanto salen de la configuración de precios)
+  async function imperial() {
+    const { modelo, d, cfg } = await cargar();
+    const grupos = optimizarDespiece(d, { frente: modelo.frente });
+    if (!grupos.length) { mensaje('El modelo no tiene tableros de melamina.'); return; }
+    const dlg = document.createElement('dialog'); dlg.className = 'pdialog';
+    dlg.innerHTML = `<h2>Excel para Imperial</h2><p class="small muted">Uno por melamina y espesor. Sube cada archivo al optimizador de Imperial.</p>
+      <div class="optlist" style="margin:12px 0">${grupos.map((g, i) => `<button type="button" class="opt" data-i="${i}"><span><b>${esc(nombreMat(g.material))}</b> · ${g.espesor} mm<br><small class="muted">${g.planchas} plancha${g.planchas > 1 ? 's' : ''} · ${g.piezas.length} piezas</small></span></button>`).join('')}</div>
+      <p class="small" id="imp-msg" role="status"></p><button class="btn" type="button" data-x>Cerrar</button>`;
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-x]')) return dlg.close();
+      const b = e.target.closest('[data-i]'); if (!b) return;
+      const g = grupos[+b.dataset.i], msg = dlg.querySelector('#imp-msg');
+      try {
+        const pl = (cfg?.planchas || []).find((x) => x.codigo === g.material);
+        const sku = skuDe(pl?.url_imperial); let tapacanto = pl?.tapacanto_sku || '', pedido = '';
+        if (hayRollos(cfg)) {
+          const col = colorTapacanto(cfg, g.material), el = col && elegirTapacanto(cfg, col, 15);
+          if (el && !el.motivo) {
+            const m = cantosPorColor(modelo, d.piezas).filter((t) => (t.color === 'frente' ? modelo.frente : t.color) === g.material).reduce((n, t) => n + t.m, 0);
+            const r = comprarRollos(el.rollos, m || 1); tapacanto = r.rollos[0]?.sku || tapacanto; pedido = textoRollos(r.rollos);
+          }
+        }
+        await descargarImperial(g, { sku, tapacanto, archivo: `imperial-${slug(proyecto.titulo)}-${slug(nombreMat(g.material))}-${g.espesor}mm` });
+        msg.textContent = sku ? `Descargado (SKU ${sku}${tapacanto ? `, tapacanto ${tapacanto}` : ''}).${pedido ? ` Tapacanto a pedir: ${pedido}.` : ''}` : 'Descargado sin SKU: agrega el link de Imperial de esa plancha en la configuración de precios.';
+      } catch (err) { msg.textContent = `No se pudo crear el Excel: ${err.message}`; }
+    });
+  }
+
+  // PDF con el desglose de materiales (se imprime o se guarda como PDF desde el navegador)
+  async function pdfMateriales() {
+    const { modelo, d, cfg } = await cargar(), q = cotizacion?.() || null;
+    const grupos = optimizarDespiece(d, { frente: modelo.frente }), h = d.herrajes || {}, ins = resumenInsumos(d, cfg?.herrajes || {});
+    const filas = (a) => a.map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('');
+    const herr = [['Bisagras', h.bisagras], ['Bisagras rectas', h.bisagras_rectas], ['Bisagras semicurvas', h.bisagras_semicurvas], ['Bisagras curvas', h.bisagras_curvas], ['Bisagras de 180°', h.bisagras_180], ['Pistones a gas', h.pistones],
+      ...Object.entries(h.correderas || {}).map(([l, n]) => [`Correderas de ${l} cm`, n]), ['Pino 1x4 (tiras de 3,2 m)', h.pino?.tiras]].filter(([, v]) => v);
+    const cuerpo = `<h1>${esc(proyecto.titulo)}</h1><p class="sub">Desglose de materiales · versión ${proyecto.version}${proyecto.borrador ? ' + borrador del editor' : ''} · ${new Date().toLocaleDateString('es-CL')}</p>
+      ${q ? `<h2>Valor</h2><table><tbody><tr><td>Total al cliente</td><td class="num">${clp(q.total)}</td></tr><tr><td>Anticipo 50 %</td><td class="num">${clp(q.anticipo)}</td></tr>${q.estudio ? `<tr><td>Subtotal de costos (con luz)</td><td class="num">${clp(q.estudio.subtotal)}</td></tr><tr><td>Mano de obra</td><td class="num">${clp(q.estudio.mano_obra)}</td></tr>` : ''}</tbody></table>` : ''}
+      <h2>Planchas por melamina</h2><table><thead><tr><th>Material</th><th class="num">Espesor</th><th class="num">Piezas</th><th class="num">Planchas</th></tr></thead><tbody>
+        ${grupos.map((g) => `<tr><td>${esc(nombreMat(g.material))}</td><td class="num">${g.espesor} mm</td><td class="num">${g.piezas.length}</td><td class="num">${g.planchas}</td></tr>`).join('')}</tbody></table>
+      <h2>Herrajes</h2><table><tbody>${filas(herr)}</tbody></table>
+      <h2>Tapacanto</h2><table><tbody>${filas((d.tapacanto_det || []).map((t) => [`${t.tono === 'blanco' ? 'Blanco' : 'Color'} ${String(t.mm).replace('.', ',')} mm`, `${String(t.m).replace('.', ',')} m`]))}<tr class="tot"><td>Total</td><td class="num">${String(d.tapacanto_m).replace('.', ',')} m</td></tr></tbody></table>
+      ${ins.led_m || ins.soportes || ins.anclajes ? `<h2>Insumos</h2><table><tbody>${filas([ins.led_m ? ['Tira LED con perfil', `${ins.led_m.toFixed(2).replace('.', ',')} m`] : null, ins.tramos ? ['Conectores e interruptores', ins.tramos] : null, ins.soportes ? ['Soportes de repisa', ins.soportes] : null, ins.anclajes ? ['Anclajes de aéreos', ins.anclajes] : null].filter(Boolean))}</tbody></table>` : ''}`;
+    ventana('Desglose de materiales', cuerpo);
+  }
+
+  // Línea de tiempo: los cambios del archivo del proyecto en el repositorio (publicaciones, borradores, luz)
+  async function lineaTiempo() {
+    const P = await modulos();
+    const res = await fetch(`https://api.github.com/repos/${REPO}/commits?path=${encodeURIComponent(`proyectos/${proyecto.id}.json`)}&per_page=60`, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${P.tokenGitHub()}` } });
+    if (!res.ok) throw new Error(`GitHub respondió ${res.status}`);
+    const cs = await res.json();
+    const dlg = document.createElement('dialog'); dlg.className = 'pdialog'; dlg.style.width = 'min(94vw, 560px)';
+    dlg.innerHTML = `<h2>Línea de tiempo</h2><p class="small muted">Cambios de este proyecto, del más reciente al más antiguo.</p>
+      <ol style="list-style:none;margin:12px 0;padding:0;display:grid;gap:8px;max-height:55vh;overflow:auto">${cs.map((c) => {
+    const m = String(c.commit.message).split('\n')[0].replace(/^Proyecto: /, ''), tipo = /versión \d+/.test(m) ? 'Versión' : /borrador|estudio/.test(m) ? 'Borrador' : /luz/.test(m) ? 'Luz' : 'Cambio';
+    return `<li class="small" style="border-left:2px solid ${tipo === 'Versión' ? '#b4322e' : '#a97d4d'};padding-left:10px"><b>${tipo}</b> · ${new Date(c.commit.author.date).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}<br>${esc(m)}</li>`;
+  }).join('') || '<li class="small muted">Sin cambios registrados.</li>'}</ol><button class="btn" type="button" data-x>Cerrar</button>`;
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) dlg.close(); });
+  }
+
+  return { plano, imperial, pdf: pdfMateriales, tiempo: lineaTiempo };
+}

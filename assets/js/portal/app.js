@@ -61,7 +61,7 @@ export async function startApp(api, cargador = {}) {
   const cubiertas = proyecto.opciones?.cubiertas || [];
   const byId = (list, id) => list.find((x) => x.id === id);
 
-  const sel = {
+  const armarSel = (proyecto) => ({ // la elección del cliente según el proyecto (el estudio la vuelve a armar cuando el cliente cambia algo)
     // la melamina sigue a la del editor (melamina_inicial) salvo que el cliente haya elegido otra después de la
     // última publicación (melamina_propia); mover un mueble o elegir la cubierta no la fija
     melamina: (proyecto.seleccion?.melamina_propia && proyecto.seleccion.melamina) || proyecto.opciones?.melamina_inicial || proyecto.seleccion?.melamina || melaminas.find((m) => m.tipo === 'madera' && !bloqueadas.has(m.id))?.id || melaminas.find((m) => !bloqueadas.has(m.id))?.id || '',
@@ -77,7 +77,8 @@ export async function startApp(api, cargador = {}) {
     esquineros: { ...(proyecto.seleccion?.esquineros || {}) }, // tipo de esquina elegido en cada esquinero
     cubiertas_mueble: { ...(proyecto.seleccion?.cubiertas_mueble || {}) }, // cubierta elegida solo para un mueble: { idMódulo: idCubierta }
     ...(proyecto.seleccion?.union_cubierta ? { union_cubierta: proyecto.seleccion.union_cubierta } : {}), // unión del rincón de la cubierta
-  };
+  });
+  const sel = armarSel(proyecto);
   // modulos: los muebles elegidos para cotizar (vacío = todos); los demás no se dibujan
   const resolved = () => ({ melamina: byId(melaminas, sel.melamina), tirador: byId(tiradores, sel.tirador), cubierta: byId(cubiertas, sel.cubierta), cubiertas, cubierta_propia: !!sel.cubierta_propia, cubiertas_mueble: sel.cubiertas_mueble, borde: byId(bordes, sel.borde), materiales: sel.materiales, modulos: sel.modulos });
   const aprobado = () => !!proyecto.aprobacion;
@@ -101,6 +102,14 @@ export async function startApp(api, cargador = {}) {
   document.querySelector('[data-tool="solo"]')?.setAttribute('aria-pressed', String(scene.soloMuebles));
   $('#ploading').remove();
   avanza(80);
+  // Estudio (dueño, 2026-12-09): borrador del editor, luz y sombra y publicación; solo con la sesión del estudio
+  if (isOwner) import('./estudio-panel.js').then((m) => m.iniciarPanelEstudio({ api, proyecto, refrescar: () => scene.setProject(proyecto, resolved(), catalogo), caja: $('#pestudio'), cotizacion: () => lastQuote,
+    suave: () => scene.update(resolved()), // repinta sin mover la cámara (luces)
+    materiales: { melaminas: melaminas.filter((m) => !bloqueadas.has(m.id)), cubiertas: cubiertas.filter((c) => !c.no_disponible), actual: () => ({ melamina: proyecto.opciones?.melamina_inicial || sel.melamina }),
+      // melamina o cubierta con la que parte el cliente (si él ya eligió otra, la suya manda)
+      aplicar: (que, id) => { proyecto.opciones = { ...(proyecto.opciones || {}), [que === 'melamina' ? 'melamina_inicial' : 'cubierta_inicial']: id };
+        if (que === 'melamina' && !sel.melamina_propia && id) sel.melamina = id; if (que === 'cubierta' && !sel.cubierta_propia && id) sel.cubierta = id;
+        scene.update(resolved()); schedule(); } } })).catch((e) => console.warn('Panel del estudio', e));
 
   // ----- listas de opciones
   const tipos = [['*', 'Todas'], ['madera', 'Maderas'], ['unicolor', 'Unicolor'], ['fantasia', 'Fantasía']]
@@ -916,6 +925,24 @@ export async function startApp(api, cargador = {}) {
     if (ap) status(`Aprobado el ${new Date(ap.fecha).toLocaleDateString('es-CL')} · Total ${clp(ap.total)} · Anticipo ${clp(ap.anticipo)}${ap.modulos?.length ? ` · ${ap.modulos.length} mueble${ap.modulos.length > 1 ? 's' : ''}` : ''}.`);
   }
   paintApproval();
+
+  // Lo que el cliente cambia en su portal se aplica de inmediato en la vista del estudio (dueño, 2026-12-09): cada 20 s se
+  // vuelve a leer su elección y se actualizan el modelo y el precio; los paneles se ven al día al recargar.
+  if (isOwner) {
+    let ultima = JSON.stringify(proyecto.seleccion || null);
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const d = await api.proyecto(), f = JSON.stringify(d.seleccion || null);
+        if (f === ultima) return;
+        ultima = f; proyecto.seleccion = d.seleccion; proyecto.aprobacion = d.aprobacion;
+        for (const k of Object.keys(sel)) delete sel[k];
+        Object.assign(sel, armarSel(proyecto));
+        scene.update(resolved()); schedule();
+        status('El cliente cambió su elección: ya se actualizó el modelo y el precio. Recarga la página para ver los paneles al día.');
+      } catch { /* sin conexión: se reintenta */ }
+    }, 20000);
+  }
 
   if (api.mode === 'demo' && location.hostname === 'localhost') import('./ajuste-veta.js').then((m) => m.panelAjusteVeta(proyecto.modulos)).catch(() => {}); // perillas de escala de la veta: solo estudio local
   if (api.mode === 'demo') {
