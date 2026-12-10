@@ -405,3 +405,9 @@ Ver `contexto/decisiones.md` («Flujo editor → estudio → cliente»): el edit
 ## Repisas que elige el cliente (2026-12-10)
 - En el mueble enfocado del portal, «Repisas» con − n + por sección (`.prep-fila`, `assets/css/portal.css`): puertas y secciones abiertas de basales, aéreos y torres, y repisas en L o en trapecio de los esquineros (2a, 2c, space corner). Sin cajones ni sets. Mínimo 20 cm libres entre repisas. **Solo sube**: agregar cobra, quitar no descuenta.
 - `assets/js/editor/repisas.js`. Al «Pasar al estudio» el editor manda `despiece.repisas_op` (piezas de cada cantidad); el Worker las suma (`conRepisasElegidas`) y envía al portal solo los topes (`repisas_opciones`). Un proyecto sin ese dato no muestra el contador: hay que pasarlo de nuevo al estudio y publicarlo.
+
+## Trasera de melamina por dentro (dueño, 2026-12-10; reemplaza «por detrás» del 2026-11-30)
+- Cholguán/Durolac: por detrás, tapando los cantos (sin cambios).
+- Melamina 15-18 mm: como un costado, **sobre la base y por dentro de los costados** (en aéreos y torres, entre base y techo). Base, techo y costados llegan hasta el muro. **Sin tapacanto** de partida. Vale para todos los muebles (`traseraDentro` en `modelo.js`).
+- Esquinero con un lado de cholguán y otro de melamina: la melamina llega al borde de la base para que el cholguán se apoye en ella. Con melamina en los 2 lados, la del lado 1 llega al rincón y la del lado 2 topa contra ella.
+- Sin cambios: la isla (trasera a la vista) y los costados alargados hacia atrás. Una trasera que «baja» hasta el piso tapa la base por detrás (base 1,5 cm menos).

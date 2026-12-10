@@ -105,6 +105,7 @@ export async function startApp(api, cargador = {}) {
   $('#ploading').remove();
   avanza(80);
   // Estudio (dueño, 2026-12-09): borrador del editor, luz y sombra y publicación; solo con la sesión del estudio
+  if (isOwner) import('./panel-ancho.js').then((m) => m.iniciarAnchoPanel($('#papp'))); // el estudio agranda o achica el panel
   if (isOwner) import('./estudio-panel.js').then((m) => m.iniciarPanelEstudio({ api, proyecto, refrescar: () => scene.setProject(proyecto, resolved(), catalogo), caja: $('#pestudio'), cotizacion: () => lastQuote,
     piezas: () => sel.materiales,
     insumosCaja: $('#pinsumos'), foco: () => scene.foco, recotizar: () => schedule(),
@@ -979,7 +980,6 @@ export async function startApp(api, cargador = {}) {
     }, 10000);
   }
 
-  if (api.mode === 'demo' && location.hostname === 'localhost') import('./ajuste-veta.js').then((m) => m.panelAjusteVeta(proyecto.modulos)).catch(() => {}); // perillas de escala de la veta: solo estudio local
   if (api.mode === 'demo') {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'link-btn'; b.textContent = 'Reiniciar demo';

@@ -235,10 +235,8 @@ function dentro(pts, u, v) {
 // parámetros de los materiales procedurales: id de melamina → colores (0–1) y ruido
 let promesaProc = null;
 const hex3 = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
-// ajuste de escala compartido por todas las escenas; lo mueve el panel de estudio (assets/js/portal/ajuste-veta.js)
-const ESC = new THREE.Vector4(1, 1, 1, 1), REPINTAR = new Set(), REDIM = new Set();
+const ESC = new THREE.Vector4(1, 1, 1, 1); // multiplicadores de veta del shader (las escalas ya están fijas en _data/materiales-procedurales.yml)
 const RES_CEL = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900 ? 0.75 : 1; // celulares: 75 % de resolución (Adreno 613 pasa de 47 a 60 cuadros/s; Diego, 2026-12-09)
-window.DMVeta = { v: ESC, res: RES_CEL, resBase: RES_CEL, aplicar() { REPINTAR.forEach((f) => f()); }, redim() { REDIM.forEach((f) => f()); } }; // res = fracción de la resolución de pantalla (prueba de rendimiento)
 function cargarProcedurales() {
   promesaProc ||= fetch(`${window.DM?.base || ''}/assets/data/materiales-procedurales.json`).then((r) => r.json()).then((lista) => {
     const m = new Map();
@@ -273,7 +271,6 @@ export function pintar(st) {
 
   let sucio = true, pendiente = 0, vivo = true;
   const pedir = () => { if (!pendiente && vivo) pendiente = requestAnimationFrame(cuadro); };
-  REPINTAR.add(() => { sucio = true; pedir(); });
   const texturas = crearTexturas(() => pedir());
   let procedurales = null; // se carga una vez; al llegar, se vuelve a armar con colores planos + ruido
   cargarProcedurales().then((m) => { procedurales = m; sucio = true; pedir(); });
@@ -485,11 +482,10 @@ export function pintar(st) {
   function ajustarTamano() {
     W = el.clientWidth; H = el.clientHeight;
     if (!W || !H) return;
-    renderer.setPixelRatio(Math.min((devicePixelRatio || 1) * (window.DMVeta?.res ?? 1), 2));
+    renderer.setPixelRatio(Math.min((devicePixelRatio || 1) * RES_CEL, 2));
     renderer.setSize(W, H, false);
     ubicarPines(); pedir();
   }
-  REDIM.add(ajustarTamano);
   const aPantalla = (x, y, z) => { const s = st.scale, q = proyeccion().transformPoint(new DOMPoint(x * s, y * s, z * s)); return [el.clientWidth / 2 + q.x, el.clientHeight / 2 + q.y]; };
   function ubicarPines() {
     for (const k of pines.children) {

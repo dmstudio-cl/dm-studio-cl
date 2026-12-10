@@ -690,7 +690,7 @@ function bloqueTechoSoportes(m) {
 function bloqueTrasera(m) {
   if (m.tipo === 'isla' || m.tipo === 'esquinero' || m.anexo) return '';
   return `<div class="ed-campos">${opciones('trasera', 'Trasera', m.trasera === 'melamina' ? 'melamina' : '', { '': 'Cholguán 3 mm (por detrás)', melamina: 'Melamina 15 mm (por detrás)' }, 'ancho2')}</div>
-    <p class="ed-ayuda">${m.trasera === 'melamina' ? 'Melamina: acepta cualquier color y se cotiza en la plancha de esa melamina. Va por detrás, en una sola pieza que tapa los cantos de costados, base y divisiones: el mueble mide lo mismo y todo lo de adelante se corta 1,5 cm menos de fondo. Lleva tapacanto en sus 4 bordes (quita el que no se vea).' : 'Cholguán: se atornilla por detrás de los costados, desde abajo del cuerpo hasta arriba, y tapa el soporte de pino. Solo acepta colores que existen en cholguán (blanco, carvalo, cerezo, nogal amazónico…).'} En 3D, los números sobre la trasera son sus medidas: tócalos para dejar espacio por un lado.</p>`;
+    <p class="ed-ayuda">${m.trasera === 'melamina' ? 'Melamina: acepta cualquier color y se cotiza en la plancha de esa melamina. Va como un costado, sobre la base y por dentro de los costados: base, techo y costados llegan hasta el muro. No lleva tapacanto (suelta un material sobre un canto si alguno queda a la vista).' : 'Cholguán: se atornilla por detrás de los costados, desde abajo del cuerpo hasta arriba, y tapa el soporte de pino. Solo acepta colores que existen en cholguán (blanco, carvalo, cerezo, nogal amazónico…).'} En 3D, los números sobre la trasera son sus medidas: tócalos para dejar espacio por un lado.</p>`;
 }
 // Repisas de cada sección del mueble (sin cajones), con − y + (también se cambian tocando la sección)
 function bloqueRepisas(m) {

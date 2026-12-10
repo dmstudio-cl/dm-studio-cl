@@ -50,16 +50,13 @@ const DKEY = 'dm_demo_v1';
 const dread = () => { try { return JSON.parse(localStorage.getItem(DKEY)) || {}; } catch { return {}; } };
 const dwrite = (v) => { try { localStorage.setItem(DKEY, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 
-// [prueba local] ?modelo=prueba carga prueba-three/portal-prueba.json (fuera de git) en el ejemplo
-const urlDemo = () => `${window.DM.base}/${((q) => location.hostname === 'localhost' && q === 'muestrario' ? 'prueba-three/muestrario.json' : location.hostname === 'localhost' && q === 'cubiertas' ? 'prueba-three/muestrario-cubiertas.json' : location.hostname === 'localhost' && q === 'prueba' ? 'prueba-three/portal-prueba.json' : 'assets/data/proyecto-demo.json')(new URLSearchParams(location.search).get('modelo'))}`;
+const urlDemo = () => `${window.DM.base}/assets/data/proyecto-demo.json`;
 export function demoApi() {
   let demoP = null, demoD = null; // proyecto de ejemplo (nombres de los muebles) y tabla de despacho
   return {
     mode: 'demo',
     async proyecto() {
       const p = await fetch(urlDemo()).then((r) => r.json());
-      // [estudio local] el muestrario de melaminas (67 puertas) va como un módulo más de la muralla de la demo
-      if (location.hostname === 'localhost' && !new URLSearchParams(location.search).get('modelo')) { const mu = await fetch(`${window.DM.base}/prueba-three/muestrario.json`).then((r) => r.json()).catch(() => null); const mm = mu?.modulos?.[0]; if (mm) p.modulos = [...(p.modulos || []), { ...mm, x: 360, z: 17, rotacion: '270' }]; }
       const st = dread();
       const { repisasEditables } = await import('../editor/repisas.js');
       const repisas_opciones = Object.fromEntries((p.modulos || []).flatMap((m, i) => repisasEditables({ ...m, id: m.id || `m${i}` })).map((s) => [s.key, { base: s.base, max: s.max }]));

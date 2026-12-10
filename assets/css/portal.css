@@ -1,7 +1,7 @@
 /* Portal de clientes: aplicación (se carga solo en /proyectos/) */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .in-app .site-footer { display: none; }
-.papp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100vh - var(--hdr-h, 65px)); height: calc(100dvh - var(--hdr-h, 65px)); }
+.papp { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px); height: calc(100vh - var(--hdr-h, 65px)); height: calc(100dvh - var(--hdr-h, 65px)); }
 .papp-stage { position: relative; overflow: hidden; background: radial-gradient(90% 80% at 45% 40%, #1a191c, var(--ink)); }
 .papp-canvas { position: absolute; inset: 0; }
 .papp-canvas canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
@@ -325,3 +325,21 @@
 .prep-fila > span { text-align: left; }
 .pfoco .prep-fila button { font: inherit; font-size: 1.05rem; line-height: 1; height: 32px; border-radius: 999px; border: 1px solid var(--line-2, #333); background: transparent; color: inherit; cursor: pointer; }
 .pfoco .prep-fila button:disabled { opacity: .3; cursor: default; }
+
+/* Borde arrastrable del panel (solo estudio, panel-ancho.js): tira de 10 px sobre la unión del modelo con el panel */
+.pancho-grip { position: absolute; top: 0; bottom: 0; right: calc(var(--panel-w, 380px) - 5px); width: 10px; z-index: 13; cursor: col-resize; touch-action: none; }
+.pancho-grip::after { content: ''; position: absolute; left: 3px; top: calc(50% - 24px); width: 4px; height: 48px; border-radius: 4px; background: rgba(236, 231, 221, .3); }
+.pancho-grip:hover::after, .pancho-grip:focus-visible::after, .pancho-grip.arrastrando::after { background: #b4322e; }
+@media (max-width: 900px) { .pancho-grip { display: none; } }
+/* Insumos por mueble: todo se ajusta al ancho del panel */
+#pinsumos, #pinsumos * { min-width: 0; }
+#pinsumos .ed-campo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+#pinsumos .ed-input { width: 100%; background: var(--ink-2); color: var(--bone); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 8px; }
+#pinsumos .pfoco-cab { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+#pinsumos .ins-abrir, #pinsumos .ins-item { overflow-wrap: anywhere; }
+#pinsumos .ins-fila { grid-template-columns: 1fr auto auto; font-size: .86rem; }
+#pinsumos .ins-item { grid-column: 1 / -1; }
+/* Panel angosto: las pestañas se reparten el ancho y el nombre baja de línea en vez de salirse */
+.pvistas { grid-auto-columns: minmax(0, 1fr); }
+.pvistas button { flex-wrap: wrap; align-content: center; text-align: center; }
+.pvistas:has(#ptab-insumos:not([hidden])) button { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; font-size: .68rem; line-height: 1.2; gap: 4px; padding-inline: 0; white-space: normal; }
