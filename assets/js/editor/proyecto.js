@@ -73,7 +73,7 @@ export async function leerPrecios() {
 }
 // Borrador del editor (dueño, 2026-12-09): el editor ya no publica; «Pasar al estudio» guarda lo suyo en `borrador` dentro del
 // mismo archivo. El cliente no lo ve: lo ve el estudio (Worker) y desde ahí se publica. Un valor null = esa clave se quita.
-export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'personas_cocina', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
+export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
 export function conBorrador(raw) {
   const { borrador, ...r } = raw || {};
   for (const k of CLAVES_BORRADOR) { if (!borrador || !(k in borrador)) continue; if (borrador[k] === null) delete r[k]; else r[k] = borrador[k]; }
@@ -135,6 +135,7 @@ export function aModelo(raw, uid) {
     ...(raw.opciones?.cubierta_inicial ? { cubierta_inicial: String(raw.opciones.cubierta_inicial) } : {}), // cubierta con la que parte el portal
     ...(+raw.personas_cocina === 2 ? { personas_cocina: 2 } : {}), // revisión de la cocina: cambia el pasillo mínimo
     ...(leerJSON(raw.tapacanto) ? { tapacanto: { ...leerJSON(raw.tapacanto) } } : {}), // espesor general del tapacanto
+    ...(leerJSON(raw.recorrido) ? { recorrido: { ...leerJSON(raw.recorrido) } } : {}), // paso y aperturas: medidas y puestos
     espacio: raw.espacio ? JSON.parse(JSON.stringify(raw.espacio)) : null,
     colores: raw.colores ? { ...raw.colores } : {},
     objetos: Array.isArray(raw.objetos) ? raw.objetos.map((o) => ({ ...o })) : [],
@@ -431,6 +432,7 @@ export function iniciarProyectos(ed) {
       raw.colores = modelo.colores || {};
       raw.union_cubierta = modelo.union_cubierta === '45' ? '45' : '90'; // unión del rincón de la cubierta del esquinero
       if (+modelo.personas_cocina === 2) raw.personas_cocina = 2; else delete raw.personas_cocina; // revisión de la cocina
+      if (modelo.recorrido) raw.recorrido = JSON.stringify(modelo.recorrido); else delete raw.recorrido; // paso y aperturas
       raw.objetos = modelo.objetos || [];
       raw.despiece = despiece(modelo); // cantidades de materiales y herrajes: el Worker las cotiza
       // gastos fijos de cada proyecto (dueño, 2026-11-30): la primera vez que se publica se agregan a «Costos internos»

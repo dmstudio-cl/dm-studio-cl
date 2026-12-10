@@ -26,6 +26,7 @@ import { unirModulos } from './unir.js';
 import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
 import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
+import { revisarRecorrido } from './recorrido.js';
 import { revisarModulo, textoFalla } from './fisica.js';
 import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo, esquineroDelRincon } from './vecinos.js';
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
@@ -1681,7 +1682,8 @@ function pintarRevision() {
     ${sug.length ? `<div class="ed-botones"><button type="button" data-rev-ver class="${verSugerencia ? 'ed-primario' : ''}">${verSugerencia ? 'Ocultar sugerencia' : 'Ver sugerencia en Planta'}</button><button type="button" data-rev-aplicar>Aplicar sugerencia</button></div><p class="ed-ayuda">La sugerencia mueve el lavaplatos y la encimera para cumplir la marcha adelante y los apoyos. En Planta se ve semitransparente sobre tus muebles; no cambia nada hasta que la apliques.</p>` : ''}
     <div class="ed-rev-lista">${vivas.map(fila).join('')}</div>
     ${na.length ? `<details class="ed-rev-na"><summary>No aplica (${na.length})</summary>${na.map(fila).join('')}</details>` : ''}
-    <p class="ed-ayuda">Las medidas se ajustan en /admin → Ajustes → Reglas de diseño de cocina. Toca una regla para ver las piezas.</p>`;
+    <p class="ed-ayuda">Las medidas se ajustan en /admin → Ajustes → Reglas de diseño de cocina. Toca una regla para ver las piezas.</p>
+    ${htmlRecorrido()}`;
 }
 $('#revision')?.addEventListener('click', (e) => {
   if (e.target.closest('[data-rev-ver]')) { verSugerencia = !verSugerencia; if (verSugerencia && vista !== 'planta') setVista('planta'); else render(); return; }
@@ -1699,6 +1701,68 @@ $('#revision')?.addEventListener('change', (e) => {
   const s = e.target.closest('[data-rev-personas]'); if (!s) return;
   cambiar((d) => { d.personas_cocina = +s.value === 2 ? 2 : 1; });
 });
+// ===================== paso y aperturas (dueño, 2026-12-10) =====================
+// recorrido.js revisa si se puede pasar con todo abierto y por dónde se camina. Lo nuevo aparece como notificación
+// arriba a la derecha y se desvanece solo; la lista completa queda en «Revisión de la cocina». Solo avisa. Los
+// recorridos no se dibujan aquí (dueño, 2026-12-10): van en la hoja de recorrido de los planos.
+let paso = { clave: '', r: null }, pasoT = 0, pasoVistos = new Set(), pasoMarca = '';
+function programarPaso() {
+  const clave = JSON.stringify([proyActual?.id || '', modelo.modulos, modelo.espacio, modelo.objetos, modelo.recorrido]);
+  if (clave === paso.clave) return;
+  paso.clave = clave; clearTimeout(pasoT);
+  pasoT = setTimeout(() => {
+    try { paso.r = revisarRecorrido(modelo, window.REGLAS_COCINA); }
+    catch (e) { console.warn('Paso y aperturas:', e); paso.r = null; }
+    const A = paso.r?.avisos || [], nuevos = A.filter((a) => a.nivel !== 'info' && !pasoVistos.has(a.id));
+    pasoVistos = new Set(A.map((a) => a.id));
+    if (pasoMarca && !pasoVistos.has(pasoMarca)) pasoMarca = '';
+    nuevos.slice(0, 3).forEach(notificar);
+    if (nuevos.length > 3) notificar({ id: '', nivel: 'amarillo', texto: `Y ${nuevos.length - 3} avisos más en «Revisión de la cocina».` });
+    pintarRevision();
+    if (vista === 'planta') dibujarPlano();
+  }, 700);
+}
+function notificar(a) {
+  const caja = $('#avisos'); if (!caja) return;
+  const t = document.createElement('button');
+  t.type = 'button'; t.className = `ed-nota ed-nota-${a.nivel}`; t.textContent = a.texto;
+  let reloj = 0;
+  const irse = (ms) => { clearTimeout(reloj); reloj = setTimeout(() => { t.classList.add('fuera'); setTimeout(() => t.remove(), 600); }, ms); };
+  t.addEventListener('mouseenter', () => { clearTimeout(reloj); t.classList.remove('fuera'); }); // mientras se lee, no se va
+  t.addEventListener('mouseleave', () => irse(2500));
+  t.addEventListener('click', () => { t.remove(); if (a.id) marcarPaso(a.id, true); });
+  caja.append(t); irse(7000);
+}
+function marcarPaso(id, siempre) {
+  const a = paso.r?.avisos.find((x) => x.id === id); if (!a) return;
+  pasoMarca = !siempre && pasoMarca === id ? '' : id;
+  if (pasoMarca && a.ref) sel = a.ref.o ? { tipo: 'objeto', o: a.ref.o } : { tipo: 'modulo', m: a.ref.m };
+  if (pasoMarca && vista !== 'planta') setVista('planta'); else render();
+}
+function htmlRecorrido() {
+  const r = paso.r, rec = modelo.recorrido || {};
+  const campo = (k, t) => `<label class="ed-campo">${t}<input type="number" min="0" max="150" step="1" inputmode="numeric" data-paso="${k}" value="${esc(rec[k] ?? '')}" placeholder="sin medida"></label>`;
+  const elegir = (k, t) => `<label class="ed-campo">${t}<select data-paso="${k}"><option value="">Sin elegir</option>${modelo.modulos.filter((m) => !m.artefacto && !m.anexo && (+m.elevacion || 0) < 100).map((m) => `<option value="${esc(m.id)}"${rec[k] === m.id ? ' selected' : ''}>${esc(m.nombre || 'Mueble')}</option>`).join('')}</select></label>`;
+  const A = r?.avisos || [], falta = [...(r?.faltan || [])];
+  return `<div class="ed-paso"><p class="ed-paso-titulo">Paso y aperturas</p>
+    ${campo('horno', 'Puerta del horno abierta (cm)')}${campo('lavavajillas', 'Puerta del lavavajillas abierta (cm)')}
+    ${falta.length ? `<p class="ed-ayuda ed-paso-falta">Falta la medida de ${falta.map((f) => (f === 'horno' ? 'la puerta del horno' : 'la puerta del lavavajillas')).join(' y de ')}: sin ella no se revisa.</p>` : ''}
+    ${!r ? '<p class="ed-ayuda">Revisando…</p>' : A.length ? `<div class="ed-rev-lista">${A.map((a) => `<button type="button" class="ed-rev ed-rev-${a.nivel}${pasoMarca === a.id ? ' marcado' : ''}" data-paso-ver="${esc(a.id)}"><i></i><span><small>${esc(a.texto)}</small></span></button>`).join('')}</div>` : '<p class="ed-ayuda">Se puede pasar y abrir todo sin problemas.</p>'}
+    <details class="ed-rev-na"><summary>Puestos de las rutinas</summary>${elegir('despensa', 'Despensa')}${elegir('vajillero', 'Vajillero')}${elegir('servir', 'Dónde se sirve')}</details></div>`;
+}
+$('#revision')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-paso-ver]'); if (b) marcarPaso(b.dataset.pasoVer);
+});
+$('#revision')?.addEventListener('change', (e) => {
+  const c = e.target.closest('[data-paso]'); if (!c) return;
+  const k = c.dataset.paso, v = c.tagName === 'SELECT' ? c.value : Math.min(150, Math.max(0, Math.round(+c.value || 0)));
+  cambiar((d) => {
+    const rec = { ...(d.recorrido || {}) };
+    if (v) rec[k] = v; else delete rec[k];
+    if (Object.keys(rec).length) d.recorrido = rec; else delete d.recorrido;
+  });
+});
+
 // ===================== revisión de aperturas (dueño, 2026-12-07) =====================
 // Cada puerta, cajón y repisa se abre «por dentro» como un sólido (fisica.js). Lo que no abre completo se avisa aquí y
 // en el panel del mueble, con la medida que falta y cómo cambiar la apertura. No mueve nada solo.
@@ -1778,6 +1842,7 @@ function render({ panel = true } = {}) {
   dibujarPlano();
   if (panel) { arbol(); props(); pintarAcabTab(); pintarRevision(); pintarFisica(); }
   programarFisica();
+  programarPaso();
   if (v34) giroAuto(); // la puerta giratoria sigue girando después de redibujar
   opcionesMuroFrente();
   verBotonSets();
@@ -5167,6 +5232,7 @@ const planta = crearPlanta({
   solo: () => (aislado && vista === 'planta' ? grupoAislado() : null), // «Ver solo este mueble»: Planta para medir
   estado: (t) => { estadoEl.textContent = `${ayuda()}   ·   ${t}`; },
   sugerencia: () => (verSugerencia ? revision?.sug || [] : []), // revisión de la cocina: plantilla semitransparente
+  pasoZonas: () => paso.r?.avisos.find((a) => a.id === pasoMarca)?.zonas || [], // lo que marca un aviso de paso
   plano, lienzo,
 });
 
