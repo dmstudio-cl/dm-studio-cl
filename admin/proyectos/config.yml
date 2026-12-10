@@ -329,6 +329,7 @@ collections:
           - { label: Precio según la melamina elegida, name: por_melamina, widget: boolean, default: false, required: false, hint: "Si está activo, se usa el precio de plancha de la melamina que elija el cliente (Configuración de precios)." }
       - { label: Gastos fijos ya agregados (lo marca el editor), name: gastos_fijos, widget: hidden, required: false }
       - { label: Paso y aperturas (lo llena el editor), name: recorrido, widget: hidden, required: false }
+      - { label: Cortes de cubierta unidos (lo llena el estudio), name: cubierta_fusiones, widget: hidden, required: false }
       - { label: Terceros de cubierta de este proyecto (opcional), name: terceros_cubierta, widget: number, value_type: float, required: false, hint: "0.1 = 10 % sobre el costo de la cubierta que instala un tercero. Vacío = el general de Precios." }
       - { label: Condiciones (opcional), name: condiciones, widget: text, required: false, hint: "Si está vacío se usan las condiciones generales." }
       - { label: Notas internas, name: notas, widget: text, required: false }

@@ -8,6 +8,8 @@ import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos,
 import { gastosQueFaltan } from '../editor/insumos.js';
 import { cantosPorColor } from '../editor/despiece.js';
 import { laminasHTML } from '../editor/laminas.js';
+import { cortesCubierta, svgPiezas, centroDe, esquinas } from '../editor/cubierta-cortes.js';
+import { muros, espacioPortal } from '../editor/modelo.js';
 import { uid } from '../editor/modelo.js';
 import { aplicarRepisas } from '../editor/repisas.js';
 
@@ -34,7 +36,7 @@ export function filasDesglose(modelo, d, id, nombreMat) {
   return filas;
 }
 
-export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
+export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = () => {} }) {
   let E = null, aModelo = null, cache = null;
   async function modulos() { E ||= await import('../editor/proyecto.js'); aModelo ||= E.aModelo; return E; }
   // El modelo en revisión, con sus piezas calculadas
@@ -59,15 +61,71 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
   }
 
   // Láminas de taller (dueño, 2026-12-10): la ventana se abre al toque (si no, el navegador la bloquea) y se llena después
-  async function plano() {
+  // soloCubiertas: solo las hojas que se mandan a la marmolería a cotizar
+  async function plano({ soloCubiertas = false, fusiones = null } = {}) {
     const w = window.open('', '_blank'); if (!w) { mensaje('Permite las ventanas emergentes para imprimir.'); return; }
     w.document.write('<!doctype html><meta charset="utf-8"><title>Láminas de taller</title><p style="font:15px system-ui;margin:24px">Dibujando las láminas… puede tardar unos segundos.</p>');
     try {
       const { modelo, cfg } = await cargar(), P = await modulos();
+      if (fusiones) modelo.cubierta_fusiones = fusiones; // lo recién unido, aunque aún se esté guardando
       P.aplicarCliente(modelo, proyecto.seleccion); // con la melamina y los colores que eligió el cliente
-      const html = await laminasHTML(modelo, { titulo: proyecto.titulo, version: proyecto.version, cfg });
+      const html = await laminasHTML(modelo, { titulo: proyecto.titulo, version: proyecto.version, cfg, soloCubiertas,
+        seleccion: { ...proyecto.seleccion, cubiertas_cotizar: proyecto.aprobacion?.cubiertas_cotizar || proyecto.seleccion?.cubiertas_cotizar } });
       w.document.open(); w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 800);
     } catch (err) { w.close(); throw err; }
+  }
+
+  // Cortes de la cubierta (dueño, 2026-12-10): se elige un corte y con Supr las 2 piezas quedan como una
+  let unidos = null; // lo unido en esta sesión; al abrir por primera vez manda lo guardado en el borrador
+  async function cubiertas() {
+    const { modelo, d, cfg } = await cargar();
+    unidos ||= [...(modelo.cubierta_fusiones || [])];
+    const ver = () => cortesCubierta(modelo, d, { cfg, seleccion: proyecto.seleccion, fusiones: unidos });
+    if (!ver().piezas.length) { mensaje('Este modelo no tiene cubiertas.'); return; }
+    const dlg = document.createElement('dialog'); dlg.className = 'pdialog pe-cub';
+    document.body.append(dlg);
+    let elegido = null;
+    const W = modelo.espacio ? muros(espacioPortal(modelo.espacio)).filter((w) => !w.oculto) : [];
+    const nombre = (p) => p.color.color?.nombre || 'Sin color elegido';
+    const igual = (v) => v;
+    function pintar() {
+      const { piezas, cortes } = ver();
+      const todos = piezas.flatMap((p) => p.rects.flatMap(esquinas));
+      const xs = todos.map((p) => p[0]), zs = todos.map((p) => p[1]), x0 = Math.min(...xs) - 25, z0 = Math.min(...zs) - 25, w = Math.max(...xs) + 25 - x0, h = Math.max(...zs) + 25 - z0;
+      const k = Math.max(w, h) / 300; // tamaño de letras y líneas según lo que ocupa la cocina
+      const muro = W.map((m) => `<line x1="${m.a[0] - m.n[0] * 4}" y1="${m.a[1] - m.n[1] * 4}" x2="${m.b[0] - m.n[0] * 4}" y2="${m.b[1] - m.n[1] * 4}" stroke="#8d8981" stroke-width="8"/>`).join('');
+      const lineas = cortes.map((c) => {
+        const p = `x1="${c.p0[0]}" y1="${c.p0[1]}" x2="${c.p1[0]}" y2="${c.p1[1]}"`, sel = c.id === elegido, color = sel ? '#ff6a61' : '#ece7dd';
+        const marca = c.fusionado ? `<line ${p} stroke="${color}" stroke-width="${k}" stroke-dasharray="${3 * k} ${4 * k}"/>` : `<line ${p} stroke="${color}" stroke-width="${(sel ? 3.5 : 2) * k}"/>`;
+        return `<g data-corte="${esc(c.id)}" style="cursor:pointer" tabindex="0" role="button" aria-label="Corte de ${c.grados} grados">${marca}<line ${p} stroke="transparent" stroke-width="${14 * k}"/>
+          <text x="${c.p1[0] + 3 * k}" y="${c.p1[1] + 10 * k}" font-size="${9 * k}" fill="${color}">${c.fusionado ? 'unido' : `${c.grados}°`}</text></g>`;
+      }).join('');
+      const rotulos = piezas.map((p) => { const [x, z] = centroDe(p); return `<text x="${x}" y="${z + 4 * k}" font-size="${11 * k}" font-weight="700" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="${2 * k}" paint-order="stroke" style="pointer-events:none">${p.nombre}</text>`; }).join('');
+      const c = cortes.find((x) => x.id === elegido);
+      dlg.innerHTML = `<h2>Cortes de cubierta</h2>
+        <p class="small muted">Toca una línea para elegir el corte y aprieta <b>Supr</b>: las dos piezas quedan como una. Se guarda en el borrador y sale en las láminas.</p>
+        <svg class="pe-cub-plano" viewBox="${x0} ${z0} ${w} ${h}">${muro}${svgPiezas(piezas, igual, igual, { relleno: (p) => p.color.color?.color || '#6f6a62', borde: '#b4322e', grosor: k })}${lineas}${rotulos}</svg>
+        <div class="pe-botones">
+          <button type="button" class="btn btn-red" data-cu="unir"${c && !c.fusionado && !c.fijo ? '' : ' disabled'}>Unir (Supr)</button>
+          <button type="button" class="btn" data-cu="cortar"${c?.fusionado ? '' : ' disabled'}>Volver a cortar</button>
+          <button type="button" class="btn" data-cu="todos"${unidos.length ? '' : ' disabled'}>Poner todos los cortes</button>
+          <button type="button" class="btn" data-cu="hoja">Hoja para la marmolería</button>
+          <button type="button" class="btn" data-cu="cerrar">Cerrar</button>
+        </div>
+        <p class="small" role="status">${c ? `${c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color: son 2 losas distintas, no se puede unir' : 'Corte por el largo máximo del material'}${c.fusionado ? ` · unido: ahora es la pieza ${c.entre[0]}.` : ` · entre ${c.entre.join(' y ')}.`}${c.aviso ? ` <span class="pe-cub-aviso">Ojo: queda ${c.aviso}.</span>` : ''}` : cortes.some((x) => x.aviso) ? '<span class="pe-cub-aviso">Hay un corte a menos de 15 cm de un calado: tócalo para verlo.</span>' : cortes.length ? 'Ningún corte elegido.' : 'Esta cubierta no lleva cortes.'}</p>
+        <table class="small pe-cub-tabla">${piezas.map((p) => `<tr><td><b>${p.nombre}</b></td><td>${p.medida} cm${p.enL ? ' (en L)' : ''}</td><td>${esc(nombre(p))}${p.aviso ? `<br><span class="pe-cub-aviso">${esc(p.aviso)}</span>` : ''}</td></tr>`).join('')}</table>`;
+      (dlg.querySelector('[data-cu="unir"]:not([disabled])') || dlg.querySelector('[data-cu="cerrar"]')).focus({ preventScroll: true });
+    }
+    const cambiar = (lista) => { unidos = lista; pintar(); guardar({ cubierta_fusiones: JSON.stringify(lista) }, 'cortes de cubierta'); };
+    const unir = () => { const c = ver().cortes.find((x) => x.id === elegido); if (c && !c.fusionado && !c.fijo) cambiar([...unidos, c.id]); };
+    dlg.addEventListener('click', (e) => {
+      const g = e.target.closest('[data-corte]'); if (g) { elegido = g.dataset.corte; pintar(); return; }
+      const b = e.target.closest('[data-cu]'); if (!b || b.disabled) return;
+      if (b.dataset.cu === 'unir') unir(); else if (b.dataset.cu === 'cortar') cambiar(unidos.filter((x) => x !== elegido)); else if (b.dataset.cu === 'todos') cambiar([]); else if (b.dataset.cu === 'hoja') plano({ soloCubiertas: true, fusiones: [...unidos] }).catch((err) => mensaje(err.message)); else dlg.close();
+    });
+    dlg.addEventListener('keydown', (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); unir(); } });
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.showModal(); pintar();
   }
 
   // Excel para el optimizador de Imperial, uno por melamina (el SKU de la plancha y del tapacanto salen de la configuración de precios)
@@ -160,5 +218,5 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
     return filasDesglose(modelo, d, id, nombreMat);
   }
 
-  return { plano, imperial, pdf: pdfMateriales, tiempo: lineaTiempo, panol, desglose };
+  return { cubiertas, plano, imperial, pdf: pdfMateriales, tiempo: lineaTiempo, panol, desglose };
 }

@@ -73,7 +73,7 @@ export async function leerPrecios() {
 }
 // Borrador del editor (dueño, 2026-12-09): el editor ya no publica; «Pasar al estudio» guarda lo suyo en `borrador` dentro del
 // mismo archivo. El cliente no lo ve: lo ve el estudio (Worker) y desde ahí se publica. Un valor null = esa clave se quita.
-export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
+export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'cubierta_fusiones', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
 export function conBorrador(raw) {
   const { borrador, ...r } = raw || {};
   for (const k of CLAVES_BORRADOR) { if (!borrador || !(k in borrador)) continue; if (borrador[k] === null) delete r[k]; else r[k] = borrador[k]; }
@@ -133,6 +133,7 @@ export function aModelo(raw, uid) {
     frente: aMelamina(raw.opciones?.melamina_inicial || ''),
     union_cubierta: raw.union_cubierta === '45' ? '45' : '90', // unión del rincón de la cubierta (esquinero)
     ...(raw.opciones?.cubierta_inicial ? { cubierta_inicial: String(raw.opciones.cubierta_inicial) } : {}), // cubierta con la que parte el portal
+    ...(Array.isArray(leerJSON(raw.cubierta_fusiones)) && leerJSON(raw.cubierta_fusiones).length ? { cubierta_fusiones: leerJSON(raw.cubierta_fusiones).map(String) } : {}), // cortes de cubierta unidos en el estudio
     ...(+raw.personas_cocina === 2 ? { personas_cocina: 2 } : {}), // revisión de la cocina: cambia el pasillo mínimo
     ...(leerJSON(raw.tapacanto) ? { tapacanto: { ...leerJSON(raw.tapacanto) } } : {}), // espesor general del tapacanto
     ...(leerJSON(raw.recorrido) ? { recorrido: { ...leerJSON(raw.recorrido) } } : {}), // paso y aperturas: medidas y puestos
@@ -179,7 +180,7 @@ async function leerCliente(id) {
   const d = await api('proyecto', { p: id });
   if (!bordesSitio) bordesSitio = await fetch(`${window.DM.base}/assets/data/bordes.json`).then((r) => r.json()).catch(() => []);
   const sel = d.seleccion || null;
-  return { sel, tiradores: d.opciones?.tiradores || [], cubiertas: d.opciones?.cubiertas || [], bordes: Array.isArray(bordesSitio) ? bordesSitio : [], aprobacion: d.aprobacion || null, firma: firmaMat(sel) };
+  return { sel, tiradores: d.opciones?.tiradores || [], cubiertas: d.opciones?.cubiertas || [], bordes: Array.isArray(bordesSitio) ? bordesSitio : [], aprobacion: d.aprobacion || null, cotizar: d.aprobacion?.cubiertas_cotizar || sel?.cubiertas_cotizar || [], firma: firmaMat(sel) };
 }
 
 /**
@@ -306,6 +307,7 @@ export function iniciarProyectos(ed) {
     return `<p class="sub">Elección del cliente</p>
       ${fila('Melamina', `${nombreMel(s.melamina)}${s.melamina_propia ? '' : ' (la tuya)'}`)}${fila('Colores por pieza', piezas ? `${piezas}` : '')}
       ${fila('Tirador', cli.tiradores.find((t) => t.id === s.tirador)?.nombre || s.tirador)}${fila('Cubierta', cli.cubiertas.find((c) => c.id === s.cubierta)?.nombre || s.cubierta)}
+      ${fila('Cubiertas a cotizar', (cli.cotizar || []).map((id) => cli.cubiertas.find((c) => c.id === id)?.nombre || id).join(', '))}
       ${fila('Borde', cli.bordes.find((b) => b.id === s.borde)?.nombre || s.borde)}${fila('Cotiza', elegidos.length < mods.length ? `${elegidos.length} de ${mods.length} muebles` : 'todos los muebles')}
       ${fila('Repisas', Object.entries(s.repisas || {}).map(([k, n]) => { const o = mods.find((m) => m.id === k.split('|')[0]), x = repisasEditables(o).find((r) => r.key === k);
         return o ? `${o.nombre} · ${x?.nombre || 'sección'}: ${n}` : ''; }).filter(Boolean).join(' / '))}
@@ -431,6 +433,7 @@ export function iniciarProyectos(ed) {
       if (modelo.tapacanto) raw.tapacanto = JSON.stringify(modelo.tapacanto); else delete raw.tapacanto;
       raw.colores = modelo.colores || {};
       raw.union_cubierta = modelo.union_cubierta === '45' ? '45' : '90'; // unión del rincón de la cubierta del esquinero
+      if (modelo.cubierta_fusiones?.length) raw.cubierta_fusiones = JSON.stringify(modelo.cubierta_fusiones); else delete raw.cubierta_fusiones; // cortes de cubierta unidos en el estudio
       if (+modelo.personas_cocina === 2) raw.personas_cocina = 2; else delete raw.personas_cocina; // revisión de la cocina
       if (modelo.recorrido) raw.recorrido = JSON.stringify(modelo.recorrido); else delete raw.recorrido; // paso y aperturas
       raw.objetos = modelo.objetos || [];

@@ -189,7 +189,7 @@ function tirasCubierta(segs) {
   for (const s of segs) {
     const rot = norm(s.rot), [u0, v0] = girar(s.a[0], s.a[1], -rot), [u1] = girar(s.b[0], s.b[1], -rot);
     const k = `${rot}|${Math.round(v0)}|${Math.round(s.alto)}`;
-    (grupos[k] ||= []).push({ ...s, s0: Math.min(u0, u1), s1: Math.max(u0, u1) });
+    (grupos[k] ||= []).push({ ...s, rot, v: v0, s0: Math.min(u0, u1), s1: Math.max(u0, u1) });
   }
   const out = [];
   for (const lista of Object.values(grupos)) {
@@ -201,12 +201,13 @@ function tirasCubierta(segs) {
         sobrepuestos: t.partes.reduce((s, p) => s + p.sobrepuestos, 0), bajo: t.partes.reduce((s, p) => s + p.bajo, 0), encimeras: t.partes.reduce((s, p) => s + p.encimeras, 0),
         calados: t.partes.flatMap((p) => p.calados || []),
         respaldo: t.partes.some((p) => p.respaldo), vuelo_max: Math.max(...t.partes.map((p) => p.vuelo_max)), sobremedida_aplicada: true,
-        partes: t.partes.map((p) => ({ m: p.m, largo: r1(p.s1 - p.s0), ancho: p.ancho, sobrepuestos: p.sobrepuestos, bajo: p.bajo, encimeras: p.encimeras, respaldo: p.respaldo, ...(p.union_esquina ? { union_esquina: p.union_esquina } : {}) })),
+        geo: { rot: t.rot, v: r1(t.v) },
+        partes: t.partes.map((p) => ({ m: p.m, s0: r1(p.s0), s1: r1(p.s1), largo: r1(p.s1 - p.s0), ancho: p.ancho, sobrepuestos: p.sobrepuestos, bajo: p.bajo, encimeras: p.encimeras, respaldo: p.respaldo, ...(p.union_esquina ? { union_esquina: p.union_esquina } : {}), ...(p.esquina ? { esquina: p.esquina } : {}), ...(p.calados?.length ? { calados: p.calados } : {}) })),
         ...(t.partes.some((p) => p.union_esquina) ? { union_esquina: t.partes.find((p) => p.union_esquina).union_esquina } : {}) });
       t = null; };
     for (const s of lista) {
       if (t && s.s0 <= t.s1 + 1) { t.s1 = Math.max(t.s1, s.s1); t.partes.push(s); continue; } // se toca con la anterior: sigue la misma tira
-      cerrar(); t = { s0: s.s0, s1: s.s1, partes: [s] };
+      cerrar(); t = { s0: s.s0, s1: s.s1, rot: s.rot, v: s.v, partes: [s] };
     }
     cerrar();
   }
