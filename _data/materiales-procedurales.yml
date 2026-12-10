@@ -6,6 +6,11 @@
 # madera: rampa = 5 tonos de la foto (percentiles 3, 25, 50, 75, 97: de la veta oscura a la fibra clara); arco 0..1 = cuánto «catedral»
 # tiene (cedro ≈ 1, roble recto = 0); nudos 0..1 = cuántas manchas oscuras (nudos); escalaGrano = frecuencia de fibras.
 # Escalas fijadas por Diego el 2026-12-09 con el muestrario: tronco ×1,30, anillo ×0,95, escalaGrano ×1,10 (nudos y manchas ×0,40 en pintor.js).
+# madera_simple (Diego, 2026-12-10; fórmula de Gemini afinada con su regulador, melaminas con veta): colorBase y colorVeta (más oscuro) se mezclan con una veta de anillos + ruido;
+# Cerezo = su elección (escala 0,76 · contraste 1,00 · rugosidad 0,70); las demás maderas conservan su escala relativa (×3,14) y su contraste (×1,45 × 1,3 = ×1,9, tope 1), veta = base ×0,54.
+# Cubiertas (Diego, 2026-12-10): sin nudos (nudos: 0 en todas) y vetas solo donde el material de verdad las lleva: se quitan en granitos (celular, sin dirección),
+# cuarzos que no imitan mármol y donde la vena medida de la foto es menor a 0,3 y el nombre no es de mármol/travertino/ónix (ruido); se mantienen en mármoles, travertinos, ónix, calacattas, carraras y similares.
+# efecto (Diego, 2026-12-10): mica (granito) · travertino (estratos y poros) · pizarra (capas) · cuarcita (vetas vítreas); se escribe a mano en el material que corresponda.
 # Valores de partida (rugosidad por textura, escala de liso/piedra/textil): afinar a ojo con controles en vivo.
 melaminas:
   - id: boreal
@@ -60,16 +65,16 @@ melaminas:
     contrasteVeta: 0.08
     rugosidad: 0.7
   - id: blanco-softwood
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#f4f5f6"
-    colorVeta: "#eeeff1"
+    colorVeta: "#848485"
     rampa: ["#eef0f1", "#f1f3f4", "#f2f4f6", "#f5f6f7", "#fafafa"]
     arco: 0.76
     nudos: 0.0
     tronco: 62
     anillo: 37
-    escalaGrano: 0.22
-    contrasteVeta: 0.4
+    escalaGrano: 0.691
+    contrasteVeta: 0.75
     rugosidad: 0.62
   - id: gres
     tipoPatron: liso
@@ -193,364 +198,364 @@ melaminas:
     contrasteVeta: 0.08
     rugosidad: 0.22
   - id: cipres-dorado
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#ab9580"
-    colorVeta: "#a08b77"
+    colorVeta: "#5c5045"
     rampa: ["#a08c78", "#a7927d", "#a9947f", "#ac9681", "#b09984"]
     arco: 0.91
     nudos: 0.0
     tronco: 107
     anillo: 30
-    escalaGrano: 0.33
-    contrasteVeta: 0.4
+    escalaGrano: 1.036
+    contrasteVeta: 0.75
     rugosidad: 0.65
   - id: nogal-biloba
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#9f7f65"
-    colorVeta: "#876850"
+    colorVeta: "#564537"
     rampa: ["#886850", "#95755c", "#9c7c62", "#a28167", "#ab8b6f"]
     arco: 0.0
     nudos: 0.08
     tronco: 74
     anillo: 37
-    escalaGrano: 0.231
-    contrasteVeta: 0.62
+    escalaGrano: 0.725
+    contrasteVeta: 1
     rugosidad: 0.65
   - id: acacia-arena
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#cfc4b0"
-    colorVeta: "#bcaf9c"
+    colorVeta: "#706a5f"
     rampa: ["#bdaf9d", "#c8bba8", "#ccc0ad", "#d1c6b3", "#dacfbc"]
     arco: 0.28
     nudos: 0.0
     tronco: 98
     anillo: 36
-    escalaGrano: 0.165
-    contrasteVeta: 0.55
+    escalaGrano: 0.518
+    contrasteVeta: 1
     rugosidad: 0.62
   - id: bosco
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#917165"
-    colorVeta: "#7e5f54"
+    colorVeta: "#4e3d37"
     rampa: ["#7f6055", "#88685c", "#8d6d61", "#937367", "#9d7c71"]
     arco: 0.77
     nudos: 0.0
     tronco: 127
     anillo: 28
-    escalaGrano: 0.286
-    contrasteVeta: 0.53
+    escalaGrano: 0.898
+    contrasteVeta: 1
     rugosidad: 0.75
   - id: carvalo
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#cbb196"
-    colorVeta: "#b1977c"
+    colorVeta: "#6e6051"
     rampa: ["#b2977d", "#c0a68b", "#c7ad92", "#cdb498", "#dac1a5"]
     arco: 0.21
     nudos: 0.0
     tronco: 69
     anillo: 35
-    escalaGrano: 0.165
-    contrasteVeta: 0.73
+    escalaGrano: 0.518
+    contrasteVeta: 1
     rugosidad: 0.62
   - id: castano-blanco
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#ece4db"
-    colorVeta: "#e0d7cd"
+    colorVeta: "#7f7b76"
     rampa: ["#e1d7cd", "#e7dfd5", "#eae2d9", "#eee5dd", "#f3ebe3"]
     arco: 0.0
     nudos: 0.0
     tronco: 66
     anillo: 42
-    escalaGrano: 0.165
-    contrasteVeta: 0.4
+    escalaGrano: 0.518
+    contrasteVeta: 0.75
     rugosidad: 0.62
   - id: cava
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#938b7e"
-    colorVeta: "#80776b"
+    colorVeta: "#4f4b44"
     rampa: ["#81786c", "#8a8276", "#8f877a", "#958e80", "#a0988a"]
     arco: 0.0
     nudos: 0.0
     tronco: 62
     anillo: 48
-    escalaGrano: 0.165
-    contrasteVeta: 0.57
+    escalaGrano: 0.518
+    contrasteVeta: 1
     rugosidad: 0.65
   - id: cedro
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#63251d"
-    colorVeta: "#511412"
+    colorVeta: "#351410"
     rampa: ["#521512", "#5c1e18", "#61221b", "#65261e", "#6d2e23"]
     arco: 0.96
     nudos: 0.5
     tronco: 65
     anillo: 26
-    escalaGrano: 0.374
-    contrasteVeta: 0.44
+    escalaGrano: 1.175
+    contrasteVeta: 0.83
     rugosidad: 0.6
   - id: cerezo
-    tipoPatron: madera
-    colorBase: "#6a3a22"
-    colorVeta: "#572817"
+    tipoPatron: madera_simple
+    colorBase: "#6b281c"
+    colorVeta: "#3d140d"
     rampa: ["#572818", "#61311d", "#66361f", "#6c3c23", "#77472a"]
     arco: 0.52
     nudos: 0.0
     tronco: 87
     anillo: 38
-    escalaGrano: 0.242
-    contrasteVeta: 0.53
-    rugosidad: 0.68
+    escalaGrano: 0.76
+    contrasteVeta: 1.0
+    rugosidad: 0.7
   - id: coigue
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#c68f60"
-    colorVeta: "#ad794d"
+    colorVeta: "#6b4d34"
     rampa: ["#ae7a4e", "#b98558", "#c08b5d", "#ca9262", "#d49b6a"]
     arco: 0.0
     nudos: 0.0
     tronco: 96
     anillo: 44
-    escalaGrano: 0.176
-    contrasteVeta: 0.65
+    escalaGrano: 0.553
+    contrasteVeta: 1
     rugosidad: 0.68
   - id: coigue-chocolate
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#523026"
-    colorVeta: "#3b211d"
+    colorVeta: "#2c1a15"
     rampa: ["#3c211d", "#472921", "#4d2d23", "#563226", "#603b2e"]
     arco: 0.11
     nudos: 0.0
     tronco: 101
     anillo: 44
-    escalaGrano: 0.187
-    contrasteVeta: 0.51
+    escalaGrano: 0.587
+    contrasteVeta: 0.96
     rugosidad: 0.62
   - id: colina
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#af8e6b"
-    colorVeta: "#957657"
+    colorVeta: "#5e4d3a"
     rampa: ["#967758", "#a68563", "#ab8a68", "#b1906d", "#ba9975"]
     arco: 0.0
     nudos: 0.0
     tronco: 70
     anillo: 30
-    escalaGrano: 0.264
-    contrasteVeta: 0.61
+    escalaGrano: 0.829
+    contrasteVeta: 1
     rugosidad: 0.75
   - id: enigma
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#dfe0da"
-    colorVeta: "#d1d2cc"
+    colorVeta: "#787976"
     rampa: ["#d2d2cd", "#d9dad4", "#ddded8", "#e0e1dc", "#e5e6e2"]
     arco: 0.63
     nudos: 0.35
     tronco: 57
     anillo: 33
-    escalaGrano: 0.176
-    contrasteVeta: 0.4
+    escalaGrano: 0.553
+    contrasteVeta: 0.75
     rugosidad: 0.65
   - id: fogon
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#382a24"
-    colorVeta: "#20110e"
+    colorVeta: "#1e1713"
     rampa: ["#20110e", "#2a1c17", "#32241e", "#3b2d27", "#4c3f39"]
     arco: 0.0
     nudos: 0.0
     tronco: 60
     anillo: 43
-    escalaGrano: 0.264
-    contrasteVeta: 0.84
+    escalaGrano: 0.829
+    contrasteVeta: 1
     rugosidad: 0.62
   - id: fresno-humo
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#534744"
-    colorVeta: "#352925"
+    colorVeta: "#2d2625"
     rampa: ["#362a26", "#463a36", "#4e423f", "#564b47", "#635955"]
     arco: 0.39
     nudos: 0.02
     tronco: 64
     anillo: 32
-    escalaGrano: 0.253
-    contrasteVeta: 0.84
+    escalaGrano: 0.795
+    contrasteVeta: 1
     rugosidad: 0.65
   - id: laricina
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#eaeaea"
-    colorVeta: "#dee0df"
+    colorVeta: "#7e7e7e"
     rampa: ["#dee0df", "#e3e4e3", "#e7e7e7", "#ececeb", "#f2f2f2"]
     arco: 0.69
     nudos: 0.0
     tronco: 142
     anillo: 34
-    escalaGrano: 0.165
-    contrasteVeta: 0.4
+    escalaGrano: 0.518
+    contrasteVeta: 0.75
     rugosidad: 0.62
   - id: nogal-africano
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#816d5e"
-    colorVeta: "#695546"
+    colorVeta: "#463b33"
     rampa: ["#6a5647", "#766152", "#7d6959", "#847061", "#927e6e"]
     arco: 0.0
     nudos: 0.0
     tronco: 83
     anillo: 41
-    escalaGrano: 0.275
-    contrasteVeta: 0.73
+    escalaGrano: 0.864
+    contrasteVeta: 1
     rugosidad: 0.62
   - id: nogal-amazonico
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#775847"
-    colorVeta: "#614335"
+    colorVeta: "#403026"
     rampa: ["#624435", "#6c4e3e", "#725444", "#795a4a", "#886755"]
     arco: 0.0
     nudos: 0.0
     tronco: 69
     anillo: 37
-    escalaGrano: 0.165
-    contrasteVeta: 0.64
+    escalaGrano: 0.518
+    contrasteVeta: 1
     rugosidad: 0.62
   - id: nogal-ceniza
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#bdb1a8"
-    colorVeta: "#a69a91"
+    colorVeta: "#66605b"
     rampa: ["#a79b92", "#b6aba2", "#baafa6", "#beb3a9", "#c6bab0"]
     arco: 0.0
     nudos: 0.81
     tronco: 68
     anillo: 48
-    escalaGrano: 0.231
-    contrasteVeta: 0.51
+    escalaGrano: 0.725
+    contrasteVeta: 0.96
     rugosidad: 0.62
   - id: olmo-alpino
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#987f72"
-    colorVeta: "#7d665c"
+    colorVeta: "#52453e"
     rampa: ["#7e675d", "#8d7569", "#947b6f", "#9a8174", "#a68c7e"]
     arco: 0.39
     nudos: 0.25
     tronco: 65
     anillo: 33
-    escalaGrano: 0.253
-    contrasteVeta: 0.65
+    escalaGrano: 0.795
+    contrasteVeta: 1
     rugosidad: 0.62
   - id: peral
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#d0804d"
-    colorVeta: "#c5723f"
+    colorVeta: "#70452a"
     rampa: ["#c57240", "#cb7a47", "#ce7e4b", "#d1814e", "#d68855"]
     arco: 0.74
     nudos: 0.0
     tronco: 74
     anillo: 34
-    escalaGrano: 0.275
-    contrasteVeta: 0.4
+    escalaGrano: 0.864
+    contrasteVeta: 0.75
     rugosidad: 0.68
   - id: roble-antracita
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#3f3f43"
-    colorVeta: "#212228"
+    colorVeta: "#222224"
     rampa: ["#222328", "#2f3034", "#38383d", "#424146", "#5a595e"]
     arco: 0.45
     nudos: 0.0
     tronco: 65
     anillo: 33
-    escalaGrano: 0.363
-    contrasteVeta: 0.97
+    escalaGrano: 1.14
+    contrasteVeta: 1
     rugosidad: 0.62
   - id: roble-milano
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#7f7063"
-    colorVeta: "#695c52"
+    colorVeta: "#453c35"
     rampa: ["#6a5d53", "#77685d", "#7c6d61", "#817265", "#8a7a6b"]
     arco: 0.71
     nudos: 0.16
     tronco: 78
     anillo: 29
-    escalaGrano: 0.165
-    contrasteVeta: 0.52
+    escalaGrano: 0.518
+    contrasteVeta: 0.99
     rugosidad: 0.62
   - id: roble-moro
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#383230"
-    colorVeta: "#292526"
+    colorVeta: "#1e1b1a"
     rampa: ["#2a2526", "#322d2c", "#36302f", "#3a3331", "#3e3735"]
     arco: 0.89
     nudos: 0.38
     tronco: 79
     anillo: 27
-    escalaGrano: 0.165
-    contrasteVeta: 0.4
+    escalaGrano: 0.518
+    contrasteVeta: 0.75
     rugosidad: 0.62
   - id: roble-santana
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#a18d7e"
-    colorVeta: "#7b685b"
+    colorVeta: "#574c44"
     rampa: ["#7c695c", "#927e71", "#9c8879", "#a59181", "#b5a08f"]
     arco: 0.0
     nudos: 0.16
     tronco: 66
     anillo: 39
-    escalaGrano: 0.209
-    contrasteVeta: 0.98
+    escalaGrano: 0.656
+    contrasteVeta: 1
     rugosidad: 0.65
   - id: sahara
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#9d856f"
-    colorVeta: "#7b6450"
+    colorVeta: "#55483c"
     rampa: ["#7c6551", "#8f7863", "#98806a", "#a18872", "#b0987f"]
     arco: 0.34
     nudos: 0.11
     tronco: 64
     anillo: 34
-    escalaGrano: 0.22
-    contrasteVeta: 0.89
+    escalaGrano: 0.691
+    contrasteVeta: 1
     rugosidad: 0.65
   - id: santorini
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#efd9c1"
-    colorVeta: "#e1cbb1"
+    colorVeta: "#817568"
     rampa: ["#e2ccb2", "#e9d4bb", "#ecd7bf", "#f0dbc3", "#f6e1ca"]
     arco: 0.26
     nudos: 0.15
     tronco: 78
     anillo: 37
-    escalaGrano: 0.264
-    contrasteVeta: 0.4
+    escalaGrano: 0.829
+    contrasteVeta: 0.75
     rugosidad: 0.65
   - id: savia
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#d3c1b3"
-    colorVeta: "#b9a89a"
+    colorVeta: "#726861"
     rampa: ["#baa99b", "#c8b7a9", "#cfbdaf", "#d5c4b5", "#e0cfc0"]
     arco: 0.16
     nudos: 0.04
     tronco: 60
     anillo: 32
-    escalaGrano: 0.253
-    contrasteVeta: 0.67
+    escalaGrano: 0.795
+    contrasteVeta: 1
     rugosidad: 0.75
   - id: teca-limo
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#897d73"
-    colorVeta: "#7e7268"
+    colorVeta: "#4a443e"
     rampa: ["#7e7268", "#84786e", "#877b71", "#8a7e75", "#90847c"]
     arco: 0.21
     nudos: 0.0
     tronco: 79
     anillo: 36
-    escalaGrano: 0.275
-    contrasteVeta: 0.4
+    escalaGrano: 0.864
+    contrasteVeta: 0.75
     rugosidad: 0.62
   - id: valle
-    tipoPatron: madera
+    tipoPatron: madera_simple
     colorBase: "#cbb79f"
-    colorVeta: "#b8a189"
+    colorVeta: "#6e6356"
     rampa: ["#b9a28a", "#c6b098", "#c9b49c", "#cdb8a1", "#d3c0a9"]
     arco: 0.17
     nudos: 0.26
     tronco: 72
     anillo: 36
-    escalaGrano: 0.264
-    contrasteVeta: 0.5
+    escalaGrano: 0.829
+    contrasteVeta: 0.95
     rugosidad: 0.75
   - id: cantera
     tipoPatron: granito
@@ -669,7 +674,7 @@ cubiertas:
     colorMota2: "#969e9e"
     colorMota3: "#a3acac"
     mota: 0.11
-    vena: 0.14
+    vena: 0.0
     escalaVena: 0.01
     escalaGrano: 1.12
     contrasteVeta: 0.3
@@ -680,7 +685,7 @@ cubiertas:
     colorVeta: "#bba181"
     rampa: ["#bca282", "#c7ae8e", "#cdb392", "#d1b797", "#d9bf9d"]
     arco: 0.0
-    nudos: 0.11
+    nudos: 0.0
     tronco: 82
     anillo: 12
     escalaNudos: 0.55
@@ -720,7 +725,7 @@ cubiertas:
     colorMota2: "#373739"
     colorMota3: "#464548"
     mota: 0.32
-    vena: 0.24
+    vena: 0.0
     escalaVena: 0.015
     escalaGrano: 0.922
     contrasteVeta: 0.3
@@ -732,7 +737,7 @@ cubiertas:
     colorMota2: "#d3d0c7"
     colorMota3: "#c3c0b7"
     mota: 0.28
-    vena: 0.1
+    vena: 0.0
     escalaVena: 0.011
     escalaGrano: 0.879
     contrasteVeta: 0.31
@@ -804,7 +809,7 @@ cubiertas:
     colorMota2: "#b6bcbd"
     colorMota3: "#c1c7c7"
     mota: 0.15
-    vena: 0.23
+    vena: 0.0
     escalaVena: 0.016
     escalaGrano: 0.942
     contrasteVeta: 0.3
@@ -828,7 +833,7 @@ cubiertas:
     colorMota2: "#d7ba55"
     colorMota3: "#cdad45"
     mota: 0.1
-    vena: 0.28
+    vena: 0.0
     escalaVena: 0.012
     escalaGrano: 0.787
     contrasteVeta: 0.3
@@ -852,7 +857,7 @@ cubiertas:
     colorVeta: "#5d2012"
     rampa: ["#5e2112", "#682617", "#6c291a", "#702c1c", "#773122"]
     arco: 0.31
-    nudos: 0.19
+    nudos: 0.0
     tronco: 109
     anillo: 11
     escalaNudos: 0.55
@@ -865,7 +870,7 @@ cubiertas:
     colorVeta: "#5d2012"
     rampa: ["#5e2112", "#682617", "#6c291a", "#702c1c", "#773122"]
     arco: 0.31
-    nudos: 0.19
+    nudos: 0.0
     tronco: 109
     anillo: 11
     escalaNudos: 0.55
@@ -878,7 +883,7 @@ cubiertas:
     colorVeta: "#b9a58e"
     rampa: ["#bba68f", "#d4ba9c", "#dac0a1", "#e1c6a7", "#efd7b7"]
     arco: 0.0
-    nudos: 1
+    nudos: 0.0
     tronco: 82
     anillo: 11
     escalaNudos: 0.55
@@ -943,7 +948,7 @@ cubiertas:
     colorVeta: "#bab5a7"
     rampa: ["#bbb7a9", "#cfcabc", "#d5d0c2", "#d8d5c8", "#e1ded0"]
     arco: 0.71
-    nudos: 1
+    nudos: 0.0
     tronco: 103
     anillo: 12
     escalaNudos: 0.55
@@ -969,7 +974,7 @@ cubiertas:
     colorVeta: "#9f9d8a"
     rampa: ["#a19f8c", "#c5c1ad", "#d4d1bd", "#e2deca", "#f5f2df"]
     arco: 0.3
-    nudos: 0.03
+    nudos: 0.0
     tronco: 116
     anillo: 10
     escalaNudos: 0.55
@@ -991,18 +996,20 @@ cubiertas:
     contrasteVeta: 0.08
     rugosidad: 0.7
   - id: postformado/granito-dich-a7290-brillante
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#b7915a"
     colorVeta: "#674314"
     colorMota2: "#f7dba7"
     colorMota3: "#c8a36c"
     mota: 1.0
-    vena: 0.35
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.671
     contrasteVeta: 0.74
     rugosidad: 0.2
   - id: postformado/granito-octay-a7278-brillante
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#a29c91"
     colorVeta: "#242119"
@@ -1028,7 +1035,7 @@ cubiertas:
     colorMota2: "#b7c0c0"
     colorMota3: "#c1c8c9"
     mota: 0.17
-    vena: 0.22
+    vena: 0.0
     escalaVena: 0.013
     escalaGrano: 0.974
     contrasteVeta: 0.3
@@ -1040,7 +1047,7 @@ cubiertas:
     colorMota2: "#9c8b7c"
     colorMota3: "#7e6d5e"
     mota: 0.59
-    vena: 0.25
+    vena: 0.0
     escalaVena: 0.014
     escalaGrano: 1.034
     contrasteVeta: 0.46
@@ -1091,7 +1098,7 @@ cubiertas:
     colorVeta: "#464340"
     rampa: ["#474441", "#585452", "#605c59", "#676360", "#74716e"]
     arco: 0.0
-    nudos: 0.02
+    nudos: 0.0
     tronco: 126
     anillo: 10
     escalaNudos: 0.55
@@ -1260,7 +1267,7 @@ cubiertas:
     colorVeta: "#a58363"
     rampa: ["#a58463", "#b79575", "#bf9d7b", "#c5a381", "#ceac88"]
     arco: 0.0
-    nudos: 0.82
+    nudos: 0.0
     tronco: 107
     anillo: 10
     escalaNudos: 0.55
@@ -1288,7 +1295,7 @@ cubiertas:
     colorMota2: "#ebe7de"
     colorMota3: "#d9d4cc"
     mota: 0.22
-    vena: 0.26
+    vena: 0.0
     escalaVena: 0.012
     escalaGrano: 0.89
     contrasteVeta: 0.3
@@ -1299,7 +1306,7 @@ cubiertas:
     colorVeta: "#221812"
     rampa: ["#221913", "#2f2620", "#362d27", "#3f352f", "#534842"]
     arco: 0.15
-    nudos: 0.09
+    nudos: 0.0
     tronco: 82
     anillo: 10
     escalaNudos: 0.55
@@ -1314,6 +1321,7 @@ cubiertas:
     contrasteVeta: 0.1
     rugosidad: 0.2
   - id: postformado/travertino-a7088
+    efecto: travertino
     tipoPatron: piedra
     colorBase: "#f0dfb4"
     colorVeta: "#ab9a7b"
@@ -1356,7 +1364,7 @@ cubiertas:
     colorVeta: "#a5865e"
     rampa: ["#a78860", "#c1a57c", "#ccb188", "#d6bd94", "#e7cfa7"]
     arco: 0.22
-    nudos: 0.03
+    nudos: 0.0
     tronco: 128
     anillo: 10
     escalaNudos: 0.55
@@ -1395,7 +1403,7 @@ cubiertas:
     colorMota2: "#d0c6b4"
     colorMota3: "#c4bba9"
     mota: 0.23
-    vena: 0.17
+    vena: 0.0
     escalaVena: 0.012
     escalaGrano: 1.142
     contrasteVeta: 0.3
@@ -1406,7 +1414,7 @@ cubiertas:
     colorVeta: "#b78a60"
     rampa: ["#b88b61", "#c99d71", "#d2a77a", "#dcb387", "#e8c496"]
     arco: 0.0
-    nudos: 0.08
+    nudos: 0.0
     tronco: 82
     anillo: 10
     escalaNudos: 0.55
@@ -1427,7 +1435,7 @@ cubiertas:
     colorMota2: "#f6f4e0"
     colorMota3: "#edebd7"
     mota: 0.19
-    vena: 0.07
+    vena: 0.0
     escalaVena: 0.01
     escalaGrano: 1.359
     contrasteVeta: 0.3
@@ -1522,7 +1530,7 @@ cubiertas:
     colorMota2: "#77716c"
     colorMota3: "#827d77"
     mota: 0.17
-    vena: 0.2
+    vena: 0.0
     escalaVena: 0.014
     escalaGrano: 0.944
     contrasteVeta: 0.3
@@ -1629,7 +1637,7 @@ cubiertas:
     colorMota2: "#e6e1dd"
     colorMota3: "#c8c1be"
     mota: 0.63
-    vena: 0.24
+    vena: 0.0
     escalaVena: 0.013
     escalaGrano: 0.572
     contrasteVeta: 0.9
@@ -1753,7 +1761,7 @@ cubiertas:
     colorVeta: "#aaa9ad"
     rampa: ["#acabaf", "#bcbabe", "#c0bcc0", "#c2c1c3", "#c8c4c6"]
     arco: 0.0
-    nudos: 1
+    nudos: 0.0
     tronco: 147
     anillo: 16
     escalaNudos: 0.55
@@ -1803,7 +1811,7 @@ cubiertas:
     colorMota2: "#383432"
     colorMota3: "#595452"
     mota: 0.72
-    vena: 0.01
+    vena: 0.0
     escalaVena: 0.017
     escalaGrano: 0.677
     contrasteVeta: 0.54
@@ -1828,6 +1836,7 @@ cubiertas:
     contrasteVeta: 0.41
     rugosidad: 0.5
   - id: postformado/granito-brag-a7214
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#756762"
     colorVeta: "#30221c"
@@ -1847,13 +1856,14 @@ cubiertas:
     contrasteVeta: 0.39
     rugosidad: 0.5
   - id: postformado/granito-negro-a7237
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#252425"
     colorVeta: "#595758"
     colorMota2: "#101010"
     colorMota3: "#1d1c1d"
     mota: 0.19
-    vena: 0.55
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.52
     contrasteVeta: 0.4
@@ -1877,7 +1887,7 @@ cubiertas:
     colorVeta: "#583715"
     rampa: ["#5d3b17", "#815d34", "#87643b", "#8e6b43", "#a38664"]
     arco: 0.0
-    nudos: 1
+    nudos: 0.0
     tronco: 120
     anillo: 14
     escalaNudos: 0.55
@@ -1890,7 +1900,7 @@ cubiertas:
     colorVeta: "#793a1d"
     rampa: ["#803e1f", "#a85b32", "#ad6239", "#b06842", "#be866b"]
     arco: 0.0
-    nudos: 1
+    nudos: 0.0
     tronco: 84
     anillo: 14
     escalaNudos: 0.55
@@ -1916,7 +1926,7 @@ cubiertas:
     colorMota2: "#8da9a5"
     colorMota3: "#72908c"
     mota: 0.17
-    vena: 0.15
+    vena: 0.0
     escalaVena: 0.013
     escalaGrano: 0.527
     contrasteVeta: 0.45
@@ -1952,7 +1962,7 @@ cubiertas:
     colorVeta: "#7a6047"
     rampa: ["#81664b", "#ab8a69", "#b08f6e", "#b49473", "#c3a88c"]
     arco: 0.0
-    nudos: 1
+    nudos: 0.0
     tronco: 90
     anillo: 11
     escalaNudos: 0.55
@@ -1972,18 +1982,20 @@ cubiertas:
     contrasteVeta: 0.55
     rugosidad: 0.5
   - id: postformado/granito-berti-a7703
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#a57f5f"
     colorVeta: "#4d311f"
     colorMota2: "#dbb793"
     colorMota3: "#bb9572"
     mota: 0.55
-    vena: 0.14
+    vena: 0.0
     escalaVena: 0.015
     escalaGrano: 0.527
     contrasteVeta: 0.72
     rugosidad: 0.5
   - id: postformado/granito-gris-a7293
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#8d8877"
     colorVeta: "#17130c"
@@ -1996,18 +2008,20 @@ cubiertas:
     contrasteVeta: 0.9
     rugosidad: 0.5
   - id: postformado/granito-guaru-a7704
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#b59159"
     colorVeta: "#5b3d1b"
     colorMota2: "#e5c58b"
     colorMota3: "#c9a66b"
     mota: 0.59
-    vena: 0.12
+    vena: 0.0
     escalaVena: 0.014
     escalaGrano: 0.57
     contrasteVeta: 0.72
     rugosidad: 0.5
   - id: postformado/granito-imperial-a7263
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#382e29"
     colorVeta: "#7e726b"
@@ -2020,6 +2034,7 @@ cubiertas:
     contrasteVeta: 0.64
     rugosidad: 0.5
   - id: postformado/granito-jerico-a7702
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#5b432e"
     colorVeta: "#9c836a"
@@ -2032,73 +2047,79 @@ cubiertas:
     contrasteVeta: 0.66
     rugosidad: 0.5
   - id: postformado/granito-peruibe-a7705
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#8f7d70"
     colorVeta: "#31211e"
     colorMota2: "#d5c5b5"
     colorMota3: "#ab998a"
     mota: 0.65
-    vena: 0.03
+    vena: 0.0
     escalaVena: 0.015
     escalaGrano: 0.533
     contrasteVeta: 0.89
     rugosidad: 0.5
   - id: postformado/granito-roca-a7248
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#020407"
     colorVeta: "#31343a"
     colorMota2: "#000002"
     colorMota3: "#010204"
     mota: 0.01
-    vena: 1.0
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.544
     contrasteVeta: 0.33
     rugosidad: 0.5
   - id: postformado/granito-rosa-a7274
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#847459"
     colorVeta: "#1b120a"
     colorMota2: "#beae91"
     colorMota3: "#9b896b"
     mota: 0.48
-    vena: 0.73
+    vena: 0.0
     escalaVena: 0.017
     escalaGrano: 0.443
     contrasteVeta: 0.79
     rugosidad: 0.5
   - id: postformado/granito-sierra-chica-a7251
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#090202"
     colorVeta: "#312626"
     colorMota2: "#010101"
     colorMota3: "#050201"
     mota: 0.0
-    vena: 1.0
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.576
     contrasteVeta: 0.3
     rugosidad: 0.5
   - id: postformado/granito-uber-a7701
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#4c4e39"
     colorVeta: "#868872"
     colorMota2: "#14170b"
     colorMota3: "#373a27"
     mota: 0.55
-    vena: 0.01
+    vena: 0.0
     escalaVena: 0.016
     escalaGrano: 0.596
     contrasteVeta: 0.6
     rugosidad: 0.5
   - id: postformado/granito-verde-esmeralda-a7225
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#293827"
     colorVeta: "#536250"
     colorMota2: "#071306"
     colorMota3: "#1c2b1a"
     mota: 0.31
-    vena: 0.22
+    vena: 0.0
     escalaVena: 0.019
     escalaGrano: 0.542
     contrasteVeta: 0.42
@@ -2122,7 +2143,7 @@ cubiertas:
     colorVeta: "#431a07"
     rampa: ["#451c08", "#602f14", "#69371a", "#713d1e", "#885a3e"]
     arco: 0.07
-    nudos: 0.01
+    nudos: 0.0
     tronco: 109
     anillo: 11
     escalaNudos: 0.55
@@ -2148,7 +2169,7 @@ cubiertas:
     colorVeta: "#807e7b"
     rampa: ["#888684", "#d6d1cc", "#e5e4e0", "#edede9", "#f3f4f1"]
     arco: 0.37
-    nudos: 1
+    nudos: 0.0
     tronco: 132
     anillo: 17
     escalaNudos: 0.55
@@ -2156,6 +2177,7 @@ cubiertas:
     contrasteVeta: 1.0
     rugosidad: 0.5
   - id: postformado/travertino-celeste-a7090
+    efecto: travertino
     tipoPatron: piedra
     colorBase: "#e5e7e9"
     colorVeta: "#a0a0a3"
@@ -2211,6 +2233,7 @@ cubiertas:
     contrasteVeta: 0.67
     rugosidad: 0.5
   - id: la-marma/marmol-travertino
+    efecto: travertino
     tipoPatron: piedra
     colorBase: "#d6bfa6"
     colorVeta: "#c4aa8b"
@@ -2332,6 +2355,7 @@ cubiertas:
     contrasteVeta: 0.44
     rugosidad: 0.5
   - id: la-marma/sinterizada-travertino-avorio
+    efecto: travertino
     tipoPatron: liso
     colorBase: "#c3bcaf"
     colorVeta: "#b9b3a5"
@@ -2449,114 +2473,124 @@ cubiertas:
     contrasteVeta: 0.47
     rugosidad: 0.5
   - id: brescia/brescia-granito-amarillo-veneciano
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#8c7a63"
     colorVeta: "#544538"
     colorMota2: "#aa9d8c"
     colorMota3: "#988770"
     mota: 0.43
-    vena: 0.49
+    vena: 0.0
     escalaVena: 0.012
     escalaGrano: 0.598
     contrasteVeta: 0.46
     rugosidad: 0.5
   - id: brescia/brescia-granito-beige-puma
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#414449"
     colorVeta: "#a1a5a6"
     colorMota2: "#0f131a"
     colorMota3: "#2c3036"
     mota: 1.0
-    vena: 0.06
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.544
     contrasteVeta: 0.81
     rugosidad: 0.5
   - id: brescia/brescia-granito-blanco-colonial
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#a4aaa2"
     colorVeta: "#656963"
     colorMota2: "#c7cdc5"
     colorMota3: "#b2b8b0"
     mota: 0.47
-    vena: 0.74
+    vena: 0.0
     escalaVena: 0.01
     escalaGrano: 0.746
     contrasteVeta: 0.54
     rugosidad: 0.5
   - id: brescia/brescia-granito-blanco-dallas
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#dacfc4"
     colorVeta: "#564a47"
     colorMota2: "#f9f0e4"
     colorMota3: "#e9ded2"
     mota: 0.86
-    vena: 0.99
+    vena: 0.0
     escalaVena: 0.017
     escalaGrano: 0.479
     contrasteVeta: 0.88
     rugosidad: 0.5
   - id: brescia/brescia-granito-blanco-fortaleza
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#cac8c7"
     colorVeta: "#767576"
     colorMota2: "#dbd9d7"
     colorMota3: "#d3d0cf"
     mota: 0.32
-    vena: 0.89
+    vena: 0.0
     escalaVena: 0.017
     escalaGrano: 0.424
     contrasteVeta: 0.55
     rugosidad: 0.5
   - id: brescia/brescia-granito-blanco-himalaya
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#8a8d8c"
     colorVeta: "#505454"
     colorMota2: "#a7a9a7"
     colorMota3: "#959896"
     mota: 0.49
-    vena: 0.65
+    vena: 0.0
     escalaVena: 0.015
     escalaGrano: 0.722
     contrasteVeta: 0.46
     rugosidad: 0.5
   - id: brescia/brescia-granito-blanco-itaunas
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#d1cdc9"
     colorVeta: "#aba09e"
     colorMota2: "#e2e0db"
     colorMota3: "#d8d4d0"
     mota: 0.3
-    vena: 0.54
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.507
     contrasteVeta: 0.33
     rugosidad: 0.5
   - id: brescia/brescia-granito-blanco-kashmir
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#b9bbbb"
     colorVeta: "#978e91"
     colorMota2: "#c6c9c9"
     colorMota3: "#bec1c1"
     mota: 0.19
-    vena: 0.72
+    vena: 0.0
     escalaVena: 0.016
     escalaGrano: 0.553
     contrasteVeta: 0.3
     rugosidad: 0.5
   - id: brescia/brescia-granito-blanco-marfil
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#8f8f8f"
     colorVeta: "#505054"
     colorMota2: "#b1b0af"
     colorMota3: "#9b9b9b"
     mota: 0.55
-    vena: 0.82
+    vena: 0.0
     escalaVena: 0.015
     escalaGrano: 0.649
     contrasteVeta: 0.51
     rugosidad: 0.5
   - id: brescia/brescia-granito-cafe-baltic-brown
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#5f5340"
     colorVeta: "#19150d"
@@ -2569,114 +2603,124 @@ cubiertas:
     contrasteVeta: 0.72
     rugosidad: 0.5
   - id: brescia/brescia-granito-crema-caceres
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#979a94"
     colorVeta: "#2b302e"
     colorMota2: "#bdbfb7"
     colorMota3: "#a7aaa3"
     mota: 0.89
-    vena: 0.94
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.529
     contrasteVeta: 0.77
     rugosidad: 0.5
   - id: brescia/brescia-granito-gris-mara
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#b3b5b5"
     colorVeta: "#454748"
     colorMota2: "#eff0ef"
     colorMota3: "#d0d1d1"
     mota: 1.0
-    vena: 0.11
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.497
     contrasteVeta: 0.9
     rugosidad: 0.5
   - id: brescia/brescia-granito-gris-perla
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#b2b9be"
     colorVeta: "#191c26"
     colorMota2: "#e1e8e9"
     colorMota3: "#c8cfd1"
     mota: 0.93
-    vena: 0.71
+    vena: 0.0
     escalaVena: 0.015
     escalaGrano: 0.417
     contrasteVeta: 0.9
     rugosidad: 0.5
   - id: brescia/brescia-granito-opalo-blue-pearl
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#242f3a"
     colorVeta: "#607383"
     colorMota2: "#01020a"
     colorMota3: "#141d28"
     mota: 0.64
-    vena: 0.35
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.497
     contrasteVeta: 0.59
     rugosidad: 0.5
   - id: brescia/brescia-granito-rojo-granate
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#b68e72"
     colorVeta: "#51493d"
     colorMota2: "#e0b797"
     colorMota3: "#c79b7c"
     mota: 0.66
-    vena: 0.44
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.469
     contrasteVeta: 0.62
     rugosidad: 0.5
   - id: brescia/brescia-granito-rojo-imperial
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#784136"
     colorVeta: "#482019"
     colorMota2: "#9e6558"
     colorMota3: "#864c40"
     mota: 0.53
-    vena: 0.11
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.647
     contrasteVeta: 0.39
     rugosidad: 0.5
   - id: brescia/brescia-granito-rosa-porrino
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#b18b83"
     colorVeta: "#302326"
     colorMota2: "#ddc1bd"
     colorMota3: "#c99e96"
     mota: 1.0
-    vena: 0.52
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.51
     contrasteVeta: 0.88
     rugosidad: 0.5
   - id: brescia/brescia-granito-verde-labrador-oscuro
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#101515"
     colorVeta: "#3a4141"
     colorMota2: "#020607"
     colorMota3: "#0a0e0e"
     mota: 0.21
-    vena: 0.35
+    vena: 0.0
     escalaVena: 0.017
     escalaGrano: 0.54
     contrasteVeta: 0.34
     rugosidad: 0.5
   - id: brescia/brescia-granito-verde-ubatuba
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#101815"
     colorVeta: "#32372f"
     colorMota2: "#010405"
     colorMota3: "#080f0f"
     mota: 0.26
-    vena: 0.3
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.598
     contrasteVeta: 0.3
     rugosidad: 0.5
   - id: brescia/brescia-granito-verde-san-francisco
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#5f6864"
     colorVeta: "#a0a9a3"
@@ -2689,30 +2733,33 @@ cubiertas:
     contrasteVeta: 0.65
     rugosidad: 0.5
   - id: brescia/brescia-granito-verde-surf
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#6f7b7e"
     colorVeta: "#485051"
     colorMota2: "#8f9996"
     colorMota3: "#788488"
     mota: 0.25
-    vena: 0.65
+    vena: 0.0
     escalaVena: 0.012
     escalaGrano: 0.54
     contrasteVeta: 0.36
     rugosidad: 0.5
   - id: brescia/brescia-granito-negro-galaxy
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#030305"
     colorVeta: "#323030"
     colorMota2: "#000002"
     colorMota3: "#020103"
     mota: 0.13
-    vena: 0.69
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.537
     contrasteVeta: 0.3
     rugosidad: 0.5
   - id: brescia/brescia-granito-negro-absoluto
+    efecto: mica
     tipoPatron: liso
     colorBase: "#060b17"
     colorVeta: "#01040f"
@@ -2720,13 +2767,14 @@ cubiertas:
     contrasteVeta: 0.27
     rugosidad: 0.5
   - id: brescia/brescia-granito-negro-san-gabriel
+    efecto: mica
     tipoPatron: piedra
     colorBase: "#0c0f12"
     colorVeta: "#2d2f31"
     colorMota2: "#000205"
     colorMota3: "#06080c"
     mota: 0.26
-    vena: 0.53
+    vena: 0.0
     escalaVena: 0.017
     escalaGrano: 0.688
     contrasteVeta: 0.3
@@ -2751,7 +2799,7 @@ cubiertas:
     colorMota2: "#e0dbcf"
     colorMota3: "#dcd7ca"
     mota: 0.13
-    vena: 0.76
+    vena: 0.0
     escalaVena: 0.019
     escalaGrano: 1.026
     contrasteVeta: 0.3
@@ -2775,7 +2823,7 @@ cubiertas:
     colorMota2: "#eaeaef"
     colorMota3: "#e6e6eb"
     mota: 0.03
-    vena: 0.72
+    vena: 0.0
     escalaVena: 0.019
     escalaGrano: 0.834
     contrasteVeta: 0.3
@@ -2800,7 +2848,7 @@ cubiertas:
     colorVeta: "#d3d5d5"
     rampa: ["#d5d7d6", "#e0e1e1", "#e3e3e3", "#e8e8e7", "#eaeaea"]
     arco: 0.88
-    nudos: 0.84
+    nudos: 0.0
     tronco: 162
     anillo: 8
     escalaNudos: 0.55
@@ -2826,7 +2874,7 @@ cubiertas:
     colorMota2: "#969c9f"
     colorMota3: "#878d8f"
     mota: 0.57
-    vena: 0.64
+    vena: 0.0
     escalaVena: 0.018
     escalaGrano: 0.98
     contrasteVeta: 0.4
@@ -2838,7 +2886,7 @@ cubiertas:
     colorMota2: "#afb2ae"
     colorMota3: "#a8aba7"
     mota: 0.13
-    vena: 0.55
+    vena: 0.0
     escalaVena: 0.013
     escalaGrano: 1.051
     contrasteVeta: 0.3
@@ -2857,7 +2905,7 @@ cubiertas:
     colorMota2: "#0d0b0e"
     colorMota3: "#0e0c0f"
     mota: 0.0
-    vena: 0.35
+    vena: 0.0
     escalaVena: 0.01
     escalaGrano: 0.608
     contrasteVeta: 0.3
