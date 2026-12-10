@@ -196,6 +196,9 @@ const nivelMin = (v, verde, rojo) => (v >= verde ? 'verde' : v < rojo ? 'rojo' :
 
 // ---------- evaluación ----------
 // opciones: { personas } (1 o 2). Devuelve { reglas: [{ id, nombre, nivel, valor, ayuda, refs }], peor, resumen, lineas, els }
+// Las zonas de la cocina ya ubicadas, para el recorrido (recorrido.js)
+export const elementosDeCocina = (modelo, cfg) => elementos(modelo, cfg?.zonas || REGLAS_POR_DEFECTO.zonas, lineasDeTrabajo(modelo));
+
 export function evaluarCocina(modelo, reglasCfg = REGLAS_POR_DEFECTO, opciones = {}) {
   const cfg = reglasCfg && reglasCfg.reglas ? reglasCfg : REGLAS_POR_DEFECTO, Z = cfg.zonas || REGLAS_POR_DEFECTO.zonas;
   const L = lineasDeTrabajo(modelo), els = elementos(modelo, Z, L);

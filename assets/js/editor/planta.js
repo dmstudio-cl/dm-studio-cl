@@ -162,6 +162,8 @@ export function crearPlanta(ctx) {
       el('circle', { cx: M.X(s.wx), cy: M.Y(s.wz), r: 3.5 }, g);
       el('text', { x: M.X(s.wx), y: M.Y(s.wz) - 8, 'text-anchor': 'middle' }, g).textContent = `${s.nombre} aquí`;
     }
+    // paso y aperturas (dueño, 2026-12-10): la zona del aviso que se tocó
+    for (const z of ctx.pasoZonas?.() || []) el('polygon', { points: z.map(([x, y]) => `${M.X(x)},${M.Y(y)}`).join(' '), class: 'paso-zona' }, plano);
     // apertura de las puertas (arco como en los planos): se toca para elegir la puerta y cambiar hacia dónde abre
     for (const m of modelo.modulos) aperturas(m, M, sel);
     // cubierta seleccionada: su contorno con los vuelos; cada borde se arrastra para extruirla (ej. barra de desayuno)

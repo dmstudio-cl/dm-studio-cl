@@ -70,7 +70,7 @@ function matrizDe(el, w, h) { // lo que se abre se mide siempre cerrado (data-ce
   return new DOMMatrix(t || undefined);
 }
 // Rectángulo de una cara en el espacio del modelo: origen, ejes unitarios, normal, medidas
-function plano(el, raiz) {
+export function plano(el, raiz) {
   const w = parseFloat(el.style.width) || 0, h = parseFloat(el.style.height) || 0;
   if (!w || !h) return null;
   let M = matrizDe(el, w, h);
@@ -91,7 +91,7 @@ function grupoMovil(el, raiz) {
 }
 
 // Recorta un polígono dejando la parte con f(p) >= 0 (Sutherland-Hodgman, una arista)
-function recortar(pts, f) {
+export function recortar(pts, f) {
   const out = [];
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i], b = pts[(i + 1) % pts.length], fa = f(a), fb = f(b);
@@ -102,18 +102,18 @@ function recortar(pts, f) {
 }
 
 // Caja en la «vista del sol» (plano perpendicular a la luz): si dos no se cruzan ahí, una no puede sombrear a la otra
-function ejesSol(s) {
+export function ejesSol(s) {
   const a = normalizar([-s[2], 0, s[0]]), b = normalizar([s[1] * a[2] - s[2] * a[1], s[2] * a[0] - s[0] * a[2], s[0] * a[1] - s[1] * a[0]]);
   return { s, a, b };
 }
-function vistaSol(p, E) {
+export function vistaSol(p, E) {
   const a = p.v4.map((q) => punto(q, E.a)), b = p.v4.map((q) => punto(q, E.b)), d = p.v4.map((q) => punto(q, E.s));
   p.a0 = Math.min(...a); p.a1 = Math.max(...a); p.b0 = Math.min(...b); p.b1 = Math.max(...b); p.cerca = Math.min(...d);  p.lejos = Math.max(...d);
   return p;
 }
 
 // Polígonos de sombra (en cm dentro de la cara receptora) que proyectan las caras de «tapan»
-function sombrasEn(r, tapan, sol) {
+export function sombrasEn(r, tapan, sol) {
   const pend = punto(sol, r.n);
   if (pend > -.03) return []; // mira para otro lado que el sol: ya queda oscura por su orientación
   const polis = [];
