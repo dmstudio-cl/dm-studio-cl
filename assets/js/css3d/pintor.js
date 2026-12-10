@@ -91,6 +91,14 @@ vec3 patron(vec3 pos, vec3 dW, int k) {
       }
     }
     return col;
+  } else if (tipo == 5) { // madera simple (Diego, 2026-12-10; fórmula de Gemini con su regulador): anillos + ruido entre dos colores, sin rampa
+    vec3 c5 = pos * p0.y; // escala propia (ciclos/cm); no usa el ajuste de escalas del estudio
+    float f5 = 1.0 - smoothstep(0.9, 2.4, length(dW) * p0.y); // se difumina más tarde que en las demás: a distancia de cocina (1 px ≈ 1 cm) la veta sigue viéndose
+    vec3 pm = vec3(c5.x, c5.y * 0.07, c5.z);
+    float n1 = noise3D(pm), n2 = noise3D(vec3(c5.x * 3.5, c5.y * 0.15, c5.z * 3.5));
+    float an = sin((pm.x + pm.z * 0.5) * 3.14159 + n1 * 4.5) * 0.5 + 0.5;
+    float vt = clamp(an * 0.65 + n2 * 0.35, 0.0, 1.0);
+    return mix(mix(cBase, cVeta, 0.25 * contraste), mix(cBase, cVeta, vt * contraste), f5);
   } else if (tipo == 3) { // textil: hilos cruzados (lino, fibra)
     float h = pos.x + pos.z, y = pos.y;
     float a = noise3D(vec3(h * escala * 0.25, y * escala, 0.0)), b = noise3D(vec3(h * escala, y * escala * 0.25, 5.0));
@@ -113,6 +121,29 @@ vec3 patron(vec3 pos, vec3 dW, int k) {
     float fino = noise3D(coord * 2.2), mota = smoothstep(0.55, 0.25, vor.x);
     vec3 tono = vor.y > 0.66 ? par(k, 4).rgb : vor.y > 0.33 ? par(k, 3).rgb : cVeta;
     col = mix(mix(cBase, cVeta, fino * 0.22 * contraste), tono, mota * contraste);
+  }
+  int ef = int(p0.w + 0.5);
+  if (ef > 0) { // rasgos propios de cada piedra (Diego, 2026-12-10): 1 mica del granito, 2 travertino, 3 pizarra, 4 cuarcita
+    float s = pos.y + pos.z; // coordenada «a través» de los estratos: en una cara vertical sube, en la cubierta avanza hacia el fondo
+    float dl = length(dW);
+    if (ef == 1) { // escamas de mica: puntos brillantes y pequeños, esparcidos al azar (más claros que su entorno)
+      vec3 q = pos * 1.6, f = fract(q) - 0.5, h = hash33(floor(q));
+      float m = step(0.9, h.x) * smoothstep(0.32, 0.08, length(f + (h - 0.5) * 0.3)) * (1.0 - smoothstep(0.6, 1.6, dl * 1.6));
+      col = mix(col, mix(vec3(0.95, 0.92, 0.84), col * 1.7 + 0.12, 0.35), m * 0.85);
+    } else if (ef == 2) { // travertino: estratos paralelos y poros alargados a lo largo de los estratos
+      float b = sin(s * 0.95 + noise3D(vec3(pos.x * 0.05, 0.0, s * 0.2)) * 4.0) * 0.5 + 0.5;
+      col = mix(col, col * vec3(0.9, 0.86, 0.8), smoothstep(0.55, 0.95, b) * 0.55);
+      float poro = smoothstep(0.8, 0.86, noise3D(vec3(pos.x * 0.35, s * 2.2, 3.3))) * (1.0 - smoothstep(0.5, 1.4, dl * 2.2));
+      col = mix(col, col * 0.55, poro * 0.8);
+    } else if (ef == 3) { // pizarra: capas finas y micro-escalones, mate
+      float l1 = noise3D(vec3(pos.x * 0.08, s * 0.9, 0.7)), l2 = noise3D(vec3(pos.x * 0.45, s * 3.2, 1.9)) * (1.0 - smoothstep(0.5, 1.4, dl * 3.2));
+      col *= 0.9 + 0.14 * l1 + 0.1 * (l2 - 0.5);
+    } else { // cuarcita: vetas vítreas, claras y translúcidas, con un halo suave
+      vec3 q = pos * 0.04;
+      float w = noise3D(q + vec3(noise3D(q * 2.3 + 3.0), noise3D(q * 2.1 + 7.0), noise3D(q * 1.9 + 11.0)) * 1.6);
+      float v = 1.0 - abs(w * 2.0 - 1.0);
+      col = mix(col, mix(col, vec3(1.0), 0.6), smoothstep(0.9, 0.99, v) * 0.85 + smoothstep(0.7, 0.99, v) * 0.1);
+    }
   }
   return mix(promedio, col, fade);
 }`;
@@ -213,7 +244,7 @@ function cargarProcedurales() {
     const m = new Map();
     for (const d of lista) {
       const base = hex3(d.colorBase), veta = hex3(d.colorVeta);
-      m.set(d.id, { tipo: { liso: 0, madera: 1, granito: 2, textil: 3, piedra: 4 }[d.tipoPatron] ?? 0, arco: d.arco ?? 0, nudos: d.nudos ?? 0, tronco: d.tronco ?? 60, nudoEsc: d.escalaNudos ?? 0.4, anillo: d.anillo ?? 35, rampa: d.rampa ? d.rampa.map(hex3) : null, base, veta, m2: d.colorMota2 ? hex3(d.colorMota2) : veta, m3: d.colorMota3 ? hex3(d.colorMota3) : base, escala: d.escalaGrano, mota: d.mota ?? 0, vena: d.vena ?? 0, escV: d.escalaVena ?? 0.03, contraste: d.contrasteVeta, rug: d.rugosidad });
+      m.set(d.id, { tipo: { liso: 0, madera: 1, granito: 2, textil: 3, piedra: 4, madera_simple: 5 }[d.tipoPatron] ?? 0, arco: d.arco ?? 0, nudos: d.nudos ?? 0, tronco: d.tronco ?? 60, nudoEsc: d.escalaNudos ?? 0.4, anillo: d.anillo ?? 35, rampa: d.rampa ? d.rampa.map(hex3) : null, base, veta, m2: d.colorMota2 ? hex3(d.colorMota2) : veta, m3: d.colorMota3 ? hex3(d.colorMota3) : base, escala: d.escalaGrano, mota: d.mota ?? 0, vena: d.vena ?? 0, escV: d.escalaVena ?? 0.03, contraste: d.contrasteVeta, rug: d.rugosidad, efecto: { mica: 1, travertino: 2, pizarra: 3, cuarcita: 4 }[d.efecto] || 0 });
     }
     return m;
   }).catch(() => new Map());
@@ -360,7 +391,7 @@ export function pintar(st) {
             let i = paleta.get(clave);
             if (i === undefined && paleta.size < MAXP) {
               i = paleta.size; paleta.set(clave, i);
-              uPar[i * 6].set(pr.tipo, pr.escala, pr.contraste, pr.rug);
+              uPar[i * 6].set(pr.tipo, pr.escala, pr.contraste, pr.efecto); // 4º valor: efecto de piedra (la rugosidad aún no se dibuja)
               if (pr.rampa) { pr.rampa.forEach((c, n) => uPar[i * 6 + 1 + n].set(...c, n === 0 ? pr.arco : n === 1 ? pr.nudos : n === 2 ? pr.tronco : n === 3 ? pr.anillo : n === 4 ? pr.nudoEsc : 0)); } // madera: 5 tonos de la foto
               else { uPar[i * 6 + 1].set(...pr.base, pr.arco); uPar[i * 6 + 2].set(...pr.veta, pr.mota); uPar[i * 6 + 3].set(...pr.m2, pr.vena); uPar[i * 6 + 4].set(...pr.m3, pr.escV); }
             }

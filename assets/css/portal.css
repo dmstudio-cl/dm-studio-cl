@@ -36,7 +36,7 @@
 .is-locked #mellist, .is-locked #tirlist, .is-locked #cublist, .is-locked #melfilters { opacity: .45; cursor: not-allowed; }
 .is-locked #mellist *, .is-locked #tirlist *, .is-locked #cublist * { cursor: not-allowed; }
 /* Tres vistas de la barra lateral: 1 Muebles · 2 Personalizar · 3 Mis datos */
-.pvistas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-bottom: 1px solid var(--line); margin: -4px 0 0; }
+.pvistas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; border-bottom: 1px solid var(--line); margin: -4px 0 0; }
 .pvistas button { position: relative; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font: 500 .8rem var(--sans); padding: 10px 2px 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .pvistas .ptab-dot { margin-left: 0; }
 .pvistas button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-2); font: 600 .68rem var(--mono); }
@@ -286,3 +286,34 @@
 /* comuna que falta para poder aprobar */
 #pf-comuna.falta { border-color: var(--red-accent); box-shadow: 0 0 0 2px rgba(180, 50, 46, .35); }
 #pstatus:not(:empty) { color: var(--bone); font-size: .82rem; text-align: center; }
+
+/* panel del estudio: borrador, luz y sombra, publicar (2026-12-09) */
+.pestudio { margin-top: 12px; padding: 12px; border: 1px dashed rgba(169, 125, 77, .7); border-radius: 10px; display: grid; gap: 8px; font-size: .84rem; }
+.pestudio .pe-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.pestudio details > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+.pestudio .ed-perilla { display: grid; gap: 2px; margin: 8px 0; }
+.pestudio .ed-perilla span { display: flex; justify-content: space-between; }
+.pestudio .ed-perilla small { color: rgba(236, 231, 221, .6); }
+.pestudio .ed-campo { display: grid; gap: 4px; margin-bottom: 8px; }
+.pestudio .ed-input, .pestudio select { background: var(--ink-2); color: var(--bone); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 8px; }
+.pestudio [data-partida] { margin-top: 6px; background: transparent; color: var(--bone); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+
+/* Pestaña «Insumos por mueble» (solo estudio) */
+.ins-tabla { width: 100%; border-collapse: collapse; } .ins-tabla td { padding: 3px 0; border-bottom: 1px solid rgba(236,231,221,.1); } .ins-tabla td:last-child { text-align: right; }
+.ins-fila { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid rgba(236,231,221,.1); }
+.ins-nuevo { display: grid; grid-template-columns: 1fr 90px 60px; gap: 6px; margin-top: 8px; } .ins-nuevo input[name=item] { grid-column: 1 / -1; } .ins-nuevo .btn { grid-column: 1 / -1; }
+.btn-mini { background: none; border: 1px solid rgba(236,231,221,.25); color: inherit; border-radius: 4px; width: 22px; height: 22px; cursor: pointer; line-height: 1; }
+
+/* Accesos del administrador en la vista del estudio: barra superior, al lado del logo */
+.site-header.con-entorno { flex-wrap: wrap; justify-content: flex-start; column-gap: 18px; row-gap: 8px; }
+.con-entorno .nav, .con-entorno .nav-toggle { display: none; }
+.con-entorno .hdr-total { margin-left: auto; }
+.dm-entorno { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+.dm-entorno a { color: inherit; text-decoration: none; font: 500 .75rem/1 var(--sans); padding: 7px 12px; border-radius: 999px; white-space: nowrap; }
+.dm-entorno a:hover, .dm-entorno a[aria-current="page"] { background: #5a0101; color: #ece7dd; }
+@media (max-width: 640px) { .site-header.con-entorno .dm-entorno { order: 9; flex-basis: 100%; justify-content: space-between; } }
+/* Repisas por sección en el mueble enfocado: nombre · − n + */
+.prep-fila { display: grid; grid-template-columns: 1fr 34px 24px 34px; align-items: center; gap: 6px; padding: 3px 0; text-align: center; }
+.prep-fila > span { text-align: left; }
+.pfoco .prep-fila button { font: inherit; font-size: 1.05rem; line-height: 1; height: 32px; border-radius: 999px; border: 1px solid var(--line-2, #333); background: transparent; color: inherit; cursor: pointer; }
+.pfoco .prep-fila button:disabled { opacity: .3; cursor: default; }

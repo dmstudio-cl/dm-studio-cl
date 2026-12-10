@@ -1,4 +1,5 @@
 import { despiece } from './despiece.js';
+import { opcionesRepisas, repisasEditables } from './repisas.js';
 import { optimizarDespiece } from './optimizador.js';
 import { gastosQueFaltan } from './insumos.js';
 import { aMelamina, sinColoresViejos } from './colores.js';
@@ -70,7 +71,15 @@ export async function leerPrecios() {
   const f = await gh('contents/config/precios.json?ref=main');
   return JSON.parse(b64dec(f.content));
 }
-async function escribirProyecto(id, raw, sha, mensaje) {
+// Borrador del editor (dueño, 2026-12-09): el editor ya no publica; «Pasar al estudio» guarda lo suyo en `borrador` dentro del
+// mismo archivo. El cliente no lo ve: lo ve el estudio (Worker) y desde ahí se publica. Un valor null = esa clave se quita.
+export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'personas_cocina', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
+export function conBorrador(raw) {
+  const { borrador, ...r } = raw || {};
+  for (const k of CLAVES_BORRADOR) { if (!borrador || !(k in borrador)) continue; if (borrador[k] === null) delete r[k]; else r[k] = borrador[k]; }
+  return r;
+}
+export async function escribirProyecto(id, raw, sha, mensaje) {
   const r = await gh(`contents/proyectos/${encodeURIComponent(id)}.json`, {
     method: 'PUT',
     body: JSON.stringify({ message: mensaje, content: b64enc(JSON.stringify(raw, null, 2) + '\n'), sha, branch: 'main' }),
@@ -109,7 +118,7 @@ function contactoDe(info) {
     avisos_correo: p.avisos_correo !== false, avisos_whatsapp: p.avisos_whatsapp !== false, completo: !!info?.perfil,
   };
 }
-const textoAviso = { 'sin-permiso': 'El cliente pidió no recibir avisos por correo.', enviado: 'Correo enviado al cliente.', 'sin-correo': 'El proyecto no tiene email del cliente: no se envió correo.', 'sin-configurar': 'El correo automático aún no está configurado en el Worker.', error: 'No se pudo enviar el correo (revisa el Apps Script).' };
+export const textoAviso = { 'sin-permiso': 'El cliente pidió no recibir avisos por correo.', enviado: 'Correo enviado al cliente.', 'sin-correo': 'El proyecto no tiene email del cliente: no se envió correo.', 'sin-configurar': 'El correo automático aún no está configurado en el Worker.', error: 'No se pudo enviar el correo (revisa el Apps Script).' };
 
 // Un mueble como se guarda en el repo: sus colores y sus cantos viajan como texto
 const enRaw = ({ materiales, cantos, ...m }) => ({ ...m, ...(materiales && Object.keys(materiales).length ? { materiales: JSON.stringify(materiales) } : {}), ...(cantos && Object.keys(cantos).length ? { cantos: JSON.stringify(cantos) } : {}) });
@@ -182,10 +191,16 @@ export function iniciarProyectos(ed) {
   const dlgP = $('#dlg-proyectos'), dlgV = $('#dlg-publicar');
 
   function pintarBarra() {
-    btnProy.textContent = info ? `${info.raw.titulo} · v${info.raw.version || 1}` : 'Modelo local ▾';
+    btnProy.textContent = info ? `${info.raw.titulo} · v${info.raw.version || 1}${info.borrador ? ' · borrador' : ''}` : 'Modelo local ▾';
+    btnPub.textContent = 'Pasar al estudio';
     btnProy.title = info ? `${info.raw.cliente?.nombre || ''} · ${info.raw.estado || ''}` : 'Abrir un proyecto de cliente';
     btnPub.hidden = !info;
     $('#tab-btn-coment').hidden = !info;
+    // la dirección y el botón «Estudio» siguen al proyecto abierto, para ir y volver sin buscarlo de nuevo
+    const url = new URL(location.href);
+    if (info) url.searchParams.set('p', info.id); else url.searchParams.delete('p');
+    history.replaceState(null, '', url);
+    const ir = $('#ir-estudio'); if (ir) ir.href = `${window.DM.base}/proyectos/#estudio${info ? `/${encodeURIComponent(info.id)}` : ''}`;
   }
 
   // --- elegir proyecto
@@ -247,11 +262,11 @@ export function iniciarProyectos(ed) {
 
   async function abrir(id) {
     const { raw, sha } = await leerProyecto(id);
-    info = { id, sha, raw, perfil: null };
+    info = { id, sha, raw: conBorrador(raw), borrador: raw.borrador || null, perfil: null }; // raw = lo que ve el editor (con su borrador)
     try { info.perfil = (await api('perfil', { p: id })).perfil; } catch { /* sin perfil */ }
     try { info.cliente = await leerCliente(id); info.cliente.visto = info.cliente.firma; } catch { info.cliente = null; } // lo que eligió en su portal
     pintarContacto();
-    ed.abrir(raw, info);
+    ed.abrir(info.raw, info);
     pintarBarra();
     await cargarComentarios();
     clearInterval(sondeo);
@@ -282,13 +297,15 @@ export function iniciarProyectos(ed) {
     const cli = info?.cliente, s = cli?.sel;
     if (!s) return '<p class="sub">Elección del cliente</p><p class="ed-ayuda">El cliente aún no elige nada en su portal.</p>';
     const fila = (k, v) => (v ? `<div><span>${k}</span><b>${esc(v)}</b></div>` : '');
-    const mods = (info.raw.modulos || []).filter((m) => !m.artefacto);
+    const mods = (info.raw.modulos || []).filter((m) => !m.artefacto); // info.raw ya trae el borrador
     const elegidos = Array.isArray(s.modulos) && s.modulos.length ? mods.filter((m) => s.modulos.includes(m.id)) : mods;
     const piezas = Object.keys(s.materiales || {}).length, ap = cli.aprobacion;
     return `<p class="sub">Elección del cliente</p>
       ${fila('Melamina', `${nombreMel(s.melamina)}${s.melamina_propia ? '' : ' (la tuya)'}`)}${fila('Colores por pieza', piezas ? `${piezas}` : '')}
       ${fila('Tirador', cli.tiradores.find((t) => t.id === s.tirador)?.nombre || s.tirador)}${fila('Cubierta', cli.cubiertas.find((c) => c.id === s.cubierta)?.nombre || s.cubierta)}
       ${fila('Borde', cli.bordes.find((b) => b.id === s.borde)?.nombre || s.borde)}${fila('Cotiza', elegidos.length < mods.length ? `${elegidos.length} de ${mods.length} muebles` : 'todos los muebles')}
+      ${fila('Repisas', Object.entries(s.repisas || {}).map(([k, n]) => { const o = mods.find((m) => m.id === k.split('|')[0]), x = repisasEditables(o).find((r) => r.key === k);
+        return o ? `${o.nombre} · ${x?.nombre || 'sección'}: ${n}` : ''; }).filter(Boolean).join(' / '))}
       ${ap ? fila('Aprobó', `${new Date(ap.fecha).toLocaleDateString('es-CL')} · $${Math.round(ap.total).toLocaleString('es-CL')}`) : ''}
       <p class="ed-ayuda">Se ve en el modelo con la capa «Elección del cliente». Su melamina y sus colores por pieza ya están en el modelo: lo que publiques queda como base y el cliente puede volver a cambiarlo.</p>`;
   }
@@ -367,7 +384,8 @@ export function iniciarProyectos(ed) {
       ${wa ? `<a class="ed-wa" href="${wa}" target="_blank" rel="noopener">Avisar por WhatsApp</a>` : '<p class="ed-ayuda">Sin número de WhatsApp en el proyecto.</p>'}`;
   }
 
-  // --- publicar versión (como un commit)
+  // --- pasar al estudio (dueño, 2026-12-09): el editor deja su trabajo como borrador; en el portal del estudio se
+  // ve renderizado (luz, movimientos, materiales), se ajusta la luz y recién ahí se publica al cliente.
   btnPub.addEventListener('click', async () => {
     if (!info) return;
     // advertencias de módulo sin confirmar (dueño, 2026-12-07): así no se publica ni se actualiza el modelo
@@ -383,45 +401,29 @@ export function iniciarProyectos(ed) {
       ed.elegir(pend[0].id);
       return;
     }
-    // antes de publicar: si el cliente cambió materiales recién, primero se decide si aplicarlos (si no, se perderían)
-    if (await revisarCliente()) { ed.aviso('El cliente cambió materiales en su portal recién: revisa el aviso de abajo antes de publicar.'); return; }
-    const v = (+info.raw.version || 1) + 1;
+    // si el cliente cambió materiales recién, primero se decide si aplicarlos (si no, se perderían)
+    if (await revisarCliente()) { ed.aviso('El cliente cambió materiales en su portal recién: revisa el aviso de abajo antes de pasar al estudio.'); return; }
     $('.ed-dlg-cuerpo', dlgV).innerHTML = `
       <form id="form-version" class="ed-form">
-        <p class="ed-ayuda">Se guarda el modelo en el proyecto <b>${esc(info.raw.titulo)}</b>. ¿Le avisas al cliente?</p>
-        <fieldset class="ed-modo">
-          <label class="ed-check"><input type="radio" name="v-modo" value="avisar" checked> <span><b>Publicar versión ${v} y avisar</b><br><small>Queda en su chat y le llega el aviso por correo o WhatsApp.</small></span></label>
-          <label class="ed-check"><input type="radio" name="v-modo" value="silencio"> <span><b>Solo actualizar el modelo</b><br><small>Sin mensaje ni aviso: el cliente ve el cambio al entrar (sigue la versión ${v - 1}). Útil para correcciones chicas.</small></span></label>
-        </fieldset>
-        <label class="ed-campo"><span id="v-msg-tit">¿Qué cambió?</span><textarea id="v-msg" rows="3" required placeholder="Ej: Agrandé el cajón superior a 22 cm y moví los tiradores al centro."></textarea></label>
-        <label class="ed-check" id="v-avisar-fila"><input type="checkbox" id="v-avisar" checked> Avisar por correo${(() => { const c = contactoDe(info); return !c.email ? ' (el cliente aún no deja su correo)' : !c.avisos_correo ? ' (el cliente pidió no recibir correos)' : ` a ${esc(c.email)}`; })()}</label>
-        <div class="ed-botones"><button type="submit" class="ed-primario" id="v-enviar">Publicar versión ${v}</button><button type="button" data-cerrar>Cancelar</button></div>
+        <p class="ed-ayuda">Se guarda el modelo como <b>borrador</b> de <b>${esc(info.raw.titulo)}</b>. <b>El cliente no lo ve todavía</b>: lo revisas en el portal del estudio (luz, movimientos, materiales) y desde ahí lo publicas.</p>
+        <label class="ed-campo"><span>Nota para ti (opcional, el cliente no la ve)</span><textarea id="v-msg" rows="2" placeholder="Ej: Esquinero con la puerta giratoria; falta revisar la luz."></textarea></label>
+        <div class="ed-botones"><button type="submit" class="ed-primario" id="v-enviar">Pasar al estudio</button><button type="button" data-cerrar>Cancelar</button></div>
         <div id="v-resultado"></div>
       </form>`;
-    // Sin aviso: el texto pasa a ser una nota opcional (solo queda en el historial del repositorio)
-    const modo = () => {
-      const silencio = $('[name="v-modo"]:checked', dlgV).value === 'silencio';
-      $('#v-msg').required = !silencio;
-      $('#v-msg-tit').textContent = silencio ? 'Nota para ti (opcional, el cliente no la ve)' : '¿Qué cambió?';
-      $('#v-avisar-fila').hidden = silencio;
-      $('#v-enviar').textContent = silencio ? 'Actualizar el modelo' : `Publicar versión ${v}`;
-    };
-    dlgV.querySelectorAll('[name="v-modo"]').forEach((r) => r.addEventListener('change', modo));
     dlgV.showModal();
     $('#v-msg').focus();
   });
   dlgV.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) dlgV.close(); });
   dlgV.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const silencio = $('[name="v-modo"]:checked', dlgV)?.value === 'silencio';
-    const msg = $('#v-msg').value.trim(); if (!msg && !silencio) return;
-    const btn = e.submitter; btn.disabled = true; btn.textContent = silencio ? 'Guardando…' : 'Publicando…';
+    const nota = $('#v-msg').value.trim();
+    const btn = e.submitter; btn.disabled = true; btn.textContent = 'Guardando…';
     const out = $('#v-resultado');
     try {
-      // 1) Se lee la última versión del repo (por si se editó en Decap) y se reemplaza solo lo del editor.
+      // 1) Se lee lo último del repo (por si se editó en Decap o en el estudio) y se arma el borrador sobre eso.
       const modelo = ed.modelo();
-      const { raw, sha } = await leerProyecto(info.id);
-      const v = (+raw.version || 1) + (silencio ? 0 : 1); // sin aviso: misma versión
+      const { raw: repo, sha } = await leerProyecto(info.id);
+      const raw = conBorrador(repo); // copia de trabajo: lo publicado más el borrador anterior
       raw.modulos = modelo.modulos.map(enRaw);
       if (modelo.tapacanto) raw.tapacanto = JSON.stringify(modelo.tapacanto); else delete raw.tapacanto;
       raw.colores = modelo.colores || {};
@@ -459,42 +461,33 @@ export function iniciarProyectos(ed) {
           if (tieneVecinos(c, ce)) cambiarTipoConVecinos(c, ce, sol); else ce.solucion = sol; // sin vecinos: mismas medidas (solo los tipos que calzan)
           const ids = grupoIds(c, ce), todos = new Set([...ids, ...base]), dv = despiece(c), deEsta = (o) => todos.has(o.m);
           (variantes[m.id] ||= {})[sol] = { ids, quitados: base.filter((id) => !ids.includes(id)), modulos: c.modulos.filter((x) => ids.includes(x.id)).map(enRaw),
-            piezas: dv.piezas.filter(deEsta), por_modulo: Object.fromEntries(ids.map((id) => [id, dv.por_modulo?.[id] || {}])),
+            repisas_op: opcionesRepisas(c, despiece, ids), piezas: dv.piezas.filter(deEsta), por_modulo: Object.fromEntries(ids.map((id) => [id, dv.por_modulo?.[id] || {}])),
             esquinero: (dv.esquineros || []).find((o) => o.m === m.id) || null, cajones: (dv.cajones || []).filter(deEsta), cubiertas: (dv.cubiertas || []).filter((o) => (o.partes || [o]).some((x) => todos.has(x.m))) };
         }
       }
+      raw.despiece.repisas_op = opcionesRepisas(modelo, despiece); // repisas que el cliente puede sumar en el portal
       if (Object.keys(variantes).length) { raw.despiece.variantes_esquinero = variantes; raw.despiece.esquinas = esquinas; }
       // espacio: muros y etiquetas del editor; se conservan los datos que solo viven en Decap (fotos, etc.)
       if (modelo.espacio) raw.espacio = { ...(raw.espacio || {}), ...modelo.espacio };
       raw.opciones = { ...(raw.opciones || {}), melamina_inicial: modelo.frente || raw.opciones?.melamina_inicial };
       if (modelo.cubierta_inicial) raw.opciones.cubierta_inicial = modelo.cubierta_inicial; else delete raw.opciones.cubierta_inicial;
-      raw.version = v;
-      if (!silencio && raw.estado === 'cambios') raw.estado = 'propuesta'; // respondiste a los cambios pedidos: vuelve a ser propuesta
-      const titulo = silencio ? `Proyecto: «${info.id}» actualizado sin aviso (versión ${v})${msg ? ` · ${msg}` : ''}` : `Proyecto: «${info.id}» versión ${v} · ${msg}`;
-      const { sha: nuevo, commit } = await escribirProyecto(info.id, raw, sha, titulo.slice(0, 200));
-      info = { ...info, raw, sha: nuevo };
-      ed.abrir(raw, info, { conservarVista: true });
+      const borrador = Object.fromEntries(CLAVES_BORRADOR.map((k) => [k, raw[k] ?? null]));
+      repo.borrador = { ...borrador, ...(nota ? { nota } : {}), fecha: new Date().toISOString() };
+      const { sha: nuevo, commit } = await escribirProyecto(info.id, repo, sha, `Proyecto: «${info.id}» pasado al estudio${nota ? ` · ${nota}` : ''}`.slice(0, 200));
+      info = { ...info, raw: conBorrador(repo), borrador: repo.borrador, sha: nuevo };
+      ed.abrir(info.raw, info, { conservarVista: true });
       pintarBarra();
-      if (silencio) { // 2') sin mensaje en el chat ni aviso; el portal del cliente vuelve a la melamina del editor
-        let sync = true;
-        try { await api('sincronizar', { method: 'POST', p: info.id, body: { melamina: modelo.frente || '', cubierta: modelo.cubierta_inicial || '' } }); } catch (e) { sync = false; }
-        btn.textContent = 'Modelo actualizado';
-        out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}), sin avisar al cliente. Lo verá en su portal en alrededor de un minuto.${sync ? '' : ' No se pudo actualizar la melamina del cliente (¿Worker sin desplegar?): la verá cuando publiques una versión.'}${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>${notaGastos}`;
-        return;
-      }
-      // 2) Registro en el chat del proyecto + aviso por correo (lo envía el Worker)
-      const r = await api('mensajes', { method: 'POST', p: info.id, body: { texto: `Versión ${v}: ${msg}`, tipo: 'version', avisar: $('#v-avisar').checked, melamina: modelo.frente || '', cubierta: modelo.cubierta_inicial || '' } }); // la melamina y la cubierta del editor mandan
-      await cargarComentarios();
-      btn.textContent = `Versión ${v} publicada`;
-      out.innerHTML = `<p class="ed-ok">Guardado en el repositorio (commit ${commit}).${raw.estado === 'borrador' ? ' Ojo: el proyecto sigue en «Borrador», el cliente aún no puede entrar.' : ''}</p>${notaGastos}`;
-      const div = document.createElement('div'); out.append(div);
-      resultado(div, r.aviso, `Hola ${contactoDe(info).nombre.split(' ')[0]}, publiqué la versión ${v} de tu proyecto «${raw.titulo}»: ${msg}\n\nRevísala aquí: ${portalUrl()}${lineaClave(info)}`);
+      btn.textContent = 'Pasado al estudio';
+      out.innerHTML = `<p class="ed-ok">Borrador guardado (commit ${commit}). El cliente no lo ve. Ábrelo en el portal del estudio para revisarlo y publicarlo.</p>${notaGastos}
+        <a class="ed-primario" href="${window.DM.base}/proyectos/#estudio/${encodeURIComponent(info.id)}" target="_blank" rel="noopener">Abrir en el estudio</a>`;
     } catch (err) {
       out.innerHTML = `<p class="ed-error">${esc(err.message)}</p>`;
       btn.disabled = false; btn.textContent = 'Reintentar';
     }
   });
 
+  const pedido = new URLSearchParams(location.search).get('p'); // «Editor» desde el estudio: abre ese proyecto
   pintarBarra();
+  if (pedido && tokenGitHub()) setTimeout(() => abrir(pedido).catch((e) => ed.aviso(e.message)), 0);
   return { get info() { return info; }, abrir };
 }

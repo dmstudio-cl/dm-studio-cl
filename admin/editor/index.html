@@ -37,6 +37,12 @@ permalink: /admin/editor/
   <a class="ed-marca" href="{{ '/admin/' | relative_url }}" title="Volver al administrador">
     <img src="{{ '/assets/img/marca/logo-192.webp' | relative_url }}" alt="" width="28" height="28"><span>Editor de modelos</span>
   </a>
+  <nav class="ed-entorno" aria-label="Mi entorno de administrador">
+    <a href="{{ '/admin/' | relative_url }}">Sitio</a>
+    <a href="{{ '/admin/proyectos/' | relative_url }}">Proyectos</a>
+    <span aria-current="page">Editor</span>
+    <a id="ir-estudio" href="{{ '/proyectos/#estudio' | relative_url }}" title="Abrir el estudio (con un proyecto abierto, entra directo a ese proyecto)">Estudio →</a>
+  </nav>
   <button class="ed-proy" id="btn-proyecto" title="Abrir un proyecto de cliente">Modelo local ▾</button>
   <input class="ed-nombre" id="nombre" aria-label="Nombre del modelo" spellcheck="false">
   <div class="ed-grupo" role="group" aria-label="Vista">
@@ -62,9 +68,7 @@ permalink: /admin/editor/
     <button data-acc="importar" title="Abrir un modelo .json">Abrir</button>
     <button data-acc="exportar" title="Descargar el modelo como .json">Guardar .json</button>
     <button data-acc="respaldos" title="Copias automáticas del modelo guardadas en este navegador">Respaldos</button>
-    <button data-acc="despiece" title="m² de melamina por material, cholguán, bisagras, correderas y tapacanto">Materiales</button>
-    <button data-acc="plano" title="Plano técnico: planta general y frente de cada mueble con cotas">Plano</button>
-    <button id="btn-publicar" class="ed-primario" hidden title="Guardar el modelo en el proyecto: como versión nueva con aviso al cliente, o solo actualizarlo sin avisar">Publicar versión</button>
+    <button id="btn-publicar" class="ed-primario" hidden title="Guardar el modelo como borrador y pasarlo al portal del estudio: ahí se revisa (luz, movimientos) y se publica al cliente">Pasar al estudio</button>
     <input type="file" id="archivo" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -95,11 +99,6 @@ permalink: /admin/editor/
         <label title="Oscurece la escena para ver cómo iluminan las luces"><input type="checkbox" data-capa="noche"> Noche</label>
       </div>
       <div class="ed-arbol" id="arbol"></div>
-    </details>
-    <details class="ed-sec" data-sec="luz">
-      <summary>Luz y sombra</summary>
-      <p class="ed-ayuda">Se guarda con este proyecto: así lo ven el cliente y el estudio al publicar. Se nota en la vista 3D.</p>
-      <div id="luz"></div>
     </details>
     <details class="ed-sec" data-sec="coloresymate">
       <summary>Colores y materiales</summary>
@@ -243,7 +242,7 @@ permalink: /admin/editor/
   </div>
 </dialog>
 <dialog class="ed-dlg" id="dlg-publicar">
-  <div class="ed-dlg-cab"><h2>Publicar versión</h2><button data-cerrar aria-label="Cerrar">✕</button></div>
+  <div class="ed-dlg-cab"><h2>Pasar al estudio</h2><button data-cerrar aria-label="Cerrar">✕</button></div>
   <div class="ed-dlg-cuerpo"></div>
 </dialog>
 

@@ -6,6 +6,7 @@ import { iconoBorde } from '../editor/modelo.js';
 import { esCholguanZocalo } from '../editor/zocalo.js';
 import { frenteDe, nombreFila } from '../editor/secciones.js';
 import { SOLUCIONES } from '../editor/esquinero.js';
+import { repisasEditables } from '../editor/repisas.js';
 import { evaluarCocina } from '../editor/reglas-cocina.js';
 import { RETIRADAS, fondoCub } from '../editor/colores.js';
 import { melaminasDelPortal } from './catalogo.js';
@@ -61,7 +62,7 @@ export async function startApp(api, cargador = {}) {
   const cubiertas = proyecto.opciones?.cubiertas || [];
   const byId = (list, id) => list.find((x) => x.id === id);
 
-  const sel = {
+  const armarSel = (proyecto) => ({ // la elección del cliente según el proyecto (el estudio la vuelve a armar cuando el cliente cambia algo)
     // la melamina sigue a la del editor (melamina_inicial) salvo que el cliente haya elegido otra después de la
     // última publicación (melamina_propia); mover un mueble o elegir la cubierta no la fija
     melamina: (proyecto.seleccion?.melamina_propia && proyecto.seleccion.melamina) || proyecto.opciones?.melamina_inicial || proyecto.seleccion?.melamina || melaminas.find((m) => m.tipo === 'madera' && !bloqueadas.has(m.id))?.id || melaminas.find((m) => !bloqueadas.has(m.id))?.id || '',
@@ -75,9 +76,11 @@ export async function startApp(api, cargador = {}) {
     // muebles que el cliente quiere cotizar (vacío = todos); si ya aprobó, los aprobados
     modulos: [...(proyecto.aprobacion?.modulos || proyecto.seleccion?.modulos || [])],
     esquineros: { ...(proyecto.seleccion?.esquineros || {}) }, // tipo de esquina elegido en cada esquinero
+    repisas: { ...(proyecto.seleccion?.repisas || {}) }, // repisas por sección: { 'idMueble|col|fila': cantidad }
     cubiertas_mueble: { ...(proyecto.seleccion?.cubiertas_mueble || {}) }, // cubierta elegida solo para un mueble: { idMódulo: idCubierta }
     ...(proyecto.seleccion?.union_cubierta ? { union_cubierta: proyecto.seleccion.union_cubierta } : {}), // unión del rincón de la cubierta
-  };
+  });
+  const sel = armarSel(proyecto);
   // modulos: los muebles elegidos para cotizar (vacío = todos); los demás no se dibujan
   const resolved = () => ({ melamina: byId(melaminas, sel.melamina), tirador: byId(tiradores, sel.tirador), cubierta: byId(cubiertas, sel.cubierta), cubiertas, cubierta_propia: !!sel.cubierta_propia, cubiertas_mueble: sel.cubiertas_mueble, borde: byId(bordes, sel.borde), materiales: sel.materiales, modulos: sel.modulos });
   const aprobado = () => !!proyecto.aprobacion;
@@ -101,6 +104,16 @@ export async function startApp(api, cargador = {}) {
   document.querySelector('[data-tool="solo"]')?.setAttribute('aria-pressed', String(scene.soloMuebles));
   $('#ploading').remove();
   avanza(80);
+  // Estudio (dueño, 2026-12-09): borrador del editor, luz y sombra y publicación; solo con la sesión del estudio
+  if (isOwner) import('./estudio-panel.js').then((m) => m.iniciarPanelEstudio({ api, proyecto, refrescar: () => scene.setProject(proyecto, resolved(), catalogo), caja: $('#pestudio'), cotizacion: () => lastQuote,
+    piezas: () => sel.materiales,
+    insumosCaja: $('#pinsumos'), foco: () => scene.foco, recotizar: () => schedule(),
+    suave: () => scene.update(resolved()), // repinta sin mover la cámara (luces)
+    materiales: { melaminas: melaminas.filter((m) => !bloqueadas.has(m.id)), cubiertas: cubiertas.filter((c) => !c.no_disponible), actual: () => ({ melamina: proyecto.opciones?.melamina_inicial || sel.melamina }),
+      // melamina o cubierta con la que parte el cliente (si él ya eligió otra, la suya manda)
+      aplicar: (que, id) => { proyecto.opciones = { ...(proyecto.opciones || {}), [que === 'melamina' ? 'melamina_inicial' : 'cubierta_inicial']: id };
+        if (que === 'melamina' && !sel.melamina_propia && id) sel.melamina = id; if (que === 'cubierta' && !sel.cubierta_propia && id) sel.cubierta = id;
+        scene.update(resolved()); schedule(); } } })).catch((e) => console.warn('Panel del estudio', e));
 
   // ----- listas de opciones
   const tipos = [['*', 'Todas'], ['madera', 'Maderas'], ['unicolor', 'Unicolor'], ['fantasia', 'Fantasía']]
@@ -371,7 +384,9 @@ export async function startApp(api, cargador = {}) {
     totales.forEach((n) => n.classList.add('loading'));
     try {
       const esq = esquineroFoco(); // con un esquinero enfocado, también el precio de su esquina completa por tipo
-      lastQuote = await api.cotizar(sel, esq ? { esquina: esq } : {});
+      // el estudio manda los insumos propios de cada mueble tal como están en pantalla (el precio se ve al instante, sin esperar el guardado)
+      const ins = isOwner ? { insumos: Object.fromEntries((proyecto.modulos || []).filter((m) => m?.id).map((m) => [m.id, m.insumos_extra || []])) } : {};
+      lastQuote = await api.cotizar(sel, { ...(esq ? { esquina: esq } : {}), ...ins });
       ['#ptotalhdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.total); });
       ['#panticipohdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.anticipo); });
       pintarMuebles(lastQuote);
@@ -712,8 +727,30 @@ export async function startApp(api, cargador = {}) {
       <div class="pfoco-btns">${ops.map((s) => `<button type="button" data-esq-tipo="${esc(s)}" aria-pressed="${s === actual}"${fijo ? ' disabled' : ''}>${esc(SOLUCIONES[s]?.nombre || s)}${precios[s] ? `<br><span class="mono">${clp(precios[s])}</span>` : ''}</button>`).join('')}</div>
       ${ayuda ? `<p class="small muted" style="margin:4px 0 8px">${esc(ayuda)}.</p>` : ''}`;
   }
+  // Repisas del mueble enfocado (dueño, 2026-12-10): − n + por sección; solo las que el proyecto sabe cobrar
+  // (repisas_opciones, y las del tipo de esquina elegido). Agregar sube el precio; quitar no descuenta.
+  function repisasPosibles() {
+    const out = { ...(proyecto.repisas_opciones || {}) };
+    for (const [id, sol] of Object.entries(sel.esquineros || {})) {
+      const v = proyecto.esquineros_variantes?.[id]?.[sol]; if (!v) continue;
+      const ids = new Set([...v.modulos.map((m) => m.id), ...(v.quitados || [])]);
+      for (const k of Object.keys(out)) if (ids.has(k.split('|')[0])) delete out[k];
+      Object.assign(out, v.repisas || {});
+    }
+    return out;
+  }
+  function repisasFoco(ids) {
+    const posibles = repisasPosibles(), mods = scene.modulos().filter((m) => ids.includes(m.id)), fijo = aprobado() && !isOwner;
+    const filas = mods.flatMap((m) => repisasEditables(m).filter((s) => posibles[s.key]).map((s) => ({ ...s, ...posibles[s.key], mueble: m.id === ids[0] ? '' : `${m.nombre} · ` })));
+    if (!filas.length) return '';
+    return `<div class="prep"><p class="small" style="margin:8px 0 4px"><b>Repisas</b> <span class="muted">· cada repisa extra suma al precio</span></p>${filas.map((f) => {
+      const n = sel.repisas?.[f.key] ?? f.base, boton = (v, signo, que, no) => `<button type="button" data-rep="${esc(f.key)}" data-n="${v}" data-base="${f.base}" aria-label="${que} una repisa"${no || fijo ? ' disabled' : ''}>${signo}</button>`;
+      return `<div class="prep-fila"><span class="small">${esc(f.mueble + f.nombre)}</span>${boton(n - 1, '−', 'Quitar', n <= 0)}<b class="mono" aria-live="polite">${n}</b>${boton(n + 1, '+', 'Agregar', n >= f.max)}</div>`;
+    }).join('')}</div>`;
+  }
   // Panel del mueble enfocado: nombre, precio, abrir y cerrar, y volver a la vista general
   function mostrarFoco() {
+    document.dispatchEvent(new Event('dm-foco')); // el estudio sigue el mueble enfocado (pestaña de insumos)
     const box = $('#pfoco'); if (!box) return;
     const id = scene.foco;
     box.hidden = !id; if (!id) { box.innerHTML = ''; return; }
@@ -723,6 +760,7 @@ export async function startApp(api, cargador = {}) {
     box.innerHTML = `<div class="pfoco-cab"><b>${esc(scene.nombreFoco() || 'Mueble')}</b>${q && !conTipos ? `<span class="mono">${q.por_confirmar ? 'desde ' : ''}${clp(q.precio)}</span>` : ''}</div>
       ${entero}<p class="small muted" style="margin:0">Toca una puerta o un cajón para abrirlo o cerrarlo. Para cambiar el color de una pieza, tócala o arrastra un color encima.</p>
       ${tiposEsquina(id)}
+      ${repisasFoco(q ? [q.id, ...(q.con || [])] : [id])}
       <div class="pfoco-btns">${partes.length
         ? partes.map((p) => `<button type="button" data-foco="${esc(p.key)}" aria-pressed="${abiertos.includes(p.key)}">${esc(p.nombre)}</button>`).join('')
         : '<button type="button" data-foco-todo="1">Abrir todo</button><button type="button" data-foco-todo="0">Cerrar todo</button>'}</div>
@@ -737,6 +775,12 @@ export async function startApp(api, cargador = {}) {
       scene.update(sel); if (b.dataset.esqTipo === '1') scene.enfocar(id); // la puerta giratoria gira sola al enfocarla
       pintarMedidas(); // las medidas de los muebles reacomodados
       mostrarFoco(); schedule(); return;
+    }
+    if (b.dataset.rep) {
+      const key = b.dataset.rep, n = +b.dataset.n, rep = { ...(sel.repisas || {}) };
+      if (n === +b.dataset.base) delete rep[key]; else rep[key] = n;
+      sel.repisas = rep; proyecto.seleccion = { ...(proyecto.seleccion || {}), repisas: rep }; // las herramientas del estudio leen de aquí
+      scene.update(sel); mostrarFoco(); schedule(); return;
     }
     if (b.dataset.focoTodo != null) { avisoApertura(scene.todos(b.dataset.focoTodo === '1')); mostrarFoco(); return; }
     if (b.dataset.foco) { const k = b.dataset.foco; if (k === 'vueltaA' || k === 'vueltaB') scene.alternar(null, k.slice(-1)); else avisoApertura(scene.alternar(k)); mostrarFoco(); }
@@ -916,6 +960,24 @@ export async function startApp(api, cargador = {}) {
     if (ap) status(`Aprobado el ${new Date(ap.fecha).toLocaleDateString('es-CL')} · Total ${clp(ap.total)} · Anticipo ${clp(ap.anticipo)}${ap.modulos?.length ? ` · ${ap.modulos.length} mueble${ap.modulos.length > 1 ? 's' : ''}` : ''}.`);
   }
   paintApproval();
+
+  // Lo que el cliente cambia en su portal se aplica de inmediato en la vista del estudio (dueño, 2026-12-09): cada 20 s se
+  // vuelve a leer su elección y se actualizan el modelo y el precio; los paneles se ven al día al recargar.
+  if (isOwner) {
+    let ultima = JSON.stringify(proyecto.seleccion || null);
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const d = await api.proyecto(), f = JSON.stringify(d.seleccion || null);
+        if (f === ultima) return;
+        ultima = f; proyecto.seleccion = d.seleccion; proyecto.aprobacion = d.aprobacion;
+        for (const k of Object.keys(sel)) delete sel[k];
+        Object.assign(sel, armarSel(proyecto));
+        scene.update(resolved()); schedule();
+        status('El cliente cambió su elección: ya se actualizó el modelo y el precio. Recarga la página para ver los paneles al día.');
+      } catch { /* sin conexión: se reintenta */ }
+    }, 10000);
+  }
 
   if (api.mode === 'demo' && location.hostname === 'localhost') import('./ajuste-veta.js').then((m) => m.panelAjusteVeta(proyecto.modulos)).catch(() => {}); // perillas de escala de la veta: solo estudio local
   if (api.mode === 'demo') {

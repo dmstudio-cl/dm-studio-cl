@@ -4,6 +4,7 @@
 import { crearEscenario } from '../css3d/motor.js';
 import { dibujar, limites, tiradoresCliente, espacioPortal, huella, muros } from '../editor/modelo.js';
 import { geoEsquinero, animarGiro, vueltaGiro, partesInterior } from '../editor/esquinero.js';
+import { aplicarRepisas } from '../editor/repisas.js';
 import { matsColores, fondoCub } from '../editor/colores.js';
 import { fisicaDe } from '../editor/fisica.js';
 import { SOL, solDeMuro, MATS_LAMINA, usarLamina } from '../css3d/lamina.js';
@@ -71,7 +72,7 @@ export function createScene(el) {
     return {
       espacio: espacioPortal(proyecto.espacio),
       objetos: solo ? [] : proyecto.objetos || [], // «Solo muebles»: sin electrodomésticos ni referencias
-      modulos: conVariantes(proyecto.modulos || [], s).map((m, i) => ({ m, i })).filter(({ m, i }) => !(solo && m.artefacto) && visible(m, i)).map(({ m, i }) => ({
+      modulos: aplicarRepisas(conVariantes(proyecto.modulos || [], s).map((m, i) => (m.id ? m : { ...m, id: `m${i}` })), s.repisas).map((m, i) => ({ m, i })).filter(({ m, i }) => !(solo && m.artefacto) && visible(m, i)).map(({ m, i }) => ({
         ...m, id: m.id || `m${i}`,
         ...(solo ? { artefactos: [] } : {}), // sin encimeras ni lavaplatos de referencia
         // materiales por pieza: los del estudio y encima los que eligió el cliente ("idMódulo|pieza")

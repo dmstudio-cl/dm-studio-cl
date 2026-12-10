@@ -713,3 +713,8 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-izq .ed-campo.ancho2 { grid-column: 1 / -1; }
 .ed-izq .ed-sec img, .ed-izq .ed-sec svg, .ed-izq .ed-sec canvas, .ed-izq .ed-sec select, .ed-izq .ed-sec input[type="text"], .ed-izq .ed-sec input[type="number"] { max-width: 100%; }
 @media (max-width: 1000px) { .ed-sec-asa { display: none; } }
+
+/* Accesos del administrador (barra superior) */
+.ed-entorno { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+.ed-entorno a, .ed-entorno span { font-size: .75rem; line-height: 1; padding: 6px 10px; border-radius: 999px; color: inherit; text-decoration: none; white-space: nowrap; }
+.ed-entorno a:hover, .ed-entorno span[aria-current="page"] { background: #5a0101; color: #ece7dd; }

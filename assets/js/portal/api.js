@@ -61,7 +61,9 @@ export function demoApi() {
       // [estudio local] el muestrario de melaminas (67 puertas) va como un módulo más de la muralla de la demo
       if (location.hostname === 'localhost' && !new URLSearchParams(location.search).get('modelo')) { const mu = await fetch(`${window.DM.base}/prueba-three/muestrario.json`).then((r) => r.json()).catch(() => null); const mm = mu?.modulos?.[0]; if (mm) p.modulos = [...(p.modulos || []), { ...mm, x: 360, z: 17, rotacion: '270' }]; }
       const st = dread();
-      return { ...p, seleccion: st.seleccion || p.seleccion, aprobacion: st.aprobacion || null };
+      const { repisasEditables } = await import('../editor/repisas.js');
+      const repisas_opciones = Object.fromEntries((p.modulos || []).flatMap((m, i) => repisasEditables({ ...m, id: m.id || `m${i}` })).map((s) => [s.key, { base: s.base, max: s.max }]));
+      return { ...p, repisas_opciones, seleccion: st.seleccion || p.seleccion, aprobacion: st.aprobacion || null };
     },
     // Precio ficticio solo para mostrar la interfaz (por mueble, repartido por tamaño; al elegir solo algunos, un
     // recargo simula las planchas enteras). El real lo calcula el Worker con los costos privados.
@@ -76,9 +78,15 @@ export function demoApi() {
       const extras = 90000, pt = mods.reduce((s, m) => s + m.peso, 0) || 1, todos = mods.map((m) => m.id);
       const elegidos = sel?.modulos?.length ? sel.modulos.filter((id) => todos.includes(id)) : todos;
       const parcial = elegidos.length < todos.length;
+      // repisas agregadas (ficticio: $9.000 c/u; quitar no descuenta)
+      const extra = {};
+      for (const [k, n] of Object.entries(sel?.repisas || {})) {
+        const id = k.split('|')[0], { repisasEditables } = await import('../editor/repisas.js'), m = crudos.find((x) => x.id === id);
+        const s = repisasEditables(m).find((x) => x.key === k); if (s && n > s.base) extra[id] = (extra[id] || 0) + (Math.min(n, s.max) - s.base) * 9000;
+      }
       const modulos = mods.map((m) => {
         const incluido = elegidos.includes(m.id);
-        return { id: m.id, nombre: m.nombre, incluido, ...(m.con ? { con: m.con } : {}), precio: Math.round((base - extras) * m.peso / pt * (incluido && parcial ? 1.15 : 1) / 10) * 10 };
+        return { id: m.id, nombre: m.nombre, incluido, ...(m.con ? { con: m.con } : {}), precio: Math.round((base - extras) * m.peso / pt * (incluido && parcial ? 1.15 : 1) / 10) * 10 + (extra[m.id] || 0) };
       });
       // despacho a la comuna de «Mis datos» con la tabla pública (igual que el Worker)
       demoD ||= fetch(`${window.DM.base}/assets/data/despacho.json`).then((r) => r.json()).catch(() => null);

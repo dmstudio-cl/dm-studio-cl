@@ -1,22 +1,32 @@
-<!-- Accesos rápidos entre las herramientas del estudio (abajo a la izquierda, sobre Decap). -->
-<nav class="dm-accesos" aria-label="Herramientas del estudio">
-  <a href="{{ '/admin/' | relative_url }}">Sitio</a>
-  <a href="{{ '/admin/proyectos/' | relative_url }}">Proyectos de clientes</a>
-  <a href="{{ '/admin/editor/' | relative_url }}">Editor de modelos</a>
-  <a href="{{ '/proyectos/#estudio' | relative_url }}" title="Portal en modo estudio: precio por mueble, materiales, despacho y ganancia en mano de obra">Cotizaciones y costos</a>
-</nav>
+<!-- Barra superior del administrador, al lado del logo (igual que en el editor y el estudio). Decap queda debajo. -->
+<header class="dm-barra">
+  <a class="dm-marca" href="{{ '/admin/' | relative_url }}">
+    <img src="{{ '/assets/img/marca/logo-192.webp' | relative_url }}" alt="DM Studio" width="28" height="28">
+  </a>
+  <nav class="dm-accesos" aria-label="Mi entorno de administrador">
+    <a href="{{ '/admin/' | relative_url }}">Sitio</a>
+    <a href="{{ '/admin/proyectos/' | relative_url }}">Proyectos</a>
+    <a href="{{ '/admin/editor/' | relative_url }}">Editor</a>
+    <a href="{{ '/proyectos/#estudio' | relative_url }}" title="Portal en modo estudio: modelo renderizado, materiales, precios, costos y publicación">Estudio</a>
+  </nav>
+</header>
 <style>
-  .dm-accesos { position: fixed; left: 12px; bottom: 12px; z-index: 9999; display: flex; gap: 4px; padding: 4px; border-radius: 999px;
-    background: #0b0b0d; box-shadow: 0 6px 24px rgba(0,0,0,.25); font: 500 12px/1 system-ui, sans-serif; }
-  .dm-accesos a { color: #ece7dd; text-decoration: none; padding: 8px 12px; border-radius: 999px; }
-  .dm-accesos a:hover { background: #5a0101; }
+  .dm-barra { position: fixed; top: 0; left: 0; right: 0; height: 48px; z-index: 9999; display: flex; align-items: center; gap: 14px; padding: 0 12px;
+    background: #0b0b0d; font: 500 12px/1 system-ui, sans-serif; }
+  .dm-marca img { display: block; border-radius: 50%; }
+  .dm-accesos { display: flex; gap: 2px; padding: 2px; border: 1px solid rgba(236,231,221,.18); border-radius: 999px; }
+  .dm-accesos a { color: #ece7dd; text-decoration: none; padding: 7px 12px; border-radius: 999px; white-space: nowrap; }
+  .dm-accesos a:hover, .dm-accesos a[aria-current="page"] { background: #5a0101; }
+  /* Decap vive en #nc-root: se corre hacia abajo y hace él su propio desplazamiento, así sus barras no quedan tapadas */
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  #nc-root { position: relative; transform: translateZ(0); margin-top: 48px; height: calc(100% - 48px); overflow: auto; }
 </style>
 <script>
   // Marca la herramienta actual
   (function () {
     var aqui = location.pathname.replace(/\/+$/, '/');
     document.querySelectorAll('.dm-accesos a').forEach(function (a) {
-      if (new URL(a.href).pathname === aqui) { a.style.background = '#5a0101'; a.setAttribute('aria-current', 'page'); }
+      if (new URL(a.href).pathname === aqui && !new URL(a.href).hash) a.setAttribute('aria-current', 'page');
     });
   })();
 </script>
