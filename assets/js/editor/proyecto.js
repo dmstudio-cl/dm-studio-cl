@@ -79,10 +79,12 @@ export function conBorrador(raw) {
   for (const k of CLAVES_BORRADOR) { if (!borrador || !(k in borrador)) continue; if (borrador[k] === null) delete r[k]; else r[k] = borrador[k]; }
   return r;
 }
+// Un proyecto con borrador puede pesar más de 500 KB: ahí se guarda sin sangría (la mitad), que el Worker lee más rápido.
+const textoProyecto = (raw) => { const t = JSON.stringify(raw, null, 2); return (t.length > 400e3 ? JSON.stringify(raw) : t) + '\n'; };
 export async function escribirProyecto(id, raw, sha, mensaje) {
   const r = await gh(`contents/proyectos/${encodeURIComponent(id)}.json`, {
     method: 'PUT',
-    body: JSON.stringify({ message: mensaje, content: b64enc(JSON.stringify(raw, null, 2) + '\n'), sha, branch: 'main' }),
+    body: JSON.stringify({ message: mensaje, content: b64enc(textoProyecto(raw)), sha, branch: 'main' }),
   });
   return { sha: r.content.sha, commit: r.commit.sha.slice(0, 7) };
 }
