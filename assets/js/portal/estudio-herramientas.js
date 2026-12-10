@@ -7,7 +7,7 @@ import { descargarImperial, skuDe } from '../editor/imperial.js';
 import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos, estadoTapacanto } from '../editor/tapacantos.js';
 import { gastosQueFaltan } from '../editor/insumos.js';
 import { cantosPorColor } from '../editor/despiece.js';
-import { planoHTML } from '../editor/plano.js';
+import { laminasHTML } from '../editor/laminas.js';
 import { uid } from '../editor/modelo.js';
 import { aplicarRepisas } from '../editor/repisas.js';
 
@@ -58,16 +58,16 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje }) {
     w.document.close(); w.focus(); setTimeout(() => w.print(), 400);
   }
 
+  // Láminas de taller (dueño, 2026-12-10): la ventana se abre al toque (si no, el navegador la bloquea) y se llena después
   async function plano() {
-    const { modelo } = await cargar();
-    const doc = planoHTML(modelo, { titulo: `Plano técnico · ${proyecto.titulo}` });
-    ventana('Plano técnico', doc, `
-      .plano-cab h2 { margin: 0 0 2px; } .plano-cab p { margin: 0 0 16px; color: #555; font-size: 13px; }
-      .plano-mueble { margin: 0 0 26px; page-break-inside: avoid; } .plano-mueble h3 { margin: 0 0 6px; font-size: 15px; } .plano-mueble small { color: #666; font-weight: 400; }
-      .plano-svg { width: 100%; max-height: 640px; height: auto; } .plano-svg .pieza { fill: #f4f1ea; stroke: #222; stroke-width: .6; } .plano-svg .zocalo { fill: #ddd6c8; stroke: #222; stroke-width: .5; }
-      .plano-svg .frente { fill: none; stroke: #444; stroke-width: .5; } .plano-svg .div { stroke: #222; stroke-width: .8; } .plano-svg .muro { stroke: #222; stroke-width: 3; stroke-linecap: square; }
-      .plano-svg .mueble { fill: #f4f1ea; stroke: #333; stroke-width: .8; } .plano-svg .et { font: 4px system-ui, sans-serif; fill: #333; } .plano-svg .et.chico { font-size: 3.2px; fill: #777; }
-      .plano-svg .cota line { stroke: #b4322e; stroke-width: .4; } .plano-svg .cota text { font: 3.6px system-ui, sans-serif; fill: #b4322e; }`);
+    const w = window.open('', '_blank'); if (!w) { mensaje('Permite las ventanas emergentes para imprimir.'); return; }
+    w.document.write('<!doctype html><meta charset="utf-8"><title>Láminas de taller</title><p style="font:15px system-ui;margin:24px">Dibujando las láminas… puede tardar unos segundos.</p>');
+    try {
+      const { modelo, cfg } = await cargar(), P = await modulos();
+      P.aplicarCliente(modelo, proyecto.seleccion); // con la melamina y los colores que eligió el cliente
+      const html = await laminasHTML(modelo, { titulo: proyecto.titulo, version: proyecto.version, cfg });
+      w.document.open(); w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 800);
+    } catch (err) { w.close(); throw err; }
   }
 
   // Excel para el optimizador de Imperial, uno por melamina (el SKU de la plancha y del tapacanto salen de la configuración de precios)

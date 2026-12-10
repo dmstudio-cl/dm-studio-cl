@@ -44,7 +44,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       <div class="pe-botones">
         <button type="button" class="btn" data-her="pdf" title="Desglose de materiales para imprimir o guardar como PDF">PDF de materiales</button>
         <button type="button" class="btn" data-her="imperial" title="Excel de cortes para el optimizador de Imperial">Cortes para Imperial</button>
-        <button type="button" class="btn" data-her="plano" title="Plano técnico con cotas">Plano técnico</button>
+        <button type="button" class="btn" data-her="plano" title="Láminas de taller: planta, isométrica, recorrido, fichas y piezas">Láminas de taller</button>
         <button type="button" class="btn" data-her="tiempo" title="Cambios del proyecto en el tiempo">Línea de tiempo</button>
       </div>
       <div class="pe-botones">
