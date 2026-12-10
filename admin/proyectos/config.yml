@@ -443,6 +443,19 @@ collections:
               - { label: Anclajes a muro (CLP por bolsa), name: anclaje_bolsa, widget: number, value_type: int, required: false, default: 4990, hint: "Se cobran bolsas enteras: el total de anclajes del proyecto, redondeado hacia arriba" }
               - { label: Anclajes que trae la bolsa, name: anclajes_por_bolsa, widget: number, value_type: int, required: false, default: 10 }
               - { label: Un anclaje cada cuántos cm de mueble aéreo, name: anclaje_cada_cm, widget: number, value_type: int, required: false, default: 40 }
+              - { label: Tinte para madera (CLP por litro), name: tinta_litro, widget: number, value_type: int, required: false, hint: "Sobre el pino. Se cobran litros enteros por color. Vacío = el valor de partida del estudio" }
+              - { label: Rendimiento del tinte (m² por litro y mano), name: tinta_m2_litro, widget: number, value_type: float, required: false }
+              - { label: Manos de tinte, name: tinta_manos, widget: number, value_type: int, required: false }
+              - { label: Sellador (CLP por litro), name: sellador_litro, widget: number, value_type: int, required: false, hint: "Va sobre lo teñido" }
+              - { label: Rendimiento del sellador (m² por litro y mano), name: sellador_m2_litro, widget: number, value_type: float, required: false }
+              - { label: Manos de sellador, name: sellador_manos, widget: number, value_type: int, required: false }
+              - { label: Pintura acrílica de color (CLP por envase), name: pintura_envase, widget: number, value_type: int, required: false }
+              - { label: Litros que trae ese envase, name: pintura_envase_litros, widget: number, value_type: float, required: false }
+              - { label: Látex blanco (CLP por tineta o envase), name: pintura_blanca_envase, widget: number, value_type: int, required: false }
+              - { label: Litros que trae el envase de látex blanco, name: pintura_blanca_litros, widget: number, value_type: float, required: false, hint: "4 galones = 15,14 litros" }
+              - { label: Rendimiento del látex blanco (m² por litro y mano), name: pintura_blanca_m2_litro, widget: number, value_type: float, required: false }
+              - { label: Rendimiento de la acrílica de color (m² por litro y mano), name: pintura_m2_litro, widget: number, value_type: float, required: false, hint: "Esmalte al agua acrílico: 9 a 11. Vacío = 9" }
+              - { label: Manos de pintura, name: pintura_manos, widget: number, value_type: int, required: false }
               - { label: Merma de tableros (%), name: merma, widget: number, value_type: float, default: 0.1, required: false, hint: "0.1 = 10% extra por cortes" }
               - label: Productos en las tiendas (actualizan los precios de herrajes)
                 name: productos

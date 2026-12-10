@@ -22,7 +22,7 @@ export function bloquePiezas(m, piezas, ayuda) {
   const filas = [...grupos.values()].map(({ p, n }) => {
     const clave = claveDePieza(p.k), tablero = p.tipo === 'tablero', ch = p.tipo === 'cholguan', pino = p.tipo === 'pino';
     const mid = ch ? String(p.material).replace('cholguan:', '') : p.material;
-    const nombreMat = pino ? 'Pino tapa' : `${ch ? 'Cholguán ' : ''}${ayuda.nombre(mid)}`;
+    const nombreMat = pino ? (p.color ? `Pino · ${ayuda.nombre(p.color)}` : 'Pino tapa') : `${ch ? 'Cholguán ' : ''}${ayuda.nombre(mid)}`;
     const medida = `${cm(p.ancho)} × ${cm(p.alto)} cm`;
     const corte = p.corte && (Math.abs(p.corte.ancho - p.ancho) > .01 || Math.abs(p.corte.alto - p.alto) > .01) ? `corte ${cm(p.corte.ancho)} × ${cm(p.corte.alto)}` : '';
     const bordes = tablero ? bordesPieza(m, p, ayuda.general) : null;
@@ -31,7 +31,7 @@ export function bloquePiezas(m, piezas, ayuda) {
     const dib = bordes ? `<div class="ed-pz-cantos">${canto(bordes[0], 't')}${canto(bordes[1], 'b')}${canto(bordes[2], 'l')}${canto(bordes[3], 'r')}</div>` : '';
     const medidas = admiteRecorte(clave) ? `<div class="ed-pz-med">${['ancho', 'alto'].map((e) => `<label>${e === 'alto' && planoPieza(m, p) === 'xz' ? 'fondo' : e}<input type="number" step="0.1" min="2" value="${Math.round(p[e] * 10) / 10}" data-pzd="${e}" data-pzk="${esc(clave)}" data-antes="${p[e]}"></label>`).join('')}</div>` : '';
     return `<li class="ed-pz${ayuda.elegida === clave ? ' sel' : ''}">
-      <button type="button" class="ed-pz-mat" data-pzm="${esc(clave)}" title="Cambiar el material"><i class="ed-esfera" style="${ayuda.esfera(pino ? 'color:#c8a878' : mid)}"></i></button>
+      <button type="button" class="ed-pz-mat" data-pzm="${esc(clave)}" title="Cambiar el material"><i class="ed-esfera" style="${ayuda.esfera(pino ? p.color || 'color:#c8a878' : mid)}"></i></button>
       <div class="ed-pz-txt" data-pzs="${esc(p.k)}"><b>${n > 1 ? `${n} × ` : ''}${esc(corto(p.nombre))}${p.hoja != null && n === 1 ? ` ${p.hoja + 1}` : ''}</b>
         <span>${medida}</span>${corte ? `<small>${corte}</small>` : ''}<small>${esc(nombreMat)}</small></div>
       ${dib}${medidas}</li>`;

@@ -10,6 +10,7 @@ import { OBJETOS } from './objetos.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
 import { PALETA, colorDe, matsColores, aMelamina, sinColoresViejos, BLANCA, RETIRADAS, fondoCub } from './colores.js';
 import { resumenInsumos, gastosQueFaltan } from './insumos.js';
+import { crearCubo } from './cubo.js';
 import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, unionesL, zocaloL, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
 import { iniciarExtrusion } from './extruir3d.js';
@@ -24,7 +25,7 @@ import { crearReferencias } from './referencia.js';
 import { PLANTILLAS, ETIQUETAS, generar, parametrosIniciales, leerPlantilla, CERO_OK, SELECTS } from './plantillas.js';
 import { unirModulos } from './unir.js';
 import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
-import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, textoCambios } from './proyecto.js';
+import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, incorporada, soloNuevo, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
 import { revisarRecorrido } from './recorrido.js';
 import { revisarModulo, textoFalla } from './fisica.js';
@@ -342,13 +343,13 @@ function conCliente(mv) {
   return { ...mv, modulos: mv.modulos.map((m) => (m.artefacto || !m.tiradores?.length ? m : { ...m, tiradores: tiradoresCliente(m, tir) })) };
 }
 // Aviso con botón cuando el cliente cambia materiales con el editor abierto
-function avisoCliente(c, s) {
+function avisoCliente(c, s, cli) {
   document.querySelector('.ed-cliente-aviso')?.remove();
   const b = document.createElement('div');
   b.className = 'ed-version ed-cliente-aviso';
   b.innerHTML = `El cliente cambió en su portal: ${esc(textoCambios(c))}. <button data-si>Aplicar</button><button data-no class="sec">Ahora no</button>`;
   b.addEventListener('click', (e) => {
-    if (e.target.closest('[data-si]')) { cambiar((d) => aplicarCliente(d, s)); aviso('Apliqué lo que eligió el cliente (Ctrl+Z deshace).'); }
+    if (e.target.closest('[data-si]')) { cambiar((d) => aplicarCliente(d, s)); cli.base = cli.firma; aviso('Apliqué lo que eligió el cliente (Ctrl+Z deshace).'); }
     if (e.target.closest('button')) b.remove();
   });
   document.body.append(b);
@@ -357,7 +358,13 @@ function avisoCliente(c, s) {
 // Un material es una melamina del catálogo (su id) o un color ('color:#rrggbb'). Se guarda en m.materiales[pieza].
 // Colores: solo referencia visual (dueño, 2026-11-30). Los tableros se eligen entre las melaminas con plancha.
 const BASICOS = [['color:#a97d4d', 'Madera natural'], ['color:#6b4a2e', 'Madera oscura']];
-const NOMBRES_COLOR = { 'color:#f2f0eb': 'Blanco', 'color:#d9d6cf': 'Hueso', 'color:#8d8a85': 'Gris', 'color:#3a3836': 'Gris grafito', 'color:#1d1c1b': 'Negro', 'color:#b4b7b9': 'Aluminio', ...Object.fromEntries(BASICOS) };
+// Pinturas y tintes (dueño, 2026-12-10): pintura acrílica en los tonos de las melaminas lisas y tinte en los de las
+// maderas, con el mismo nombre. Una sola por nombre; las blancas retiradas no van (queda el blanco de la Clásica).
+const unaPorNombre = (xs) => [...new Map(xs.map((x) => [x.nombre, x])).values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+const tono = (x) => [`color:${x.hex.toLowerCase()}`, x.nombre];
+const PINTURAS_TONOS = [['color:#f4f2ee', 'Blanco'], ...unaPorNombre(MEL.filter((x) => x.tipo === 'unicolor' && !RETIRADAS.has(x.id))).map(tono)];
+const TINTES_TONOS = unaPorNombre(MEL.filter((x) => x.tipo === 'madera')).map(tono);
+const NOMBRES_COLOR = { ...Object.fromEntries([...PINTURAS_TONOS.map(([id, n]) => [id, `Pintura ${n}`]), ...TINTES_TONOS.map(([id, n]) => [id, `Tinte ${n}`])]), 'color:#f2f0eb': 'Blanco', 'color:#d9d6cf': 'Hueso', 'color:#8d8a85': 'Gris', 'color:#3a3836': 'Gris grafito', 'color:#1d1c1b': 'Negro', 'color:#b4b7b9': 'Aluminio', ...Object.fromEntries(BASICOS) };
 // Melaminas que se pueden elegir: las que tienen plancha en la Configuración de precios (sin plancha = sin stock, no se
 // muestran). Sin la sesión de GitHub no se sabe: se muestran todas. Lo que el modelo ya usa no desaparece.
 let conPlancha = null;
@@ -618,10 +625,12 @@ function elegirMaterialPieza(ev, m, clave) {
   div.className = 'ed-popmat ed-popgrid';
   const bola = ([mid, n]) => `<button type="button" data-mid="${esc(mid)}" title="${esc(n)}" aria-label="${esc(n)}"><i class="ed-esfera" style="${esfera(mid)}"></i></button>`;
   const titulo = canto ? `Tapacanto ${NOMBRE_BORDE[clave.split('|canto:')[1]]}` : cara ? `Zócalo, ${z.nombres[cara]}` : zoc ? 'Color del pino del zócalo' : 'Material de la pieza';
-  const colores = zoc && !cara ? BASICOS : enVenta().map((x) => [x.id, x.nombre]);
+  const soloPino = zoc && !cara, pinoSop = /^soporte_(atras|anclaje)$/.test(clave); // piezas de pino: también se pintan o tiñen
+  const colores = soloPino ? BASICOS : enVenta().map((x) => [x.id, x.nombre]);
   div.innerHTML = `<p><span><b>${esc(titulo)}</b> · ${esc(m.nombre)}</span></p>
     ${!canto && admiteCholguan(m, clave) && listaCholguan.length ? `<small>Cholguán / Durolac · 3 mm</small><div class="ed-bolas">${listaCholguan.map((c) => bola([`durolac:${idCholguan(c.codigo)}`, nombreCholguan(c.codigo)])).join('')}</div><small>Melamina · 15 mm</small>` : ''}
     <div class="ed-bolas">${colores.map(bola).join('')}</div>
+    ${soloPino || pinoSop ? `<small>Pinturas</small><div class="ed-bolas">${PINTURAS_TONOS.map(bola).join('')}</div><small>Tintes</small><div class="ed-bolas">${TINTES_TONOS.map(bola).join('')}</div>` : ''}
     ${zoc && !cara ? '<p class="ed-ayuda">El pino solo se pinta. Para forrar una cara, elígela en «Caras del zócalo».</p>' : ''}
     ${propio ? `<button type="button" data-mid="">${canto ? 'Quitar este tapacanto' : cara ? 'Quitar la placa (queda el pino)' : zoc ? 'Pino sin pintar' : 'Volver al material general'}</button>` : ''}
     <button type="button" data-cerrar>Cancelar</button>`;
@@ -757,7 +766,7 @@ function aplicarMaterial(dest, mid) {
     return;
   }
   const m = modulo(dest.m); if (!m) return;
-  if (/color:/.test(mid) && dest.k !== 'cubierta') { aviso('Los colores son solo de referencia (pino, puertas y ventanas). Esta pieza se corta en tablero: elige una melamina.'); return; }
+  if (/color:/.test(mid) && dest.k !== 'cubierta' && !/^soporte_(atras|anclaje)$/.test(dest.k)) { aviso('Las pinturas y tintes van en la madera (zócalo y soportes de pino, puertas y ventanas). Esta pieza se corta en tablero: elige una melamina.'); return; }
   if (dest.k.includes('|canto:')) { // tapacanto en un borde (dueño, 2026-11-28)
     const color = mid.replace(/^liston:/, ''), lado = dest.k.split('|canto:')[1];
     cambiar(() => { m.materiales = { ...(m.materiales || {}), [dest.k]: color }; });
@@ -795,7 +804,7 @@ function pintarMateriales() {
       ${[...usados].map(([mid, n]) => `<div class="ed-mat-usado"><i class="ed-esfera" style="${esfera(mid)}"></i><span>${esc(nombreMaterial(mid))}<small>${n} pieza${n > 1 ? 's' : ''} con este material</small></span><button data-quitar-mat="${esc(mid)}" title="Volver al material general en esas piezas">Quitar</button></div>`).join('')}
     </div>
     <p class="ed-mat-ayuda" style="margin:12px 0 6px"><b>1. Elige el producto</b> · 2. Elige su color</p>
-    <div class="ed-productos" role="tablist">${[['melamina', 'Melamina', '15 y 18 mm'], ['durolac', 'Cholguán / Durolac', '3 mm'], ['colores', 'Pintura y colores', 'zócalo y detalles'], ['muros', 'Muros y suelo', 'la habitación'], ['cubiertas', 'Cubiertas', 'material de la cubierta']]
+    <div class="ed-productos" role="tablist">${[['melamina', 'Melamina', '15 y 18 mm'], ['durolac', 'Cholguán / Durolac', '3 mm'], ['colores', 'Pinturas y tintes', 'zócalo y detalles'], ['muros', 'Muros y suelo', 'la habitación'], ['cubiertas', 'Cubiertas', 'material de la cubierta']]
       .map(([id, n, d]) => `<button type="button" data-producto="${id}" aria-pressed="${matProducto === id}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
     ${matProducto === 'melamina' ? `<input type="search" id="mat-buscar" class="ed-mat-buscar" placeholder="Buscar color de melamina…" value="${esc(q)}">
     <label class="ed-check ed-mat-liston"><input type="checkbox" id="mat-liston"${matListon ? ' checked' : ''}> Aplicar como <b>listones</b> (panel ranurado, ej. el lado de las sillas de una isla)</label>
@@ -804,8 +813,12 @@ function pintarMateriales() {
     ${listaCholguan.length ? `<div class="ed-mat-grid">${listaCholguan.map((c) => tarjeta(`durolac:${idCholguan(c.codigo)}`, nombreCholguan(c.codigo), formatoCholguan(c.formato))).join('')}</div>`
       : `<p class="ed-mat-ayuda">${tokenGitHub() ? 'Cargando los colores de Durolac…' : 'Entra con GitHub para ver los colores de Durolac de la configuración de precios.'}</p>`}` : ''}
     ${matProducto === 'cubiertas' ? fichasCubiertas() : ''}
-    ${matProducto === 'colores' ? `<p class="ed-mat-ayuda">Solo de referencia: pintan el zócalo de pino, puertas y ventanas para ver cómo quedan. Los tableros se eligen en <b>Melamina</b>.</p>
+    ${matProducto === 'colores' ? `<p class="ed-mat-ayuda">Sobre las piezas de <b>pino</b> (zócalo y soportes traseros) la pintura o el tinte <b>se cobran</b>, por envases enteros. En puertas y ventanas son de referencia, igual que «Madera natural» y «Madera oscura». Los tableros se eligen en <b>Melamina</b>.</p>
     <div class="ed-mat-grid">${BASICOS.map(([mid, n]) => tarjeta(mid, n)).join('')}</div>
+    <div class="ed-mat-grupo">Pinturas · acrílica</div>
+    <div class="ed-mat-grid">${PINTURAS_TONOS.filter(([, n]) => filtra(n)).map(([mid, n]) => tarjeta(mid, n)).join('')}</div>
+    <div class="ed-mat-grupo">Tintes</div>
+    <div class="ed-mat-grid">${TINTES_TONOS.filter(([, n]) => filtra(n)).map(([mid, n]) => tarjeta(mid, n)).join('')}</div>
     <label class="ed-mat-color">Color específico <input type="color" id="mat-color" value="#b4322e"> <span class="ed-mat" data-mat="color:#b4322e" id="mat-color-muestra" style="padding:4px 8px"><i class="ed-esfera" style="width:26px;height:26px;${esfera('color:#b4322e')}"></i></span></label>` : ''}`;
   const acab = $('#mat-acab'); if (acab) { acab.hidden = matProducto !== 'muros'; if (!acab.hidden) pintarAcabTab(); }
 }
@@ -1830,6 +1843,7 @@ function ponerBisagra(m, fr, col, fila, v) {
 
 function render({ panel = true } = {}) {
   revisarCocina(); // antes de dibujar: la Planta usa la sugerencia
+  $('#btn-solo').setAttribute('aria-pressed', String(!!aislado));
   const panOn = vista === '3d' && !v34 ? RADIO_PAN : 0; if (panOn !== panActual) { panActual = panOn; st.panLimit(panOn); }
   const mv = modeloVista();
   if (v34 && (vista !== '3d' || !modulo(v34.id) || !geoEsquinero(modulo(v34.id)).sol)) salir34(false);
@@ -3906,6 +3920,13 @@ function verLado(m, lado) { // gira la cámara para mirar esa cara del mueble (p
   const [, ry] = st.angles, d = ((((obj - ry) % 360) + 540) % 360) - 180;
   st.view(-12, ry + d);
 }
+// Deja a la vista solo ese mueble (botón del panel y «Solo mueble» de la barra de vistas)
+function aislarMueble(m) {
+  aisladoG = false; aislado = m.id;
+  if (vista === 'planta') { pan2d.planta = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en Planta, para medir. Las soluciones se ponen en Frente o en 3D. Esc vuelve al proyecto.`); return; }
+  if (vista === 'frente') { pan2d.frente = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en el plano: divídelo y agrégale puertas, cajones o repisas. Esc vuelve al proyecto.`); return; }
+  render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo «${m.nombre}»: míralo desde sus 4 lados; Dividir | o Dividir — y clic en una puerta o cajón lo parte aquí mismo. Esc vuelve al proyecto.`); return;
+}
 function salirAislado() { aislado = null; aisladoG = false; if (herr.startsWith('div')) setHerr('sel'); render(); encuadrar(true); dibujarPlano(); estadoEl.textContent = ayuda(); }
 
 // Lo que pasó con el basal que ocupaba ese lado (vecinos.js)
@@ -4476,12 +4497,7 @@ function alClicPanel(e) {
   if (a === 'borrar-parte') { borrarParte(); return; }
   if (a === 'unir-costado') { const p = sel.p; cambiar(() => { delete m.partes[p]; if (!Object.keys(m.partes).length) delete m.partes; }); sel = { tipo: 'pieza', m: m.id, p }; render(); return; }
   if (a === 'aislar-grupo') { aisladoG = true; aislado = m.id; if (vista !== '3d') setVista('3d'); aislado = m.id; render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo el grupo «${m.grupo_nombre || 'Mueble en L'}»: toca cualquier mueble para editarlo. Esc vuelve al proyecto.`); return; }
-  if (a === 'aislar') {
-    aisladoG = false; aislado = m.id;
-    if (vista === 'planta') { pan2d.planta = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en Planta, para medir. Las soluciones se ponen en Frente o en 3D. Esc vuelve al proyecto.`); return; }
-    if (vista === 'frente') { pan2d.frente = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en el plano: divídelo y agrégale puertas, cajones o repisas. Esc vuelve al proyecto.`); return; }
-    render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo «${m.nombre}»: míralo desde sus 4 lados; Dividir | o Dividir — y clic en una puerta o cajón lo parte aquí mismo. Esc vuelve al proyecto.`); return;
-  }
+  if (a === 'aislar') { aislarMueble(m); return; }
   if (a === 'aislar-plano' || a === 'aislar-3d' || a === 'aislar-planta') { const id = aislado, v = a === 'aislar-plano' ? 'frente' : a === 'aislar-3d' ? '3d' : 'planta'; pan2d.frente = [0, 0]; pan2d.planta = [0, 0]; zoom = 1; setVista(v); aislado = id; render(); encuadrar(true); dibujarPlano(); if (v === '3d') verLado(m, 'frente'); return; }
   if (a === 'aislar-salir') { salirAislado(); return; }
   if (a === 'abrir-todo') { abrirTodoEd(); return; }
@@ -4680,6 +4696,14 @@ function ayuda() {
 function aviso(t) { estadoEl.textContent = t; }
 
 $$('[data-vista]').forEach((b) => b.addEventListener('click', () => setVista(b.dataset.vista)));
+// «Solo mueble» junto a las vistas (dueño, 2026-12-10): el mismo «Ver solo este mueble», siempre a mano; otro clic vuelve
+$('#btn-solo').addEventListener('click', () => {
+  if (aislado) { salirAislado(); return; }
+  const m = sel?.m && modulo(sel.m);
+  if (!m || m.artefacto) { aviso('Toca primero un mueble y después «Solo mueble».'); return; }
+  if (v34 || vista === 'inferior') setVista('3d');
+  aislarMueble(m);
+});
 $$('[data-herr]').forEach((b) => b.addEventListener('click', () => setHerr(b.dataset.herr)));
 $('#capas').addEventListener('change', (e) => {
   const c = e.target.dataset.capa; if (!c) return;
@@ -4884,6 +4908,10 @@ function abrirDespiece() {
       <tr><td>Bisagras de cierre suave</td><td class="num">${d.herrajes.bisagras} (${d.herrajes.bisagras_rectas || 0} rectas · ${d.herrajes.bisagras_semicurvas || 0} semicurvas${d.herrajes.bisagras_curvas ? ` · ${d.herrajes.bisagras_curvas} curvas` : ''})</td></tr>
       ${d.herrajes.pistones ? `<tr><td>Pistones a gas (puertas que abren hacia arriba)</td><td class="num">${d.herrajes.pistones}${precioPiston === 0 ? ' · falta su precio en Configuración de precios' : ''}</td></tr>` : ''}
       <tr><td>Pino tapa canteada 1x4 (zócalo y soportes)</td><td class="num">${d.herrajes.pino?.tiras || 0} tira${d.herrajes.pino?.tiras === 1 ? '' : 's'} de 3,2 m · ${(d.herrajes.pino?.metros || 0).toFixed(2)} m</td></tr>
+      ${(() => { // pino pintado o teñido: metros por color
+        const g = {}; for (const p of d.piezas) if (p.pintar) g[p.color] = (g[p.color] || 0) + p.ancho / 100;
+        return Object.entries(g).map(([c, m]) => `<tr><td>${esc(nombreMaterial(c))} (pino)</td><td class="num">${m.toFixed(2)} m</td></tr>`).join('');
+      })()}
       <tr><td>Correderas telescópicas de cierre suave</td><td class="num">${esc(corr)}</td></tr>
       ${(() => { // esquineros: platos giratorios, retenes (caja de 10) y ejes de acero (barra de 6 m)
         const E = d.esquineros || [], pl = E.reduce((s, e) => s + (+e.platos || 0), 0), rt = E.reduce((s, e) => s + (+e.retenes || 0), 0), br = E.reduce((s, e) => s + (+e.barra_cm || 0), 0);
@@ -5066,6 +5094,9 @@ function moverVista2d(dxPx, dyPx) { // desplaza la vista lo que se arrastró en 
   const s = st.scale || 1; pv[0] -= dxPx / s; pv[1] += (vista === 'planta' ? -dyPx : dyPx) / s;
   encuadrar(true); dibujarPlano();
 }
+// Cubo de vistas con sus botones, arriba a la derecha del dibujo (cubo.js)
+crearCubo($('#gizmo'), { st, vista: () => vista, setVista });
+for (const ev of ['pointerdown', 'pointerup', 'click', 'wheel']) $('#gizmo').addEventListener(ev, (e) => e.stopPropagation());
 pad2d = document.createElement('div');
 pad2d.className = 'c3-mover ed-mover2d'; pad2d.hidden = !(vista === 'planta' || vista === 'frente');
 pad2d.innerHTML = '<span></span><button type="button" data-m="0,1" title="Mover la vista hacia arriba" aria-label="Mover la vista hacia arriba">↑</button><span></span>'
@@ -5264,9 +5295,11 @@ iniciarProyectos({
     else {
       modelo = aModelo(raw, uid);
       const cli = info.cliente; // lo que eligió el cliente en su portal: su melamina y colores por pieza pasan al modelo
-      let deCliente = cli?.sel ? aplicarCliente(modelo, cli.sel) : null;
+      // lo que el borrador ya incluye de esa elección no se aplica de nuevo (taparía lo cambiado en el editor)
+      const selCli = soloNuevo(cli?.sel, incorporada(info.borrador, cli?.firma));
+      let deCliente = selCli ? aplicarCliente(modelo, selCli) : null;
       // tipo de esquina que eligió el cliente: se aplica solo, reacomodando a los vecinos (dueño, 2026-11-26)
-      let esqCliente = cli?.sel ? aplicarEsquinerosCliente(modelo, cli.sel) : [];
+      let esqCliente = selCli ? aplicarEsquinerosCliente(modelo, selCli) : [];
       if (!conservarVista) { // ¿quedó un borrador sin publicar? (aunque el proyecto haya cambiado después en el administrador)
         let b = null; try { b = JSON.parse(localStorage.getItem(claveProy(info.id))); } catch (e) {}
         if (b?.modelo?.modulos && JSON.stringify(b.modelo.modulos) !== JSON.stringify(modelo.modulos)) {
@@ -5277,8 +5310,9 @@ iniciarProyectos({
           if (confirm(msg)) {
             modelo = { ...b.modelo, nombre: modelo.nombre || b.modelo.nombre };
             // el borrador ya trae la elección del cliente de ese momento; si cambió después, se aplica encima
-            deCliente = cli?.sel && b.cliente !== cli.firma ? aplicarCliente(modelo, cli.sel) : null;
-            esqCliente = cli?.sel && b.cliente !== cli.firma ? aplicarEsquinerosCliente(modelo, cli.sel) : [];
+            const nuevo = cli?.sel && b.cliente !== cli.firma ? soloNuevo(cli.sel, incorporada({ sel_firma: b.cliente }, cli.firma)) : null;
+            deCliente = nuevo ? aplicarCliente(modelo, nuevo) : null;
+            esqCliente = nuevo ? aplicarEsquinerosCliente(modelo, nuevo) : [];
           }
           else aviso('Tu borrador quedó guardado en «Respaldos» (barra superior) por si lo necesitas.');
         }
@@ -5301,22 +5335,24 @@ iniciarProyectos({
   clienteNuevo(cli) {
     if (!proyActual) return false;
     const visto = proyActual.cliente?.visto, antes = String(proyActual.cliente?.cotizar || '');
+    const base = proyActual.cliente?.base ?? visto; // la elección que el modelo ya incluye
     proyActual.cliente = cli;
-    cli.visto = cli.firma;
+    cli.visto = cli.firma; cli.base = base;
     render();
     if (String(cli.cotizar || '') !== antes && !$('#tab-mat').hidden) pintarMateriales();
     if (!cli?.sel || cli.firma === visto) return !!document.querySelector('.ed-cliente-aviso');
+    const nuevo = soloNuevo(cli.sel, incorporada({ sel_firma: base }, cli.firma)); // solo lo que cambió desde entonces
     // tipo de esquina: se aplica solo (el cliente decide desde «Propuesta enviada»); Ctrl+Z lo deshace
-    if (aplicarEsquinerosCliente(JSON.parse(JSON.stringify(modelo)), cli.sel).length) {
-      let av = []; cambiar((d) => { av = aplicarEsquinerosCliente(d, cli.sel); });
+    if (aplicarEsquinerosCliente(JSON.parse(JSON.stringify(modelo)), nuevo).length) {
+      let av = []; cambiar((d) => { av = aplicarEsquinerosCliente(d, nuevo); });
       aviso(`El cliente eligió en su portal: ${av.join('; ')}. Ctrl+Z lo deshace.`);
     }
     // unión del rincón de la cubierta: también se aplica sola (la decide el cliente en su pestaña Cubierta)
-    const uc = cli.sel.union_cubierta;
+    const uc = nuevo.union_cubierta;
     if ((uc === '45' || uc === '90') && uc !== (modelo.union_cubierta || '90')) { cambiar((d) => { d.union_cubierta = uc; }); aviso(`El cliente eligió la unión del rincón en ${uc}°. Ctrl+Z lo deshace.`); }
-    const c = aplicarCliente(JSON.parse(JSON.stringify(modelo)), cli.sel);
+    const c = aplicarCliente(JSON.parse(JSON.stringify(modelo)), nuevo);
     if (!c.melamina && !c.piezas) return false;
-    avisoCliente(c, cli.sel);
+    avisoCliente(c, nuevo, cli);
     return true;
   },
   enfocarPin(p) {

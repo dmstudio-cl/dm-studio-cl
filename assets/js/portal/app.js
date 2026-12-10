@@ -62,25 +62,39 @@ export async function startApp(api, cargador = {}) {
   const cubiertas = proyecto.opciones?.cubiertas || [];
   const byId = (list, id) => list.find((x) => x.id === id);
 
-  const armarSel = (proyecto) => ({ // la elección del cliente según el proyecto (el estudio la vuelve a armar cuando el cliente cambia algo)
+  // En el estudio con borrador del editor (dueño, 2026-12-10): la elección del cliente que el editor ya incorporó no se
+  // pone encima, o taparía lo que se borró o cambió ahí. Lo que el cliente cambie después sí manda.
+  let yaIncluido = null, soloNuevo = (s) => s;
+  if (isOwner && proyecto.borrador) {
+    try {
+      const E = await import('../editor/proyecto.js');
+      const { raw } = await E.leerProyecto(proyecto.id);
+      yaIncluido = E.incorporada(raw.borrador, E.firmaMat(proyecto.seleccion));
+      soloNuevo = E.soloNuevo;
+    } catch (e) { console.warn('Borrador del editor', e); }
+  }
+  const armarSel = (proyecto) => { // la elección del cliente según el proyecto (el estudio la vuelve a armar cuando el cliente cambia algo)
+    const s = proyecto.borrador ? soloNuevo(proyecto.seleccion, yaIncluido) : proyecto.seleccion; // al publicar o descartar el borrador vuelve todo
+    return {
     // la melamina sigue a la del editor (melamina_inicial) salvo que el cliente haya elegido otra después de la
     // última publicación (melamina_propia); mover un mueble o elegir la cubierta no la fija
-    melamina: (proyecto.seleccion?.melamina_propia && proyecto.seleccion.melamina) || proyecto.opciones?.melamina_inicial || proyecto.seleccion?.melamina || melaminas.find((m) => m.tipo === 'madera' && !bloqueadas.has(m.id))?.id || melaminas.find((m) => !bloqueadas.has(m.id))?.id || '',
-    ...(proyecto.seleccion?.melamina_propia ? { melamina_propia: true } : {}),
+    melamina: (s?.melamina_propia && s.melamina) || proyecto.opciones?.melamina_inicial || proyecto.seleccion?.melamina || melaminas.find((m) => m.tipo === 'madera' && !bloqueadas.has(m.id))?.id || melaminas.find((m) => !bloqueadas.has(m.id))?.id || '',
+    ...(s?.melamina_propia ? { melamina_propia: true } : {}),
     tirador: proyecto.seleccion?.tirador || tiradores[0]?.id || '',
     // la cubierta sigue a la del editor (cubierta_inicial) salvo que el cliente haya elegido otra después de la última publicación
     cubierta: (proyecto.seleccion?.cubierta_propia && proyecto.seleccion.cubierta) || cubiertas.find((c) => c.id === proyecto.opciones?.cubierta_inicial && !c.no_disponible)?.id || proyecto.seleccion?.cubierta || (cubiertas.find((c) => !c.no_disponible) || cubiertas[0])?.id || '',
     ...(proyecto.seleccion?.cubierta_propia ? { cubierta_propia: true } : {}),
     borde: proyecto.seleccion?.borde || bordes[0]?.id || '',
-    materiales: { ...(proyecto.seleccion?.materiales || {}) }, // color propio por pieza: { "idMódulo|pieza": idMelamina }
+    materiales: { ...(s?.materiales || {}) }, // color propio por pieza: { "idMódulo|pieza": idMelamina }
     // muebles que el cliente quiere cotizar (vacío = todos); si ya aprobó, los aprobados
     modulos: [...(proyecto.aprobacion?.modulos || proyecto.seleccion?.modulos || [])],
-    esquineros: { ...(proyecto.seleccion?.esquineros || {}) }, // tipo de esquina elegido en cada esquinero
+    esquineros: { ...(s?.esquineros || {}) }, // tipo de esquina elegido en cada esquinero
     repisas: { ...(proyecto.seleccion?.repisas || {}) }, // repisas por sección: { 'idMueble|col|fila': cantidad }
     cubiertas_mueble: { ...(proyecto.seleccion?.cubiertas_mueble || {}) }, // cubierta elegida solo para un mueble: { idMódulo: idCubierta }
-    ...(proyecto.seleccion?.union_cubierta ? { union_cubierta: proyecto.seleccion.union_cubierta } : {}), // unión del rincón de la cubierta
+    ...(s?.union_cubierta ? { union_cubierta: s.union_cubierta } : {}), // unión del rincón de la cubierta
     cubiertas_cotizar: [...(proyecto.seleccion?.cubiertas_cotizar || [])].slice(0, 3), // hasta 3 colores guardados para cotizar la cubierta
-  });
+    };
+  };
   const sel = armarSel(proyecto);
   // modulos: los muebles elegidos para cotizar (vacío = todos); los demás no se dibujan
   const resolved = () => ({ melamina: byId(melaminas, sel.melamina), tirador: byId(tiradores, sel.tirador), cubierta: byId(cubiertas, sel.cubierta), cubiertas, cubierta_propia: !!sel.cubierta_propia, cubiertas_mueble: sel.cubiertas_mueble, borde: byId(bordes, sel.borde), materiales: sel.materiales, modulos: sel.modulos });
@@ -519,7 +533,9 @@ export async function startApp(api, cargador = {}) {
   // las del estudio y las que eligió el cliente; los listones conservan su ranurado.
   function recolorear(id) {
     const nuevos = { ...sel.materiales };
-    const cambiar = (k, v) => { if (v && !esBlanco(v) && !esCholguanZocalo(v)) nuevos[k] = String(v).startsWith('liston:') ? `liston:${id}` : id; }; // una placa de cholguán del zócalo se queda
+    // el pino pintado o teñido no pasa a melamina al cambiar el color general
+    const pinoPintado = (k, v) => String(v).startsWith('color:') && /\|(zocalo|soporte_atras|soporte_anclaje)$/.test(k);
+    const cambiar = (k, v) => { if (v && !pinoPintado(k, v) && !esBlanco(v) && !esCholguanZocalo(v)) nuevos[k] = String(v).startsWith('liston:') ? `liston:${id}` : id; }; // una placa de cholguán del zócalo se queda
     (proyecto.modulos || []).forEach((m, i) => { const mid = m.id || `m${i}`; for (const [k, v] of Object.entries(leerJSON(m.materiales))) if (!(`${mid}|${k}` in sel.materiales)) cambiar(`${mid}|${k}`, v); });
     for (const [k, v] of Object.entries(sel.materiales)) cambiar(k, v);
     sel.materiales = nuevos;

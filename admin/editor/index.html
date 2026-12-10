@@ -45,12 +45,6 @@ permalink: /admin/editor/
   </nav>
   <button class="ed-proy" id="btn-proyecto" title="Abrir un proyecto de cliente">Modelo local ▾</button>
   <input class="ed-nombre" id="nombre" aria-label="Nombre del modelo" spellcheck="false">
-  <div class="ed-grupo" role="group" aria-label="Vista">
-    <button data-vista="3d" aria-pressed="true" title="Vista 3D (1)">3D</button>
-    <button data-vista="frente" aria-pressed="false" title="Mueble seleccionado de frente, a escala (2)">Frente</button>
-    <button data-vista="planta" aria-pressed="false" title="Planta del espacio: muros y ubicación de los muebles (3)">Planta</button>
-    <button data-vista="inferior" aria-pressed="false" title="El mueble seleccionado visto desde abajo: zócalo (4)">Abajo</button>
-  </div>
   <select class="ed-muro-frente" id="muro-frente" aria-label="Muro que se ve de frente" title="Ver de frente los muebles de un muro" hidden></select>
   <div class="ed-grupo" role="group" aria-label="Herramienta">
     <button data-herr="sel" aria-pressed="true" title="Seleccionar y mover (V)">Seleccionar</button>
@@ -128,6 +122,15 @@ permalink: /admin/editor/
   <section class="ed-lienzo" id="lienzo">
     <div class="ed-escena" id="escena" aria-label="Modelo en CSS 3D"></div>
     <svg class="ed-plano" id="plano" aria-hidden="true"></svg>
+    <div class="ed-gizmo" id="gizmo">
+    <div class="ed-grupo" role="group" aria-label="Vista">
+      <button data-vista="3d" aria-pressed="true" title="Vista 3D (1)">3D</button>
+      <button data-vista="frente" aria-pressed="false" title="Mueble seleccionado de frente, a escala (2)">Frente</button>
+      <button data-vista="planta" aria-pressed="false" title="Planta del espacio: muros y ubicación de los muebles (3)">Planta</button>
+      <button data-vista="inferior" aria-pressed="false" title="El mueble seleccionado visto desde abajo: zócalo (4)">Abajo</button>
+      <button id="btn-solo" aria-pressed="false" title="Ver solo el mueble elegido; otro clic (o Esc) vuelve al proyecto">Solo mueble</button>
+    </div>
+    </div>
     <p class="ed-estado" id="estado"></p>
     <div class="ed-notas" id="avisos" role="status" aria-live="polite"></div>
     <button type="button" id="luces-abrir" class="ed-luces-abrir" aria-controls="luces-tab" hidden>Luces ›</button>

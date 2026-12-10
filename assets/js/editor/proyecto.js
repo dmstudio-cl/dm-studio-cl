@@ -154,6 +154,24 @@ export function aModelo(raw, uid) {
 // cambiarlo. Si el cliente cambia algo con el editor abierto, aparece un aviso para aplicarlo.
 export const firmaMat = (s) => JSON.stringify({ m: s?.melamina_propia ? s.melamina || '' : '', x: s?.materiales || {}, e: s?.esquineros || {}, u: s?.union_cubierta || '' });
 export { aplicarEsquinerosCliente };
+// Lo que el modelo ya incluye de la elección del cliente (dueño, 2026-12-10): lo que el editor aplicó al pasar al estudio.
+// Eso no se vuelve a poner encima, o taparía lo que se borró o cambió después. Un borrador sin la marca (anterior) la incluye toda.
+export function incorporada(borrador, firma) {
+  const f = borrador?.sel_firma ?? (borrador && 'objetos' in borrador ? firma : null); // 'objetos': borrador hecho por el editor
+  try { return f ? JSON.parse(f) : null; } catch { return null; }
+}
+// La elección sin lo ya incluido: queda solo lo que el cliente cambió después (lo último manda).
+export function soloNuevo(s, antes) {
+  if (!s || !antes) return s;
+  const distinto = (o, ref) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => ref?.[k] !== v));
+  return {
+    ...s,
+    melamina_propia: !!s.melamina_propia && s.melamina !== antes.m,
+    materiales: distinto(s.materiales, antes.x),
+    esquineros: distinto(s.esquineros, antes.e),
+    union_cubierta: s.union_cubierta && s.union_cubierta !== antes.u ? s.union_cubierta : undefined,
+  };
+}
 // Pasa al modelo la melamina y los colores por pieza del cliente. Devuelve qué cambió: { melamina, piezas }.
 export function aplicarCliente(mod, s) {
   const out = { melamina: '', piezas: 0, union: '' };
@@ -268,7 +286,7 @@ export function iniciarProyectos(ed) {
     const { raw, sha } = await leerProyecto(id);
     info = { id, sha, raw: conBorrador(raw), borrador: raw.borrador || null, perfil: null }; // raw = lo que ve el editor (con su borrador)
     try { info.perfil = (await api('perfil', { p: id })).perfil; } catch { /* sin perfil */ }
-    try { info.cliente = await leerCliente(id); info.cliente.visto = info.cliente.firma; } catch { info.cliente = null; } // lo que eligió en su portal
+    try { info.cliente = await leerCliente(id); info.cliente.visto = info.cliente.base = info.cliente.firma; } catch { info.cliente = null; } // lo que eligió en su portal
     pintarContacto();
     ed.abrir(info.raw, info);
     pintarBarra();
@@ -479,7 +497,8 @@ export function iniciarProyectos(ed) {
       raw.opciones = { ...(raw.opciones || {}), melamina_inicial: modelo.frente || raw.opciones?.melamina_inicial };
       if (modelo.cubierta_inicial) raw.opciones.cubierta_inicial = modelo.cubierta_inicial; else delete raw.opciones.cubierta_inicial;
       const borrador = Object.fromEntries(CLAVES_BORRADOR.map((k) => [k, raw[k] ?? null]));
-      repo.borrador = { ...borrador, ...(nota ? { nota } : {}), fecha: new Date().toISOString() };
+      const selFirma = info.cliente?.firma || info.borrador?.sel_firma; // la elección del cliente que este modelo ya incluye
+      repo.borrador = { ...borrador, ...(selFirma ? { sel_firma: selFirma } : {}), ...(nota ? { nota } : {}), fecha: new Date().toISOString() };
       const { sha: nuevo, commit } = await escribirProyecto(info.id, repo, sha, `Proyecto: «${info.id}» pasado al estudio${nota ? ` · ${nota}` : ''}`.slice(0, 200));
       info = { ...info, raw: conBorrador(repo), borrador: repo.borrador, sha: nuevo };
       ed.abrir(info.raw, info, { conservarVista: true });
