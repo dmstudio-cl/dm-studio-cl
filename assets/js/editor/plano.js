@@ -46,8 +46,8 @@ export function svgFrente(m) {
   s += cota(X(0), mT - 12, X(W), mT - 12, `${cm(W)} cm`);
   s += cota(X(W) + 14, Y(H), X(W) + 14, Y(0), `${cm(H)} cm`, { lado: 'der' });
   for (const col of cols) s += cota(X(col.x0), Y(0) + 16, X(col.x1), Y(0) + 16, cm(col.x1 - col.x0), { lado: 'abajo' });
-  const col0 = cols[0];
-  for (const c of col0.cc.filter((k) => Math.abs(k.x0 - col0.x0) < .05)) s += cota(mL - 14, Y(c.y1), mL - 14, Y(c.y0), cm(c.y1 - c.y0), { lado: 'izq' });
+  const col0 = cols[0]; // el esquinero no tiene columnas: queda solo con sus medidas generales
+  for (const c of (col0?.cc || []).filter((k) => Math.abs(k.x0 - col0.x0) < .05)) s += cota(mL - 14, Y(c.y1), mL - 14, Y(c.y0), cm(c.y1 - c.y0), { lado: 'izq' });
   if (Z > 0) s += cota(mL - 14, Y(Z), mL - 14, Y(0), cm(Z), { lado: 'izq' });
   return `<svg class="plano-svg" viewBox="0 0 ${W + mL + mR} ${H + mT + mB}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
 }
