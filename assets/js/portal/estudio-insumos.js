@@ -6,6 +6,7 @@ const clp = (v) => `$${Math.round(+v || 0).toLocaleString('es-CL')}`;
 
 export function iniciarInsumos({ caja, proyecto, foco, cotizacion, recotizar, guardar, desglose }) {
   let id = null;
+  const abiertas = new Set(); // filas de materiales con su lista de piezas desplegada
   const mods = () => (proyecto.modulos || []).filter((m) => m && m.id && !m.artefacto);
   const nombre = (m) => m.nombre || m.id;
 
@@ -28,9 +29,16 @@ export function iniciarInsumos({ caja, proyecto, foco, cotizacion, recotizar, gu
       <form class="ins-nuevo" data-ins="nuevo"><input class="ed-input" name="item" placeholder="Elemento (ej. perfil de aluminio)" maxlength="60" required>
         <input class="ed-input" name="precio" type="number" min="0" step="1" placeholder="Precio c/u" required><input class="ed-input" name="cantidad" type="number" min="0" step="any" value="1" required>
         <button class="btn" type="submit" title="Agregar elemento">+ Agregar</button></form>`;
-    desglose(id).then((filas) => { const c = caja.querySelector('#ins-desglose'); if (c) c.innerHTML = filas.length ? `<table class="ins-tabla">${filas.map(([a, b]) => `<tr><td>${esc(a)}</td><td class="mono">${esc(b)}</td></tr>`).join('')}</table>` : '<span class="muted">Sin piezas calculadas.</span>'; })
+    desglose(id).then((filas) => { const c = caja.querySelector('#ins-desglose'); if (c) c.innerHTML = filas.length ? tabla(filas) : '<span class="muted">Sin piezas calculadas.</span>'; })
       .catch((e) => { const c = caja.querySelector('#ins-desglose'); if (c) c.textContent = `No se pudo leer el desglose: ${e.message}`; });
   }
+
+  // Cada material con una flecha que despliega las piezas que se cuentan en él (dueño, 2026-12-10)
+  const tabla = (filas) => `<table class="ins-tabla">${filas.map(([a, b, piezas]) => {
+    const ab = abiertas.has(a), n = piezas?.length;
+    return `<tr><td>${n ? `<button type="button" class="ins-abrir" data-ins="abrir" data-fila="${esc(a)}" aria-expanded="${ab}"><i aria-hidden="true">▸</i>${esc(a)}</button>` : `<span class="ins-sin">${esc(a)}</span>`}</td><td class="mono">${esc(b)}</td></tr>${
+      n ? `<tr class="ins-piezas"${ab ? '' : ' hidden'}><td colspan="2"><ul>${piezas.map(([nombre, medida]) => `<li><span>${esc(nombre)}</span><span class="mono">${esc(medida)}</span></li>`).join('')}</ul></td></tr>` : ''}`;
+  }).join('')}</table>`;
 
   function cambiar(fn) { // aplica en el modelo en pantalla, recotiza al instante y guarda en el borrador
     const m = mods().find((x) => x.id === id); if (!m) return;
@@ -39,6 +47,13 @@ export function iniciarInsumos({ caja, proyecto, foco, cotizacion, recotizar, gu
   }
   caja.addEventListener('change', (e) => { if (e.target.dataset.ins === 'mueble') { id = e.target.value; pintar(); } });
   caja.addEventListener('click', (e) => {
+    const ab = e.target.closest('[data-ins="abrir"]');
+    if (ab) {
+      const si = ab.getAttribute('aria-expanded') !== 'true', k = ab.dataset.fila;
+      ab.setAttribute('aria-expanded', si); ab.closest('tr').nextElementSibling.hidden = !si;
+      if (si) abiertas.add(k); else abiertas.delete(k);
+      return;
+    }
     if (e.target.dataset.ins !== 'quitar') return;
     const i = +e.target.closest('[data-i]').dataset.i; cambiar((l) => l.filter((_, k) => k !== i));
   });
