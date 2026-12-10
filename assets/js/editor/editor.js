@@ -876,7 +876,7 @@ function fichasCubiertas() {
     <select id="cub-mat"><option value="">Todos los materiales</option>${materialesCub.filter((x) => catalogoCub.some((c) => c.material === x.id)).map((x) => `<option value="${esc(x.id)}"${x.id === cubMatF ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>
     <small>${lista.length} de ${catalogoCub.length} colores</small></div>`;
   return `<p class="ed-mat-ayuda">Así ve el cliente las cubiertas en su portal: cada color con su material. <b>Sin nada elegido, toca una</b> y cambia la cubierta de <b>todo el modelo</b>; con un mueble o su cubierta elegida, solo la de <b>«${esc(mSel?.nombre || 'ese mueble')}»</b>. También puedes <b>arrastrarla</b> sobre la cubierta de un mueble (ej. postformado en una y granito en las otras). Cada cubierta se cotiza con su material; al publicar, el portal parte con esas cubiertas (el cliente puede cambiarlas). Para ver cuáles sirven con una cubierta en particular, tócala en el dibujo.</p>
-  ${filtros}<div class="ed-cub-portal">${[...new Set(lista.map((c) => c.material || ''))].map((g) => {
+  ${favoritasCliente(activa)}${filtros}<div class="ed-cub-portal">${[...new Set(lista.map((c) => c.material || ''))].map((g) => {
     // como las melaminas: cada color en una esfera y, al comienzo de cada material, lo que comparten sus colores
     const mt = materialesCub.find((x) => x.id === g), cs = lista.filter((c) => (c.material || '') === g);
     const nivel = mt && (mt.resiste_calor || mt.resiste_manchas) ? [mt.resiste_calor && 'Calor: ' + (NIVEL[mt.resiste_calor] || mt.resiste_calor), mt.resiste_manchas && 'Manchas: ' + (NIVEL[mt.resiste_manchas] || mt.resiste_manchas)].filter(Boolean).join(' · ') : '';
@@ -885,6 +885,12 @@ function fichasCubiertas() {
       <div class="ed-mat-grid">${cs.map((c) => { const id = slugCub(c.nombre), det = [c.codigo, c.terminacion, c.formato, c.descripcion].filter(Boolean).join(' · ');
         const off = c.sin_stock === true;
         return `<button type="button" class="ed-mat ed-cub-esfera${off ? ' ed-cub-off' : ''}" data-cub="${esc(id)}" aria-pressed="${activa === id}" title="${esc(c.nombre)}${det ? ' · ' + esc(det) : ''}${off ? ' · SIN STOCK: el cliente no la puede elegir' : ''}. Toca para elegirla (todo el modelo o el mueble elegido) o arrástrala sobre una cubierta"><i class="ed-esfera" style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>`; }).join('')}</div></details>`; }).join('')}</div>`;
+}
+// Las cubiertas que el cliente dejó en «Cubiertas a cotizar»: tocarlas las prueba en el modelo, como cualquier color
+function favoritasCliente(activa) {
+  const cs = (proyActual?.cliente?.cotizar || []).map((id) => catalogoCub.find((c) => slugCub(c.nombre) === id)).filter(Boolean);
+  if (!cs.length) return '';
+  return `<h4>Quiere cotizar el cliente</h4><div class="ed-mat-grid">${cs.map((c) => `<button type="button" class="ed-mat ed-cub-esfera" data-cub="${esc(slugCub(c.nombre))}" aria-pressed="${activa === slugCub(c.nombre)}" title="${esc(c.nombre)}"><i class="ed-esfera" style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>`).join('')}</div>`;
 }
 const nombreCholguan = (c) => { const n = MEL.find((x) => x.id === idCholguan(c))?.nombre || c.replace(/-/g, ' '), fin = /(natural-matt|ultra-mate|alto-brillo|soft)$/.exec(c)?.[1]; return c === 'blanco' ? 'Blanco' : fin ? `${n} ${fin.replace(/-/g, ' ')}` : n; };
 const formatoCholguan = (f) => { const [a, b] = String(f || '').split('x').map(Number); return a && b ? `${(a / 1000).toFixed(2).replace('.', ',')} × ${(b / 1000).toFixed(2).replace('.', ',')} m` : ''; };
@@ -5286,10 +5292,11 @@ iniciarProyectos({
   // Devuelve true si hay materiales nuevos por aplicar.
   clienteNuevo(cli) {
     if (!proyActual) return false;
-    const visto = proyActual.cliente?.visto;
+    const visto = proyActual.cliente?.visto, antes = String(proyActual.cliente?.cotizar || '');
     proyActual.cliente = cli;
     cli.visto = cli.firma;
     render();
+    if (String(cli.cotizar || '') !== antes && !$('#tab-mat').hidden) pintarMateriales();
     if (!cli?.sel || cli.firma === visto) return !!document.querySelector('.ed-cliente-aviso');
     // tipo de esquina: se aplica solo (el cliente decide desde «Propuesta enviada»); Ctrl+Z lo deshace
     if (aplicarEsquinerosCliente(JSON.parse(JSON.stringify(modelo)), cli.sel).length) {

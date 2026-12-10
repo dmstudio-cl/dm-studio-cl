@@ -15,7 +15,8 @@ function caladosEnPlano(m) {
   return artefactosDe(m).flatMap((a) => {
     const def = ARTEFACTOS[a.tipo];
     const cajas = def?.cubas ? caladosLavaplatos(a, def).map((c) => [a.x0 + c.x0, a.x0 + c.x1, a.z0 + c.z0, a.z0 + c.z1]) : [[a.x0, a.x1, a.z0, a.z1]];
-    return cajas.map(([x0, x1, z0, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => { const [dx, dz] = girar(x, z, +m.rotacion || 0); return [+m.x + dx, +m.z + dz]; }));
+    return cajas.map(([x0, x1, z0, z1]) => Object.assign([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => { const [dx, dz] = girar(x, z, +m.rotacion || 0); return [+m.x + dx, +m.z + dz]; }),
+      { cuba: !!def?.cubas, nombre: def?.nombre || 'Artefacto' }));
   });
 }
 // distancia de una línea (p0-p1) a un calado (su caja)
@@ -121,7 +122,68 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
     delete c.a; delete c.b;
     c.aviso = !c.fusionado && [...huecos.values()].flat().some((h) => distancia(c.p0, c.p1, h) < LIBRE_CALADO - .1) ? `a menos de ${LIBRE_CALADO} cm de un calado` : '';
   }
+  const todos = [...huecos.values()].flat();
+  for (const p of piezas) formaDe(p, piezas, cortes, todos);
+  for (const p of piezas) { // el largo real de una pieza recta cuenta la punta del inglete
+    if (p.enL) continue;
+    const q = p.lados[0], us = p.poligonos.flat().map(([x, z]) => girar(x, z, -q.rot)[0]);
+    q.s0 = Math.min(...us); q.s1 = Math.max(...us); q.largo = r1(q.s1 - q.s0);
+    p.medida = `${cmCub(q.largo)} × ${cmCub(q.ancho)}`;
+    const lmax = +p.color.material?.largo_max_sin_union || 0;
+    p.aviso = lmax && q.largo > lmax ? `pasa el máximo sin unión (${cmCub(lmax)} cm)` : '';
+  }
   return { piezas, cortes };
+}
+
+// El contorno real de cada pieza (con el inglete de 45° recortado) y los calados que caen en ella
+const dentro = ([x, z], pol) => pol.reduce((si, [ax, az], i) => { const [bx, bz] = pol[(i + 1) % pol.length]; return (az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az) ? !si : si; }, false);
+const medio = (pts) => pts.reduce((m, q) => [m[0] + q[0] / pts.length, m[1] + q[1] / pts.length], [0, 0]);
+const lejos = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function formaDe(pieza, piezas, cortes, huecos) {
+  const polis = pieza.lados.map((q) => esquinas(q));
+  for (const c of cortes.filter((x) => x.tipo === 'rincon' && x.grados === '45' && !x.fusionado)) {
+    const i = c.entre.indexOf(pieza.nombre);
+    if (i < 0) continue;
+    const otra = piezas.find((p) => p.nombre === c.entre[1]), dueña = piezas.find((p) => p.nombre === c.entre[0]);
+    const esquina = [[c.p0[0], c.p1[1]], [c.p1[0], c.p0[1]]], cB = otra.lados.map((q) => medio(esquinas(q)));
+    const tercera = esquina.sort((a, b) => Math.min(...cB.map((m) => lejos(a, m))) - Math.min(...cB.map((m) => lejos(b, m))))[0];
+    if (i === 1) polis.push([c.p0, c.p1, tercera]); // la que llega al rincón suma el triángulo
+    else if (pieza === dueña) for (const pol of polis) { const k = pol.findIndex((v) => lejos(v, tercera) < 1); if (k >= 0) pol[k] = c.p1; } // y la otra lo pierde
+  }
+  pieza.poligonos = polis;
+  pieza.huecos = huecos.filter((h) => polis.some((pol) => dentro(medio(h), pol)));
+}
+
+// Lados del contorno de unas piezas que se tocan: [[a, b], …], con la pieza a la derecha de a→b (pantalla)
+export function contorno(poligonos) {
+  const R = (v) => Math.round(v * 2) / 2, K = (p) => `${p[0]},${p[1]}`;
+  const polis = poligonos.map((pol) => {
+    const q = pol.map(([x, y]) => [R(x), R(y)]), area = q.reduce((s, [x, y], i) => { const [u, v] = q[(i + 1) % q.length]; return s + x * v - u * y; }, 0);
+    return area < 0 ? q.reverse() : q;
+  });
+  const vertices = polis.flat(), lados = new Map();
+  for (const pol of polis) pol.forEach((a, i) => {
+    const b = pol[(i + 1) % pol.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+    if (!L2) return;
+    const cortesEn = vertices.map((v) => ({ v, t: ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / L2 })).filter(({ v, t }) => t > .001 && t < .999 && Math.abs((v[0] - a[0]) * dy - (v[1] - a[1]) * dx) / Math.sqrt(L2) < .6).sort((m, n) => m.t - n.t);
+    const pts = [a, ...cortesEn.map((c) => c.v), b];
+    for (let k = 0; k + 1 < pts.length; k++) {
+      if (K(pts[k]) === K(pts[k + 1])) continue;
+      const vuelta = `${K(pts[k + 1])}>${K(pts[k])}`;
+      if (lados.has(vuelta)) lados.delete(vuelta); else lados.set(`${K(pts[k])}>${K(pts[k + 1])}`, [pts[k], pts[k + 1]]);
+    }
+  });
+  const libres = [...lados.values()], out = [];
+  while (libres.length) { // en orden, juntando los tramos que siguen derecho
+    const vuelta = [libres.shift()];
+    for (;;) { const j = libres.findIndex((l) => K(l[0]) === K(vuelta[vuelta.length - 1][1])); if (j < 0) break; vuelta.push(libres.splice(j, 1)[0]); }
+    const recto = (a, b) => { const u = [a[1][0] - a[0][0], a[1][1] - a[0][1]], v = [b[1][0] - b[0][0], b[1][1] - b[0][1]]; return Math.abs(u[0] * v[1] - u[1] * v[0]) < .01 * Math.hypot(...u) * Math.hypot(...v) && u[0] * v[0] + u[1] * v[1] > 0; };
+    const juntos = [];
+    for (const l of vuelta) { const ult = juntos[juntos.length - 1]; if (ult && recto(ult, l)) ult[1] = l[1]; else juntos.push([l[0], l[1]]); }
+    if (juntos.length > 1 && recto(juntos[juntos.length - 1], juntos[0])) juntos[0][0] = juntos.pop()[0];
+    out.push(...juntos);
+  }
+  return out;
 }
 
 // Esquinas (en cm del plano) de un rectángulo de cubierta

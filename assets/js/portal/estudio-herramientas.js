@@ -61,13 +61,16 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
   }
 
   // Láminas de taller (dueño, 2026-12-10): la ventana se abre al toque (si no, el navegador la bloquea) y se llena después
-  async function plano() {
+  // soloCubiertas: solo las hojas que se mandan a la marmolería a cotizar
+  async function plano({ soloCubiertas = false, fusiones = null } = {}) {
     const w = window.open('', '_blank'); if (!w) { mensaje('Permite las ventanas emergentes para imprimir.'); return; }
     w.document.write('<!doctype html><meta charset="utf-8"><title>Láminas de taller</title><p style="font:15px system-ui;margin:24px">Dibujando las láminas… puede tardar unos segundos.</p>');
     try {
       const { modelo, cfg } = await cargar(), P = await modulos();
+      if (fusiones) modelo.cubierta_fusiones = fusiones; // lo recién unido, aunque aún se esté guardando
       P.aplicarCliente(modelo, proyecto.seleccion); // con la melamina y los colores que eligió el cliente
-      const html = await laminasHTML(modelo, { titulo: proyecto.titulo, version: proyecto.version, cfg, seleccion: proyecto.seleccion });
+      const html = await laminasHTML(modelo, { titulo: proyecto.titulo, version: proyecto.version, cfg, soloCubiertas,
+        seleccion: { ...proyecto.seleccion, cubiertas_cotizar: proyecto.aprobacion?.cubiertas_cotizar || proyecto.seleccion?.cubiertas_cotizar } });
       w.document.open(); w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 800);
     } catch (err) { w.close(); throw err; }
   }
@@ -106,6 +109,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
           <button type="button" class="btn btn-red" data-cu="unir"${c && !c.fusionado && !c.fijo ? '' : ' disabled'}>Unir (Supr)</button>
           <button type="button" class="btn" data-cu="cortar"${c?.fusionado ? '' : ' disabled'}>Volver a cortar</button>
           <button type="button" class="btn" data-cu="todos"${unidos.length ? '' : ' disabled'}>Poner todos los cortes</button>
+          <button type="button" class="btn" data-cu="hoja">Hoja para la marmolería</button>
           <button type="button" class="btn" data-cu="cerrar">Cerrar</button>
         </div>
         <p class="small" role="status">${c ? `${c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color: son 2 losas distintas, no se puede unir' : 'Corte por el largo máximo del material'}${c.fusionado ? ` · unido: ahora es la pieza ${c.entre[0]}.` : ` · entre ${c.entre.join(' y ')}.`}${c.aviso ? ` <span class="pe-cub-aviso">Ojo: queda ${c.aviso}.</span>` : ''}` : cortes.some((x) => x.aviso) ? '<span class="pe-cub-aviso">Hay un corte a menos de 15 cm de un calado: tócalo para verlo.</span>' : cortes.length ? 'Ningún corte elegido.' : 'Esta cubierta no lleva cortes.'}</p>
@@ -117,7 +121,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     dlg.addEventListener('click', (e) => {
       const g = e.target.closest('[data-corte]'); if (g) { elegido = g.dataset.corte; pintar(); return; }
       const b = e.target.closest('[data-cu]'); if (!b || b.disabled) return;
-      if (b.dataset.cu === 'unir') unir(); else if (b.dataset.cu === 'cortar') cambiar(unidos.filter((x) => x !== elegido)); else if (b.dataset.cu === 'todos') cambiar([]); else dlg.close();
+      if (b.dataset.cu === 'unir') unir(); else if (b.dataset.cu === 'cortar') cambiar(unidos.filter((x) => x !== elegido)); else if (b.dataset.cu === 'todos') cambiar([]); else if (b.dataset.cu === 'hoja') plano({ soloCubiertas: true, fusiones: [...unidos] }).catch((err) => mensaje(err.message)); else dlg.close();
     });
     dlg.addEventListener('keydown', (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); unir(); } });
     dlg.addEventListener('close', () => dlg.remove());

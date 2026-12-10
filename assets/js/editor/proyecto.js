@@ -180,7 +180,7 @@ async function leerCliente(id) {
   const d = await api('proyecto', { p: id });
   if (!bordesSitio) bordesSitio = await fetch(`${window.DM.base}/assets/data/bordes.json`).then((r) => r.json()).catch(() => []);
   const sel = d.seleccion || null;
-  return { sel, tiradores: d.opciones?.tiradores || [], cubiertas: d.opciones?.cubiertas || [], bordes: Array.isArray(bordesSitio) ? bordesSitio : [], aprobacion: d.aprobacion || null, firma: firmaMat(sel) };
+  return { sel, tiradores: d.opciones?.tiradores || [], cubiertas: d.opciones?.cubiertas || [], bordes: Array.isArray(bordesSitio) ? bordesSitio : [], aprobacion: d.aprobacion || null, cotizar: d.aprobacion?.cubiertas_cotizar || sel?.cubiertas_cotizar || [], firma: firmaMat(sel) };
 }
 
 /**
@@ -307,6 +307,7 @@ export function iniciarProyectos(ed) {
     return `<p class="sub">Elección del cliente</p>
       ${fila('Melamina', `${nombreMel(s.melamina)}${s.melamina_propia ? '' : ' (la tuya)'}`)}${fila('Colores por pieza', piezas ? `${piezas}` : '')}
       ${fila('Tirador', cli.tiradores.find((t) => t.id === s.tirador)?.nombre || s.tirador)}${fila('Cubierta', cli.cubiertas.find((c) => c.id === s.cubierta)?.nombre || s.cubierta)}
+      ${fila('Cubiertas a cotizar', (cli.cotizar || []).map((id) => cli.cubiertas.find((c) => c.id === id)?.nombre || id).join(', '))}
       ${fila('Borde', cli.bordes.find((b) => b.id === s.borde)?.nombre || s.borde)}${fila('Cotiza', elegidos.length < mods.length ? `${elegidos.length} de ${mods.length} muebles` : 'todos los muebles')}
       ${fila('Repisas', Object.entries(s.repisas || {}).map(([k, n]) => { const o = mods.find((m) => m.id === k.split('|')[0]), x = repisasEditables(o).find((r) => r.key === k);
         return o ? `${o.nombre} · ${x?.nombre || 'sección'}: ${n}` : ''; }).filter(Boolean).join(' / '))}

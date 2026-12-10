@@ -200,20 +200,22 @@ export async function startApp(api, cargador = {}) {
   // Cubiertas a cotizar (dueño, 2026-12-10): cada color que el cliente elige queda guardado aquí (hasta 3) para
   // probarlos de nuevo con un toque; la «×» de la esquina (al pasar el mouse) lo quita
   const MAX_COTIZAR = 3;
-  const favoritas = () => (sel.cubiertas_cotizar || []).filter((id) => byId(cubiertas, id));
+  // aprobada la propuesta, mandan las que quedaron en la aprobación
+  const favoritas = () => (proyecto.aprobacion?.cubiertas_cotizar || sel.cubiertas_cotizar || []).filter((id) => byId(cubiertas, id));
+  const soloVer = () => isOwner && api.mode !== 'demo'; // en el estudio se ven y se prueban; las elige el cliente
   function pintarCotizar() {
     const box = $('#cub-cotizar'); if (!box) return;
     box.hidden = !cubiertas.length;
-    const favs = favoritas(), fijo = aprobado() && !isOwner;
+    const favs = favoritas(), fijo = soloVer() || (aprobado() && !isOwner);
     box.innerHTML = `<h2 class="eyebrow">Cubiertas a cotizar</h2>
-      <p class="small muted">Los colores que elijas quedan aquí (hasta ${MAX_COTIZAR}). Tócalos para compararlos en el modelo.</p>
+      <p class="small muted">${soloVer() ? (favs.length ? 'Las que quiere cotizar el cliente. Tócalas para probarlas en el modelo.' : 'El cliente aún no guarda colores de cubierta.') : `Los colores que elijas quedan aquí (hasta ${MAX_COTIZAR}). Tócalos para compararlos en el modelo.`}</p>
       <div class="cub-favs">${favs.map((id) => { const c = byId(cubiertas, id); return `<span class="cub-fav">
         <button type="button" class="sw2" data-fav="${esc(id)}" aria-pressed="${id === cubActiva()}" title="${esc(c.nombre)}"><i style="background:${esc(fondoCub(c, 'cover'))}"></i><span>${esc(c.nombre)}</span></button>
         ${fijo ? '' : `<button type="button" class="cub-quitar" data-quitar="${esc(id)}" aria-label="Quitar ${esc(c.nombre)} de las cubiertas a cotizar" title="Quitar">×</button>`}</span>`; }).join('')}${'<span class="cub-fav vacia" aria-hidden="true"><i></i></span>'.repeat(Math.max(0, MAX_COTIZAR - favs.length))}</div>`;
   }
   function guardarFavorita(id) {
     const favs = favoritas();
-    if (!byId(cubiertas, id) || favs.includes(id)) return;
+    if (soloVer() || aprobado() || !byId(cubiertas, id) || favs.includes(id)) return;
     if (favs.length >= MAX_COTIZAR) { status(`Ya tienes ${MAX_COTIZAR} cubiertas para cotizar: quita una para guardar esta.`); return; }
     sel.cubiertas_cotizar = [...favs, id]; pintarCotizar();
   }
@@ -989,6 +991,7 @@ export async function startApp(api, cargador = {}) {
     $('#papprove').hidden = !!ap || isOwner;
     $('#pchanges').hidden = !!ap || isOwner;
     const locked = !!ap && !isOwner;
+    pintarCotizar();
     $('#plock').hidden = !locked;
     document.querySelector('.papp-side').classList.toggle('is-locked', locked);
     if (ap) status(`Aprobado el ${new Date(ap.fecha).toLocaleDateString('es-CL')} · Total ${clp(ap.total)} · Anticipo ${clp(ap.anticipo)}${ap.modulos?.length ? ` · ${ap.modulos.length} mueble${ap.modulos.length > 1 ? 's' : ''}` : ''}.`);
@@ -1007,7 +1010,7 @@ export async function startApp(api, cargador = {}) {
         ultima = f; proyecto.seleccion = d.seleccion; proyecto.aprobacion = d.aprobacion;
         for (const k of Object.keys(sel)) delete sel[k];
         Object.assign(sel, armarSel(proyecto));
-        scene.update(resolved()); schedule();
+        scene.update(resolved()); paintSelection(); schedule();
         status('El cliente cambió su elección: ya se actualizó el modelo y el precio. Recarga la página para ver los paneles al día.');
       } catch { /* sin conexión: se reintenta */ }
     }, 10000);
