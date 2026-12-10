@@ -197,9 +197,26 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     dlg.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) dlg.close(); });
   }
 
+  // Precios y stock leídos de Imperial y Homecenter por el Worker (cada hora, de a poco); «Actualizar» lee otra tanda ya.
+  // Antes vivía en la ventana «Materiales» del editor, que quedó sin botón al pasar los materiales al estudio.
+  async function tiendas(actualizar) {
+    const P = await modulos();
+    try {
+      let aviso = '';
+      if (actualizar) { const r = await P.api('precios/actualizar', { method: 'POST' }); aviso = `Se leyeron ${r.leidos} productos${r.fallas.length ? `, ${r.fallas.length} con error` : ''}${r.pendientes ? ` · quedan ${r.pendientes}: aprieta otra vez` : ''}.`; }
+      const { filas, conLink } = await P.api('precios');
+      const nom = (f) => (f.lista === 'herrajes' ? f.clave : f.lista === 'cholguan' ? `Cholguán ${f.clave}` : nombreMat(f.clave));
+      const fecha = (t) => (t ? new Date(t).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+      return `<div class="pe-botones"><button type="button" class="btn" data-tiendas>Actualizar precios y stock</button></div>
+        ${aviso ? `<p role="status">${esc(aviso)}</p>` : ''}
+        <details><summary>${filas.length} precios leídos de ${conLink} links</summary>${filas.map((f) => `<div style="margin:6px 0"><b>${esc(nom(f))}</b> <span class="muted">· ${f.tienda === 'imperial' ? 'Imperial' : 'Homecenter'}</span><br>${f.precio ? clp(f.precio) : 'sin precio'} · ${f.stock === 1 ? 'con stock' : f.stock === 0 ? '<span style="color:#e6837f">sin stock</span>' : 'stock sin dato'} <span class="muted">· ${fecha(f.actualizado)}</span>${f.error ? `<br><span style="color:#e6837f">${esc(f.error)}</span>` : ''}</div>`).join('')}</details>`;
+    } catch (e) { return `<p>No se pudieron consultar las tiendas: ${esc(e.message)}</p>`; }
+  }
+
   // Pañol (dueño, 2026-12-10): qué tiene y qué le falta al proyecto para poder comprarse y fabricarse
   // (materiales sin precio, sin stock o sin tapacanto, y gastos fijos por agregar). Devuelve el HTML de la sección.
-  async function panol() {
+  async function panol(actualizar = false) {
+    const deTiendas = await tiendas(actualizar); // primero: lo que se acaba de leer cuenta en lo de abajo
     const { raw, modelo, d, cfg } = await cargar();
     if (!cfg) return '<p class="small muted">Sin sesión de GitHub no se puede leer la configuración de precios.</p>';
     const usados = [...new Set(d.piezas.filter((p) => p.tipo === 'tablero').map((p) => (p.material === 'frente' ? modelo.frente : p.material)))].filter(Boolean);
@@ -209,7 +226,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     const sinCanto = usados.filter((m) => { try { return estadoTapacanto(cfg, m)?.ok === false; } catch { return false; } });
     const faltanGastos = raw.gastos_fijos ? [] : gastosQueFaltan(raw.costos, cfg.gastos_proyecto || []);
     const fila = (titulo, lista, ayuda) => `<div style="margin:6px 0"><b>${titulo}</b> ${lista.length ? `<span style="color:#e6837f">· ${lista.length}</span>` : '<span class="muted">· todo en orden</span>'}${lista.length ? `<br><span>${lista.map((m) => esc(typeof m === 'string' ? nombreMat(m) : m.item)).join(', ')}</span><br><span class="muted">${ayuda}</span>` : ''}</div>`;
-    return `${fila('Faltan precios', sinPrecio, 'Sin plancha en la configuración de precios: cárgala (precio o link) para que el cotizador la cuente.')}
+    return `${deTiendas}${fila('Faltan precios', sinPrecio, 'Sin plancha en la configuración de precios: cárgala (precio o link) para que el cotizador la cuente.')}
       ${fila('Sin stock', sinStock, 'Imperial marca la plancha sin stock: el cliente la ve apagada.')}
       ${fila('Sin tapacanto disponible', sinCanto, 'La melamina no tiene tapacanto con stock: queda apagada para el cliente.')}
       ${fila('Gastos fijos por agregar', faltanGastos, 'Se agregan a «Costos internos» la primera vez que se publica.')}
