@@ -27,6 +27,8 @@ let st = null;
 export function carasDe(modelo, opciones) {
   st ||= createStage(document.createElement('div'));
   dibujar(st, modelo, opciones);
+  // por defecto lo que se abre se mide cerrado; con «movido», lo que va en «abrir.abiertos» se mide abierto
+  if (opciones.movido) for (const g of st.rig.querySelectorAll('[data-esq-anim]')) if (opciones.abrir.abiertos.some((k) => g.dataset.esqAnim === k || g.dataset.esqAnim.startsWith(`${k}|`))) g.dataset.cerrado = g.dataset.abierto;
   const out = [];
   for (const el of st.rig.querySelectorAll('.c3-f, .c3-floor.c3-piso')) {
     if (el.classList.contains('c3-luz')) continue;

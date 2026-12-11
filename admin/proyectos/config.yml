@@ -464,8 +464,8 @@ collections:
                 summary: "{{fields.item}} {{fields.largo}}"
                 hint: "Pega el link de la ficha en Imperial y/o Homecenter. Contenido = unidades del paquete (bisagras), pares (correderas) o metros del rollo (tapacanto)."
                 fields:
-                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, bisagra_curva, bisagra_165, plato_giratorio, retenes_caja, barra_eje, bisagra_plegable, bisagra_diagonal, piston_gas, corredera, corredera_oculta, tapacanto, tapacanto_blanco, soporte_repisa, tapacanto_045, tapacanto_15, tapacanto_blanco_15, pino] }
-                  - { label: Largo (solo correderas, cm), name: largo, widget: select, required: false, options: ["25", "30", "35", "40", "45", "50", "55", "60"], hint: "Corredera oculta: 40, 45 o 50 (el contenido es 1 set = 1 juego)" }
+                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, bisagra_curva, bisagra_165, plato_giratorio, retenes_caja, barra_eje, bisagra_plegable, bisagra_diagonal, piston_gas, corredera, corredera_40kg, corredera_oculta, tapacanto, tapacanto_blanco, soporte_repisa, tapacanto_045, tapacanto_15, tapacanto_blanco_15, pino] }
+                  - { label: Largo (solo correderas, cm), name: largo, widget: select, required: false, options: ["25", "30", "35", "40", "45", "50", "55", "60", "65"], hint: "Corredera oculta: 40, 45 o 50 (el contenido es 1 set = 1 juego)" }
                   - { label: Contenido del paquete, name: contenido, widget: number, value_type: float, default: 1 }
                   - { label: Link Imperial, name: url_imperial, widget: string, required: false }
                   - { label: Link Homecenter, name: url_sodimac, widget: string, required: false }
@@ -476,6 +476,16 @@ collections:
                 fields:
                   - { label: Largo (cm), name: largo, widget: select, options: ["25", "30", "35", "40", "45", "50", "55", "60"] }
                   - { label: Precio por par (CLP), name: precio, widget: number, value_type: int }
+              - label: Correderas de 40 kg, H45 zincada (precio por juego)
+                name: correderas_40kg
+                widget: list
+                required: false
+                summary: "{{fields.largo}} cm · {{fields.sku}}"
+                hint: "Kutz H45 estándar de 40 kg (Imperial 125033–125040): las de la esquina con 2 carros en L."
+                fields:
+                  - { label: Largo (cm), name: largo, widget: select, options: ["30", "35", "40", "45", "50", "55", "60", "65"] }
+                  - { label: Precio por juego (CLP), name: precio, widget: number, value_type: int }
+                  - { label: SKU Imperial, name: sku, widget: string, required: false }
               - label: Correderas ocultas de cierre suave (precio por juego)
                 name: correderas_ocultas
                 widget: list

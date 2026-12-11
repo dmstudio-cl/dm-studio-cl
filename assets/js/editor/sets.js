@@ -22,6 +22,7 @@ export const SETS = [ // filas de arriba hacia abajo; la que no trae alto se rep
   { id: 'escondidas-2', grupo: 'Puertas', nombre: '2 escondidas', filas: [{ tipo: 'puerta_doble', hojas: 2, bisagra: 'izquierda', escondida: true }] },
   { id: 'rincon-2', grupo: 'Puertas', nombre: 'Esquina: puerta + placa fija, 2 repisas extraíbles por lado', rincon: 2, filas: [puerta('derecha')] },
   { id: 'rincon-3', grupo: 'Puertas', nombre: 'Esquina: puerta + placa fija, 3 repisas extraíbles por lado', rincon: 3, filas: [puerta('derecha')] },
+  { id: 'rincon-lat-2', grupo: 'Puertas', nombre: 'Esquina: 2 carros en L (el de atrás arrastra al de adelante)', rincon: 2, lateral: true, filas: [puerta('derecha')] },
   { id: 'abatible-arriba', grupo: 'Puertas', nombre: 'Abatible hacia arriba', filas: [puerta('arriba')] },
   { id: 'abatible-abajo', grupo: 'Puertas', nombre: 'Abatible hacia abajo', filas: [puerta('abajo')] },
   { id: 'abierto-1', grupo: 'Abiertos', nombre: 'Abierto con 1 repisa', filas: [{ tipo: 'abierto', repisas: 1 }] },

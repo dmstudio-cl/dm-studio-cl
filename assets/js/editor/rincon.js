@@ -8,6 +8,14 @@
 // Correderas: jaula 4 pares (2 abajo y 2 arriba) + n; base del rincón 1 + n. Con 2 cajones, 9; con 3, 11.
 // Entre la placa y la puerta no va división ni repisas. Lo marcado «por confirmar» falta que el dueño lo defina.
 // Se guarda en el frente de la placa: { tipo: 'panel', rincon: { cajones: 2 | 3, hacia? } }.
+//
+// Dos carros en L (dueño, 2026-12-10, con video): rincon: { repisas: 1..3, lateral: true, atras? }.
+// - Carro de adelante: una L (un costado vertical y la base de la bandeja de abajo) con 1 a 3 bandejas con frente, casi
+//   cajones, que comparten ese costado. En su otra cara van 3 rieles que lo unen al carro de atrás: sale al frente.
+// - Carro de atrás (escondido tras la placa): una U (costado, base y costado) sobre correderas bajo su base. Se corre
+//   hacia la puerta llevándose adelante al otro, y ahí sus cajones salen al frente con correderas a los 2 lados.
+// Correderas: 3 rieles se cobran como 2 juegos (como en el especiero) + 1 juego para correr + 1 juego por cajón de atrás.
+// Perillas: borde (alto de las bandejas), arriba (libre para cubeta y sifón), aire, corredera (largo; si no, el mayor que quepa).
 import { celdas, cuerpoDe, tablero, tiradorDef } from './modelo.js';
 
 export const PLACA_MIN = 20;  // ancho mínimo de la placa fija (cm)
@@ -93,6 +101,15 @@ export function rincones(m, zT = 0) {
     if (fp.tipo !== 'puerta' || (fp.bisagra || 'izquierda') !== lado) return mal(`La puerta del rincón es de 1 hoja y abre desde el lado contrario de la esquina (bisagra ${lado}).`, true);
     if (Q.w > PUERTA_MAX + .35) return mal(`La puerta del rincón es de 1 hoja: hasta ${PUERTA_MAX} cm (mide ${cm(Q.w)}).`);
     const puestos = (b.tiradores || []).filter((t) => t.col !== col).map(saliente), tir = puestos.length ? Math.max(...puestos) : TIRADOR_PREVISTO;
+    if (f.rincon.repisas && f.rincon.lateral) {
+      const g = geoLateral(f.rincon, { T, esc, pue, y0, y1, Pk, tir });
+      if (P.w < PLACA_MIN - .05) return mal(`La placa mide ${cm(P.w)} cm: el mínimo es ${PLACA_MIN}.`);
+      if (g.error) return mal(g.error);
+      const resta3 = (i) => (i > 0 ? LUZ / 2 : 0) + (i < b.columnas.length - 1 ? LUZ / 2 : 0), avisos = [];
+      if (Math.abs((P.w - resta3(col)) - (Q.w - resta3(j))) > .45) avisos.push('desigual');
+      out.push({ col, puerta: j, s, T, esc, pue, y0, z0: zT, z1: D, placa: P.w, anchoPuerta: Q.w, tirador: r1(tir), modo: 'lateral', ...g, avisos, pares: 3 + g.atras.n });
+      return;
+    }
     if (f.rincon.repisas) { // repisas con correderas (dueño, 2026-12-02): sin jaula ni base
       if (P.w < PLACA_MIN - .05) return mal(`La placa mide ${cm(P.w)} cm: el mínimo es ${PLACA_MIN}.`);
       const rep = geoRepisas({ n, T, esc, pue, y0, y1, Pk, s, video: !!f.rincon.video });
@@ -127,6 +144,35 @@ export function rincones(m, zT = 0) {
   return out;
 }
 
+// Los 2 carros en L. El de atrás se corre hasta toparse (o hasta donde da su corredera), sin que el costado del de adelante
+// salga del hueco de la puerta; la U no puede ser más ancha que ese recorrido: si no, sus
+// cajones quedarían tapados por la placa. Las bandejas de adelante van menos profundas que la corredera para que, afuera,
+// pasen por delante de la puerta abierta y de los tiradores de al lado.
+export const BORDE_LATERAL = { min: 5, max: 20, def: BORDE_REPISA };
+export const CORREDERAS_LATERAL = [30, 35, 40, 45, 50, 55, 60, 65]; // Kutz H45 telescópica de 40 kg, Imperial 125033 a 125040 (dueño, 2026-12-10)
+// Las 2 correderas de abajo van DE CANTO (dueño, 2026-12-11): cada una entre un listón que cuelga de la base del carro y
+// otro parado sobre la base del mueble, de lado a lado, una cerca del fondo y otra cerca del frente.
+export const LISTON = 4.6, CANTO_CORREDERA = 1.3; // alto del listón y grueso de la H45
+export const BAJO_CARRO = 5; // de la base del mueble a la cara de abajo de la base del carro
+function geoLateral(o, { T, esc, pue, y0, y1: tope, Pk, tir }) {
+  const n = (v, d) => Math.min(3, Math.max(1, Math.round(+v || d)));
+  const nF = n(o.repisas, 2), nA = n(o.atras, nF), borde = Math.min(BORDE_LATERAL.max, Math.max(BORDE_LATERAL.min, +o.borde || BORDE_LATERAL.def));
+  const arriba = Math.max(0, +o.arriba || 0), aire = o.aire != null ? Math.max(0, +o.aire) : AIRE, y1 = tope - arriba;
+  const largos = CORREDERAS_LATERAL.filter((l) => l <= Pk - 2 + .05), L = largos.includes(+o.corredera) ? +o.corredera : largos.pop();
+  if (!L) return { error: 'El mueble es poco profundo para las correderas de 30 cm.' };
+  const yb = y0 + BAJO_CARRO, alto = y1 - yb - T; // desde la cara de arriba de las bases
+  if (alto / Math.max(nF, nA) < borde + 2) return { error: `No hay alto para ${Math.max(nF, nA)} niveles con bandejas de ${cm(borde)} cm: quedan ${cm(alto / Math.max(nF, nA))} cm por nivel. Baja las bandejas, el espacio de arriba o la cantidad.` };
+  const hueco = esc[1] - esc[0], abertura = pue[1] - pue[0];
+  const viaje = Math.floor(Math.min(L, abertura - HOLGURA - T - 1) * 10) / 10; // el costado de la L termina 1 cm antes de la división
+  const w = Math.floor(Math.min(viaje, hueco - .5) * 10) / 10; // ancho de la U
+  const frente = { n: nF, ancho: r1(abertura - 2 * HOLGURA - T), fondo: Math.floor((L - RETIRO - 2 * T - tir - aire) * 2 + 1e-6) / 2, alto: r1(alto) };
+  const atras = { n: nA, ancho: w, fondo: r1(Pk - 2 * HOLGURA), alto: r1(alto), cajon: { ancho: r1(w - 2 * T - 2 * HOLGURA), fondo: L } };
+  if (frente.fondo < 20) return { error: `Las bandejas de adelante quedarían de ${cm(frente.fondo)} cm de fondo: usa correderas más largas.` };
+  if (Math.min(frente.ancho, atras.cajon.ancho) < 20) return { error: `Quedarían de ${cm(Math.min(frente.ancho, atras.cajon.ancho))} cm de ancho: el mínimo es 20.` };
+  const abajo = CORREDERAS_LATERAL.find((l) => l >= viaje - .5) || L; // la más corta que da el recorrido
+  return { n: nA, y1, yb, borde, arriba, aire, corr: L, abajo, viaje, libre: r1(hueco - w), frente, atras };
+}
+
 // Deja la placa y su puerta con la misma medida. Con «ancho», cada una pasa a medir eso y otra columna absorbe.
 export function igualarRincon(m, col, ancho = null) {
   const f = m.columnas?.[col]?.frentes?.find(esRincon); if (!f) return 'No hay placa de rincón ahí.';
@@ -155,6 +201,25 @@ export function piezasRincon(r, { id, add, mat, BLANCA, cajones, herrajes, color
   const T = r.T, ke = `f|${r.col}|0`, kq = `f|${r.puerta}|0`, ME = mat(`${ke}|caja`, BLANCA), MQ = mat(`${kq}|caja`, BLANCA);
   const corr = (largo, n = 1) => { herrajes.correderas[largo] = (herrajes.correderas[largo] || 0) + n; };
   const chol = `cholguan:${colorCholguan('')}`, ranura = ' (ranura 3 × 5 mm a 5 mm del borde inferior)', uno = { ancho: 1, alto: 0 }, parado = { ancho: 0, alto: 2 };
+  if (r.modo === 'lateral') {
+    const { frente: fr, atras: a } = r, largo = { ancho: 2, alto: 0 };
+    const bandeja = (k, M, w, d, N, compartida) => { // base + frente, trasera y costado(s) parados sobre ella [por confirmar: unión y fondo]
+      add(`${k}|caja`, `${N} base`, M, r1(w), r1(d), largo, 'tablero', { acostada: true });
+      add(`${k}|caja`, `${N} frente`, M, r1(w), r.borde, largo, 'tablero', { eje_z: true });
+      add(`${k}|caja`, `${N} trasera`, M, r1(w), r.borde, largo, 'tablero', { eje_z: true });
+      for (let l = 0; l < (compartida ? 1 : 2); l++) add(`${k}|caja`, `${N} costado${compartida ? ' (el otro es el costado vertical del carro)' : ''}`, M, r1(d - 2 * T), r.borde, largo, 'tablero', { eje_z: true });
+    };
+    add(`${kq}|caja`, 'Rincón, carro de adelante: costado vertical de la L (lleva los 3 rieles)', MQ, r.corr, fr.alto + T, uno, 'tablero', { eje_z: true });
+    for (let i = 0; i < fr.n; i++) bandeja(kq, MQ, fr.ancho, fr.fondo, i ? `Rincón, bandeja de adelante ${i + 1}:` : 'Rincón, bandeja de adelante 1 (su base es la base de la L):', true);
+    add(`${ke}|caja`, 'Rincón, carro de atrás: base de la U (le cuelgan 2 listones)', ME, a.ancho, a.fondo, uno, 'tablero', { acostada: true });
+    for (const lado of ['del lado de la puerta (recibe los 3 rieles)', 'del fondo del rincón'])
+      add(`${ke}|caja`, `Rincón, carro de atrás: costado ${lado}`, ME, a.fondo, a.alto, uno, 'tablero', { eje_z: true });
+    for (let i = 0; i < a.n; i++) { bandeja(ke, ME, a.cajon.ancho, a.cajon.fondo, `Rincón, cajón de atrás ${i + 1}:`, false); corr(`k${r.corr}`); }
+    for (const N of ['Rincón, listón que cuelga de la base del carro (corredera de canto)', 'Rincón, listón parado sobre la base del mueble (corredera de canto)'])
+      for (let i = 0; i < 2; i++) add(`${ke}|caja`, N, ME, r.abajo, LISTON, { ancho: 0, alto: 0 }, 'tablero', { eje_z: true });
+    corr(`k${r.corr}`, 2); corr(`k${r.abajo}`); // «k» = Kutz H45 de 40 kg, que se cobran aparte de las de cierre suave // 3 rieles = 2 juegos; 1 juego bajo la U
+    return;
+  }
   if (r.modo === 'repisas') { // base sin canto + 4 bordes de 10 cm (canto arriba y abajo del largo) + 2 soportes para las correderas
     const q = r.rep, sin = { ancho: 0, alto: 0 }, largo = { ancho: 2, alto: 0 };
     // en la repisa de la placa, el borde delantero y los 2 costados pasan sobre la corredera oculta: van más cortos (dueño, 2026-12-07)
@@ -238,6 +303,39 @@ export function dibujarRincon(G, r, { id, abiertos, grupoMovil, MCe, MCq, MFo })
       if (!q.video) { sale = grupoMovil(lado, `${k}e${i}`, cero, { x: 0, y: 0, z: q.corr }, .9, abiertos); lado.el.dataset.esperaCierra = '.9'; sale.el.dataset.esperaAbre = '.9'; } // primero se corre de lado y después sale; al guardar, al revés
       repisa(sale, ce - (q.wE - 2 * T) / 2, ce + (q.wE - 2 * T) / 2, y, z0, zE, MCe, ref(r.col));
     });
+    return;
+  }
+  if (r.modo === 'lateral') { // la U de atrás se corre y arrastra la L de adelante, que además sale al frente
+    const { frente: fr, atras: a, borde: BH, corr: L, yb } = r, E = ref(r.col), P = ref(r.puerta);
+    // x local: «u» se mide desde el borde de la placa hacia la puerta (negativo = dentro del rincón)
+    const borde = s > 0 ? r.esc[1] : r.esc[0], X = (u0, u1) => (s > 0 ? [borde + u0, borde + u1] : [borde - u1, borde - u0]);
+    const tabla = (g, u0, u1, ya, y2, za, zb, tex, rf, extra) => caja(g, ...X(u0, u1), ya, y2, za, zb, tex, rf, extra);
+    const bandeja = (g, u0, u1, y, za, zb, tex, rf, compartida) => {
+      tabla(g, u0, u1, y, y + T, za, zb, tex, rf);
+      const paredes = [[u0, u1, za, za + T], [u0, u1, zb - T, zb], [u1 - T, u1, za + T, zb - T], ...(compartida ? [] : [[u0, u0 + T, za + T, zb - T]])];
+      for (const [p, q, c, d] of paredes) { tabla(g, p, q, y + T, y + BH, c, d, tex, rf); tabla(g, p, q, y + BH + .02, y + BH + .1, c, d, NEG, rf, { caras: ['top'] }); }
+    };
+    const nivel = (n, i) => yb + (i * fr.alto) / n;
+    const az0 = r.z0 + H, az1 = az0 + a.fondo, fz1 = r.z1 - RETIRO; // la U va de atrás hacia adelante; la L, al frente
+    const carro = grupoMovil(G, `${k}carro`, cero, { x: s * r.viaje, y: 0, z: 0 }, 1, abiertos);
+    tabla(carro, -a.ancho, 0, yb, yb + T, az0, az1, MCe, E);
+    for (const [u0, u1] of [[-a.ancho, -a.ancho + T], [-T, 0]]) tabla(carro, u0, u1, yb + T, yb + T + a.alto, az0, az1, MCe, E);
+    const u0 = -a.ancho, u1 = u0 + r.abajo;
+    for (const z of [az0 + 3, az1 - 3 - 2 * T - CANTO_CORREDERA]) { // listón que cuelga, corredera de canto y listón parado
+      tabla(carro, u0, u1, yb - LISTON, yb, z, z + T, MCe, E);
+      caja(carro, ...X(u0, u1), yb - LISTON, r.y0 + LISTON, z + T, z + T + CANTO_CORREDERA, METAL, E);
+      tabla(G, u0, u1, r.y0, r.y0 + LISTON, z + T + CANTO_CORREDERA, z + 2 * T + CANTO_CORREDERA, MCe, E);
+    }
+    for (let i = 0; i < a.n; i++) { // cajones de atrás: salen al frente, con corredera a cada lado
+      const y = nivel(a.n, i) + T + .5, u0 = -a.ancho + T + H, u1 = -T - H;
+      const g = grupoMovil(carro, `${k}e${i}`, cero, { x: 0, y: 0, z: L }, .8, abiertos);
+      bandeja(g, u0, u1, y, az1 - a.cajon.fondo, az1, MCe, E, false);
+      for (const [p, q] of [[u0 - H, u0], [u1, u1 + H]]) tabla(g, p, q, y + BH / 2 - 1.8, y + BH / 2 + 1.8, az1 - a.cajon.fondo, az1, METAL, E);
+    }
+    const sale = grupoMovil(carro, `${k}jaula`, cero, { x: 0, y: 0, z: L }, 1, abiertos);
+    tabla(sale, H, H + T, yb, yb + T + fr.alto, fz1 - L, fz1, MCq, P); // el costado vertical de la L
+    for (const y of [yb + 5, yb + T + fr.alto / 2, yb + T + fr.alto - 5]) tabla(sale, 0, H, y - 2.2, y + 2.2, fz1 - L, fz1, METAL, P); // 3 rieles
+    for (let i = 0; i < fr.n; i++) bandeja(sale, H + T, H + T + fr.ancho, nivel(fr.n, i), fz1 - fr.fondo, fz1, MCq, P, true);
     return;
   }
   // Un armazón con sus cajones: 4 soportes verticales en las esquinas y, a cada cajón, 2 horizontales entre ellos

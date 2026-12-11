@@ -1,12 +1,13 @@
 // Láminas de taller en versión «Lámina» (dueño, 2026-12-10): planta, isométrica y recorrido del proyecto, y después fichas
 // (por muro y por mueble) y piezas con herrajes. Solo para el taller: nunca llegan al cliente. A4 apaisado, en mm.
 import { carasDe, caraPlana, colorPlano, sombrearCaras, pintar, medir, cortar, lineasCorte, VISTAS } from './laminas-vista.js';
-import { muros, huella, girar, celdas, espacioPortal, tablero, artefactosDe, TIRADORES } from './modelo.js';
+import { muros, huella, girar, celdas, espacioPortal, tablero, artefactosDe, traseraPorDetras, TIRADORES } from './modelo.js';
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
 import { matsColores, fondoCub } from './colores.js';
 import { despiece } from './despiece.js';
 import { cortesCubierta, svgPiezas, esquinas, centroDe, slugCub, contorno } from './cubierta-cortes.js';
 import { revisarRecorrido } from './recorrido.js';
+import { rincones, LISTON, CANTO_CORREDERA, BAJO_CARRO } from './rincon.js';
 import { svgCubierta } from './plano.js';
 import { SOL, solDeMuro, solAjustado, usarLamina, MATS_LAMINA } from '../css3d/lamina.js';
 
@@ -538,6 +539,60 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
     else s += rotulo(135, 138, 'NOTAS DE TERRENO') + notas(135, 141, 149, 40);
     paginas.push({ titulo: `Ficha ${cod(orig)} · ${orig.nombre || orig.tipo}`, escala: `1:${cm(Math.max(e, ep))}`, subt: 'Línea segmentada = lo que queda detrás', cuerpo: s });
     paginas.push(...laminasPiezas(orig, m, caras));
+    paginas.push(...laminasDetalle(orig, m));
+  }
+
+  // Lámina de detalles de un mueble con mecanismo (dueño, 2026-12-11): los pasos del movimiento, el corte ampliado de la
+  // zona de rigor y sus notas. Las medidas salen del modelo; lo que se decide en el taller va como «por definir».
+  function laminasDetalle(orig, m) {
+    const r = rincones(m, traseraPorDetras(m, modelo)).find((q) => !q.error && q.modo === 'lateral');
+    if (!r) return [];
+    const solo = { ...modelo, espacio: null, objetos: [], modulos: [m] }, k0 = `${m.id}|rinc|${r.col}|`, puerta = `${m.id}|f|${r.puerta}|0`;
+    const pasos = [['1 · Sale el carro de adelante', ['jaula']], ['2 · El de atrás se corre y lo lleva al lado', ['jaula', 'carro']], ['3 · Salen los cajones de atrás', ['jaula', 'carro', ...Array.from({ length: r.atras.n }, (_, i) => `e${i}`)]]];
+    let s = '';
+    pasos.forEach(([titulo, partes], i) => {
+      const caras = sombrearCaras(carasDe(solo, { capas: { muros: false, cubierta: false }, mats, fabricacion: true, movido: true, abrir: { id: m.id, abiertos: [puerta, ...partes.map((p) => k0 + p)], t: {} } }), solAjustado(SOL))
+        .filter((q) => !q.ref.includes('|a|'));
+      const x = 12 + i * 92;
+      s += rotulo(x + 2, 28, titulo.toUpperCase().slice(0, 48)) + volumen(caras, x, 32, 88, 72, [-r.s, 0, 1.6]).svg;
+    });
+    s += ln(12, 108, 285, 108, .15, GRIS);
+    // corte ampliado de una corredera de abajo, visto desde su punta
+    const T = r.T, K = 20 / 3, x0 = 40, piso = 165, X = (u) => x0 + u * K, Y = (v) => piso - v * K;
+    const tabla = (u, v, w, h, fill = '#b6afa3') => rc(X(u), Y(v + h), w * K, h * K, .3, fill);
+    const arriba = BAJO_CARRO, ancho = 2 * T + CANTO_CORREDERA;
+    s += rotulo(14, 114, 'DETALLE A · CORREDERA DE CANTO') + txt(14, 118.5, `Corte visto desde la punta de la corredera · 1:${cm(10 / K)}`, 2.2, { color: GRIS });
+    s += tabla(-1.5, -T, ancho + 3, T) + tabla(-1.5, arriba, ancho + 3, T); // base del mueble y base del carro
+    s += tabla(0, arriba - LISTON, T, LISTON, '#cdbfa6') + tabla(T + CANTO_CORREDERA, 0, T, LISTON, '#cdbfa6'); // listón que cuelga y listón parado
+    const solapa = LISTON - (arriba - LISTON);
+    s += tabla(T, arriba - LISTON, CANTO_CORREDERA, solapa, '#8d9296');
+    s += cotaV(Y(arriba), Y(0), X(-1.5) - 5, cm(arriba), X(-1.5)) + cotaV(Y(LISTON), Y(0), X(-1.5) - 12, cm(LISTON), X(0)) + cotaH(X(0), X(ancho), Y(-T) + 5, cm(ancho), Y(0));
+    const guia = (u, v, y, t) => ln(X(u), Y(v), 92, y, .15, ROJO) + circ(X(u), Y(v), .5, ROJO, ROJO) + txt(93, y + .8, t, 2.2);
+    s += guia(ancho + 1, arriba + T / 2, 125, 'base del carro') + guia(T / 2, arriba - .8, 134, 'listón que cuelga') + guia(T + CANTO_CORREDERA / 2, arriba - LISTON + solapa / 2, 145, 'corredera de canto') + guia(ancho - T / 2, 1, 158, 'listón parado') + guia(ancho + 1, -T / 2, 170, 'base del mueble');
+    // puntos de rigor
+    const lavaplatos = (m.artefactos || []).some((a) => String(a.tipo).startsWith('lavaplatos'));
+    const notas_ = [
+      'Los 4 listones van encolados y atornillados: esa unión trabaja cada vez que se saca el carro.',
+      'Las 2 correderas de abajo, paralelas, a nivel y a escuadra entre sí; si no, el carro se traba.',
+      `Orden de apertura: puerta, carro de adelante, correr el de atrás (${cm(r.viaje)} cm) y recién sus cajones.`,
+      `Los 3 rieles del costado en L, a nivel: sostienen el carro de adelante cuando está afuera (${r.corr} cm).`,
+      lavaplatos ? `Antes de armar, medir cubeta y sifón. Libre arriba anotado: ${r.arriba ? `${cm(r.arriba)} cm` : 'SIN ANOTAR'}.` : '',
+      'Por definir en taller: tornillos de los listones, tope del recorrido y unión de las bandejas.',
+    ].filter(Boolean);
+    s += rotulo(126, 114, 'PUNTOS DE RIGOR');
+    let y = 121;
+    notas_.forEach((t, i) => {
+      const lineas = [''];
+      for (const p of t.split(' ')) { if ((lineas[lineas.length - 1] + p).length > 56) lineas.push(''); lineas[lineas.length - 1] += `${p} `; }
+      s += globo(129, y - .9, String(i + 1));
+      lineas.forEach((l, j) => { s += txt(135, y + j * 3.5, l.trim(), 2.35, /SIN ANOTAR/.test(l) ? { color: ROJO, peso: 700 } : {}); });
+      y += lineas.length * 3.5 + 3.4;
+    });
+    // medidas del mecanismo
+    const filas = [['Carro de atrás (ancho)', cm(r.atras.ancho)], ['Recorrido de lado', cm(r.viaje)], ['Bandejas de adelante', `${r.frente.n} de ${cm(r.frente.ancho)} × ${cm(r.frente.fondo)}`], ['Cajones de atrás', `${r.atras.n} de ${cm(r.atras.cajon.ancho)} × ${cm(r.atras.cajon.fondo)}`], ['Alto de bandejas', cm(r.borde)], ['Alto por nivel', cm(r.frente.alto / Math.max(r.frente.n, r.atras.n))], ['Correderas de abajo', `2 de ${r.abajo}`], ['Rieles de la L', `3 de ${r.corr}`], ['Correderas de cajón', `${r.atras.n} juegos de ${r.corr}`]];
+    s += rotulo(231, 114, 'MEDIDAS (CM)');
+    filas.forEach(([a, b], i) => { const yy = 121 + i * 6.8; s += txt(231, yy - 1.2, a, 2, { color: GRIS }) + txt(231, yy + 2.2, b, 2.6, { mono: true }); });
+    return [{ titulo: `Detalles M${muebles.indexOf(orig) + 1} · carros en L`, escala: 'Indicada', subt: 'Cómo se mueve y dónde hay que ser riguroso', cuerpo: s }];
   }
 
   function laminasPiezas(orig, m, caras) {
@@ -592,7 +647,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
     const f = d.esquineros?.find((q) => q.m === orig.id) || {};
     for (const [k_, nom] of [['bisagras_165', 'Bisagras 165°'], ['bisagras_plegables', 'Bisagras de plegado'], ['bisagras_diagonal', 'Bisagras de 45°'], ['platos', 'Platos giratorios'], ['retenes', 'Retenes magnéticos']]) if (f[k_]) lista.push([f[k_], nom]);
     if (h.bisagras) lista.push([h.bisagras, 'Bisagras']);
-    for (const [largo, q] of Object.entries(h.correderas || {})) if (q) lista.push([q, `Juego de correderas ${largo} cm`]);
+    for (const [largo, q] of Object.entries(h.correderas || {})) if (q) lista.push([q, `Juego de correderas ${largo.replace(/^o(\d+)$/, 'ocultas $1').replace(/^k(\d+)$/, '40 kg $1')} cm`]);
     if (h.pistones) lista.push([h.pistones, 'Pistones a gas']);
     const sop = piezas.filter((p) => p.movil).length; if (sop) lista.push([sop * 4, 'Soportes de repisa']);
     const tir = {}; for (const t of orig.tiradores || []) { const nom = TIRADORES[t.modelo]?.nombre || 'Tirador'; tir[nom] = (tir[nom] || 0) + 1; }
