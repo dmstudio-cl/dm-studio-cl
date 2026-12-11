@@ -225,18 +225,26 @@ function separacion(ctx, key, ry) {
   return mejor;
 }
 
+const unidad0 = (modelo, id) => modelo.modulos.find((x) => x.id === id)?.anexo?.esq || id; // el esquinero al que pertenece un brazo
 // Revisa las partes que se mueven de un mueble (el brazo va con su esquinero). Devuelve solo lo que no abre completo.
 // Las partes que se mueven. Lo apoyado sobre el carro de otro mueble (un bidón) no vuelve a ese carro parte de este
 const partesDe = (obra, propios) => [...obra.anims.keys()].filter((k) => !k.endsWith('#2') && k !== 'giro'
   && obra.cuerpos.some((b) => sinPaso(b.an) === k && (!b.ref.startsWith('obj|') || propios.has(k.split('|')[0]))));
 
-export function revisarModulo(modelo, id, mats = {}) {
+// El mismo cálculo para el editor y para el estudio/portal (dueño, 2026-12-11: «la fabricación siempre manda»): los sólidos
+// son los de fabricación y la tolerancia es la del editor (TOL). La vista del cliente solo dibuja; no decide qué abre.
+function contextoFisico(modelo, id, mats, raizDe = id) {
   const modulos = new Map(modelo.modulos.map((m) => [m.id, m]));
   const unidad = (x) => modulos.get(x)?.anexo?.esq || x;
-  const m = modulos.get(id); if (!m || m.artefacto) return { partes: 0, fallas: [] };
-  const raiz = unidad(id), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
-  const obra = escenario(modelo, raiz, mats);
-  const ctx = { obra, modulos, unidad, propios, deClave: raiz };
+  const raiz = unidad(raizDe), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
+  const obra = escenario(modelo, id, mats, true);
+  return { modulos, unidad, raiz, propios, ctx: { obra, modulos, unidad, propios, deClave: raiz } };
+}
+
+export function revisarModulo(modelo, id, mats = {}) {
+  const m0 = modelo.modulos.find((x) => x.id === id); if (!m0 || m0.artefacto) return { partes: 0, fallas: [] };
+  const { modulos, unidad, raiz, propios, ctx } = contextoFisico(modelo, unidad0(modelo, id), mats, id);
+  const obra = ctx.obra;
   const claves = partesDe(obra, propios);
   const fallas = [];
   for (const key of claves) {
@@ -266,12 +274,8 @@ export function revisarModulo(modelo, id, mats = {}) {
 
 // Aperturas en vivo del portal (dueño, 2026-12-07): ninguna pieza toca a otra, ni del mismo mueble ni de otro.
 export function fisicaDe(modelo, id, mats = {}) {
-  const modulos = new Map(modelo.modulos.map((m) => [m.id, m]));
-  const unidad = (x) => modulos.get(x)?.anexo?.esq || x;
-  const raiz = unidad(id), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
-  const obra = escenario(modelo, id, mats, false); // lo mismo que ve el cliente (sin el detalle de fabricación)
-  const ctx = { obra, modulos, unidad, propios, deClave: raiz, contacto: .05, holgura: .3 };
-  const claves = partesDe(obra, propios);
+  const { propios, ctx } = contextoFisico(modelo, id, mats); // lo mismo que ve el cliente (sin el detalle de fabricación)
+  const claves = partesDe(ctx.obra, propios);
   return { claves, propios, limite: (key, t0, t1, est = new Map()) => (claves.includes(key) ? barrido(ctx, key, est, null, t0, t1) : { t: t1 }) };
 }
 
