@@ -20,6 +20,9 @@
   /* Decap vive en #nc-root: se corre hacia abajo y hace él su propio desplazamiento, así sus barras no quedan tapadas */
   html, body { margin: 0; height: 100%; overflow: hidden; }
   #nc-root { position: relative; transform: translateZ(0); margin-top: 48px; height: calc(100% - 48px); overflow: auto; }
+  /* Logo del inicio de sesión: Decap lo deja pegado a la izquierda de una caja más ancha que él */
+  #nc-root img[alt="Logo"] { display: block; margin-left: auto; margin-right: auto; }
+  #nc-root [class*="CustomIconWrapper"] { margin-left: auto; margin-right: auto; }
 </style>
 <script>
   // Marca la herramienta actual
