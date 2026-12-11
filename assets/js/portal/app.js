@@ -450,7 +450,34 @@ export async function startApp(api, cargador = {}) {
       status(e.message);
     } finally { totales.forEach((n) => n.classList.remove('loading')); }
   }
-  const schedule = () => { clearTimeout(qt); qt = setTimeout(() => { quote(); if (!isOwner) api.guardar(sel).catch(() => {}); }, 450); };
+  // Autoguardado visible (dueño, 2026-12-11): cada cambio del cliente se guarda solo y se ve «Guardando… / Guardado ✓»; si falla se
+  // reintenta y se avisa; al cerrar con algo sin guardar, el navegador pregunta. En la vista previa del estudio no se guarda nada.
+  const previa = !!api.previa;
+  let versionSel = 0, guardadaSel = 0, enVuelo = false, reintentos = 0;
+  const sinGuardar = () => !isOwner && !previa && versionSel !== guardadaSel;
+  const marcaGuardado = (t, err = false) => { const e = $('#pguardado'); if (!e) return; e.textContent = t; e.classList.toggle('err', err); };
+  async function guardarSel() {
+    if (isOwner || previa || enVuelo) return;
+    enVuelo = true;
+    while (sinGuardar()) {
+      const v = versionSel;
+      marcaGuardado('Guardando…');
+      try { await api.guardar(sel); guardadaSel = v; reintentos = 0; }
+      catch (e) {
+        if (e.code === 401) { marcaGuardado('Tu sesión expiró: entra de nuevo con tu clave para no perder cambios.', true); enVuelo = false; return; }
+        marcaGuardado('No se pudo guardar. Reintentando…', true);
+        await new Promise((r) => setTimeout(r, Math.min(15000, 2000 * ++reintentos)));
+      }
+    }
+    enVuelo = false; marcaGuardado('Guardado ✓');
+  }
+  if (previa) {
+    marcaGuardado('Vista previa: no se guarda');
+    const b = document.createElement('div'); b.className = 'hdr-previa'; b.textContent = 'Vista previa del cliente · no se guarda ni se envía nada'; document.body.append(b);
+  }
+  window.addEventListener('beforeunload', (e) => { if (sinGuardar()) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && sinGuardar()) guardarSel(); }); // al cambiar de pestaña o minimizar, se guarda ya
+  const schedule = () => { versionSel++; if (!previa && !isOwner) marcaGuardado('Guardando…'); clearTimeout(qt); qt = setTimeout(() => { quote(); guardarSel(); }, 450); };
 
   // ----- muebles a cotizar: cada uno con su precio; el cliente marca los que quiere (y aprueba solo esos)
   function pintarMuebles(q) {
