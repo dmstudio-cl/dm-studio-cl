@@ -93,6 +93,12 @@ collections:
           - { label: Vuelo de la cubierta atrás, name: vuelo_atras, widget: number, value_type: float, required: false }
           - { label: Vuelo de la cubierta a la izquierda, name: vuelo_izq, widget: number, value_type: float, required: false }
           - { label: Vuelo de la cubierta a la derecha, name: vuelo_der, widget: number, value_type: float, required: false }
+          - { label: Vuelo del esquinero frente del lado 1, name: vuelo_a, widget: number, value_type: float, required: false }
+          - { label: Vuelo del esquinero frente del lado 2, name: vuelo_b, widget: number, value_type: float, required: false }
+          - { label: Vuelo del esquinero atrás del lado 1, name: vuelo_atras_a, widget: number, value_type: float, required: false }
+          - { label: Vuelo del esquinero atrás del lado 2, name: vuelo_atras_b, widget: number, value_type: float, required: false }
+          - { label: Vuelo del esquinero punta del lado 1, name: vuelo_fin_a, widget: number, value_type: float, required: false }
+          - { label: Vuelo del esquinero punta del lado 2, name: vuelo_fin_b, widget: number, value_type: float, required: false }
           - label: Luces LED (las ubica el editor)
             name: luces
             widget: list

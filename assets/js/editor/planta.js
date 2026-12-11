@@ -6,7 +6,7 @@ import { ARTEFACTOS } from './artefactos.js';
 import { solDeMuro } from '../css3d/lamina.js';
 import { OBJETOS } from './objetos.js';
 import { cubiertaDe, tablero, celdas, fondoTotal, GAP, cuerpoDe, bolsillos } from './modelo.js';
-import { huellaEsquinero, frentesPlanta, geoEsquinero, divisionesEsquinero, bandejaGiratoria, holgurasBandeja, tapasFijas } from './esquinero.js';
+import { huellaEsquinero, frentesPlanta, geoEsquinero, divisionesEsquinero, bandejaGiratoria, holgurasBandeja, tapasFijas, cantosCubiertaEsq } from './esquinero.js';
 import { frenteDe } from './secciones.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -169,7 +169,13 @@ export function crearPlanta(ctx) {
     // cubierta seleccionada: su contorno con los vuelos; cada borde se arrastra para extruirla (ej. barra de desayuno)
     if (sel?.tipo === 'cubierta') {
       const m = modelo.modulos.find((x) => x.id === sel.m);
-      if (m?.cubierta) {
+      if (m?.cubierta && m.tipo === 'esquinero') { // la L: cada canto se arrastra
+        if (!m.aereo) for (const k of cantosCubiertaEsq(m)) {
+          const [[x1, z1], [x2, z2]] = [k.a, k.b].map(([lx, lz]) => { const [dx, dz] = girar(lx, lz, +m.rotacion || 0); return [+m.x + dx, +m.z + dz]; });
+          el('line', { x1: M.X(x1), y1: M.Y(z1), x2: M.X(x2), y2: M.Y(z2), class: `cub-borde${sel.cara === k.campo ? ' sel' : ''}`, 'data-tipo': 'cub-borde', 'data-m': m.id, 'data-lado': k.campo }, plano);
+          if (k.valor > .05) el('text', { x: M.X((x1 + x2) / 2), y: M.Y((z1 + z2) / 2) - 8, 'text-anchor': 'middle', class: 'cub-txt' }, plano).textContent = `vuelo ${cm(k.valor)}`;
+        }
+      } else if (m?.cubierta) {
         const cb = cubiertaDe(m), aM = (lx, lz) => { const [dx, dz] = girar(lx, lz, +m.rotacion || 0); return [+m.x + dx, +m.z + dz]; };
         const P = (a, b) => aM(a, b);
         el('polygon', { points: [P(cb.x0, cb.z0), P(cb.x1, cb.z0), P(cb.x1, cb.z1), P(cb.x0, cb.z1)].map(([x, z]) => `${M.X(x)},${M.Y(z)}`).join(' '), class: 'cub-contorno' }, plano);
@@ -575,6 +581,12 @@ export function crearPlanta(ctx) {
       const m = modelo.modulos.find((x) => x.id === gesto.m); if (!m) return;
       const [lx, lz] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)); // punto en ejes del mueble
       const W = +m.ancho, D = +m.profundidad + tablero(m), v = (n) => Math.max(0, Math.min(150, snap(n, .5)));
+      if (m.tipo === 'esquinero') {
+        const k = cantosCubiertaEsq(m).find((x) => x.campo === gesto.lado); if (!k) return;
+        m[k.campo] = v(lx * k.n[0] + lz * k.n[1] - k.base);
+        ctx.estado(`vuelo: ${cm(m[k.campo])} cm`);
+        ctx.render({ panel: false }); return;
+      }
       if (gesto.lado === 'frente') m.vuelo_frente = v(lz - D);
       if (gesto.lado === 'atras') m.vuelo_atras = v(-lz);
       if (gesto.lado === 'izq') m.vuelo_izq = v(-lx);
