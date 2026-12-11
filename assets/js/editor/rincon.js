@@ -25,7 +25,7 @@ export const PUERTA_MAX = 60;       // [por confirmar] hasta dónde va la puerta
 const SOPORTE = 10;           // soporte delantero del basal y soportes de la jaula y de la base (cm)
 const AIRE = 1;               // entre la jaula que sale y la puerta abierta con sus tiradores (cm)
 const TIRADOR_PREVISTO = 3.5; // lo que sobresale una barra: se usa si el mueble aún no tiene tiradores puestos
-const RETIRO = .5;            // la jaula guardada queda este poco detrás de la puerta cerrada
+export const RETIRO = .5;            // la jaula guardada queda este poco detrás de la puerta cerrada
 const LUZ = .3;
 const CORREDERAS = [25, 30, 35, 40, 45, 50, 55, 60];
 const corredera = (largo) => CORREDERAS.filter((l) => l <= largo + .05).pop() || CORREDERAS[0];

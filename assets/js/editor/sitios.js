@@ -3,7 +3,7 @@
 // (x desde su izquierda, z desde atrás, y desde su base). «mueve» = los grupos que se abren y arrastran lo que está encima.
 import { CT, celdas, cuerpoDe, tablero, girar, cubiertaDe, nivelesRepisa, traseraPorDetras, CORREDERAS_M } from './modelo.js';
 import { frenteDe } from './secciones.js';
-import { rincones } from './rincon.js';
+import { rincones, HOLGURA, RETIRO } from './rincon.js';
 
 const CERCA = 50; // cm entre el objeto y el mueble para proponer sus secciones
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -46,16 +46,16 @@ export function sitiosDe(modelo, m) {
   }
 
   for (const r of rinc.filter((q) => q.modo === 'lateral')) { // las bandejas de los 2 carros
-    const { frente: fr, atras: a, yb } = r, borde = r.s > 0 ? r.esc[1] : r.esc[0], X = (u0, u1) => (r.s > 0 ? [borde + u0, borde + u1] : [borde - u1, borde - u0]);
-    const carro = { key: `${id}|rinc|${r.col}|carro`, d: { x: r.s * r.viaje, y: 0, z: 0 } }, H0 = .6; // holgura de los carros
+    const { frente: fr, atras: a, yb } = r, borde = r.s > 0 ? r.esc[1] : r.esc[0], X = (u0, u1) => (r.s > 0 ? [borde + u0, borde + u1] : [borde - u1, borde - u0]); // mismas medidas que dibujarRincon
+    const carro = { key: `${id}|rinc|${r.col}|carro`, d: { x: r.s * r.viaje, y: 0, z: 0 } }, H0 = HOLGURA;
     const alFrente = (k) => ({ key: `${id}|rinc|${r.col}|${k}`, d: { x: 0, y: 0, z: r.corr } });
-    const fz1 = r.z1 - 1.5, az1 = r.z0 + H0 + a.fondo; // aproximan el retiro del frente y la holgura de atrás
+    const fz1 = r.z1 - RETIRO, az1 = r.z0 + H0 + a.fondo;
     for (let i = 0; i < fr.n; i++) {
-      const y = yb + (i * fr.alto) / fr.n + r.T, [p, q] = X(.6 + r.T, .6 + r.T + fr.ancho);
-      add({ nombre: `Carro de adelante: bandeja ${i + 1}`, y, libre: fr.alto / fr.n - r.T, x0: p + r.T, x1: q - r.T, z0: fz1 - fr.fondo + r.T, z1: fz1 - r.T, mueve: [carro, alFrente('jaula')] });
+      const y = yb + (i * fr.alto) / fr.n + r.T, [p, q] = X(H0 + r.T, H0 + fr.ancho); // por el lado del costado no lleva pared propia
+      add({ nombre: `Carro de adelante: bandeja ${i + 1}`, y, libre: fr.alto / fr.n - r.T, x0: p, x1: q, z0: fz1 - fr.fondo + r.T, z1: fz1 - r.T, mueve: [carro, alFrente('jaula')] });
     }
     for (let i = 0; i < a.n; i++) {
-      const y = yb + (i * a.alto) / a.n + r.T + .5 + r.T, [p, q] = X(-a.ancho + r.T + .6, -r.T - .6);
+      const y = yb + (i * a.alto) / a.n + r.T + .5 + r.T, [p, q] = X(-a.ancho + r.T + H0, -r.T - H0);
       add({ nombre: `Carro de atrás: cajón ${i + 1}`, y, libre: a.alto / a.n - r.T - .5, x0: p + r.T, x1: q - r.T, z0: az1 - a.cajon.fondo + r.T, z1: az1 - r.T, mueve: [carro, alFrente(`e${i}`)] });
     }
   }
@@ -91,14 +91,30 @@ export function noCabe(s, o) {
   return f.join(' · ');
 }
 
-// El sitio móvil (cajón o carro) sobre el que está el objeto, para que salga con él al abrirlo
-export function apoyoMovil(modelo, o) {
+// En qué sitio está apoyado el objeto (null en el piso o en un esquinero, cuya cubierta es una L)
+export function sitioDe(modelo, o) {
+  let mejor = null;
   for (const m of modelo.modulos || []) {
     if (m.artefacto || m.tipo === 'esquinero') continue;
     const y = (+o.elevacion || 0) - (+m.elevacion || 0), [lx, lz] = local(m, +o.x, +o.z);
-    if (lx < 0 || lx > +m.ancho || lz < 0 || lz > +m.profundidad || y < 0 || y > +m.alto) continue;
-    const s = sitiosDe(modelo, m).find((k) => k.mueve.length && Math.abs(k.y - y) < .3 && lx >= k.x0 && lx <= k.x1 && lz >= k.z0 - 1 && lz <= k.z1 + 1);
-    if (s) return { m, mueve: s.mueve, lx, y, lz };
+    if (y < 0) continue;
+    for (const s of sitiosDe(modelo, m)) {
+      if (Math.abs(s.y - y) >= .3 || lx < s.x0 - .1 || lx > s.x1 + .1 || lz < s.z0 - 1 || lz > s.z1 + 1) continue;
+      const d = Math.hypot(lx - (s.x0 + s.x1) / 2, lz - (s.z0 + s.z1) / 2);
+      if (!mejor || d < mejor.d) mejor = { m, s, d, lx, y, lz };
+    }
   }
-  return null;
+  return mejor;
+}
+
+// Al centro de ese sitio (a lo ancho y a lo hondo), sin girarlo ni cambiar su altura
+export function centrarEn(m, s) {
+  const [dx, dz] = girar((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, +m.rotacion || 0);
+  return { x: r1(+m.x + dx), z: r1(+m.z + dz) };
+}
+
+// El sitio móvil (cajón o carro) sobre el que está el objeto, para que salga con él al abrirlo
+export function apoyoMovil(modelo, o) {
+  const a = sitioDe(modelo, o);
+  return a?.s.mueve.length ? { m: a.m, mueve: a.s.mueve, lx: a.lx, y: a.y, lz: a.lz } : null;
 }

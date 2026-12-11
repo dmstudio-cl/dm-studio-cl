@@ -7,7 +7,7 @@ import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtrai
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA, caladosLavaplatos } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
-import { sitiosDe, cercanos, ubicarEn, noCabe } from './sitios.js';
+import { sitiosDe, cercanos, ubicarEn, noCabe, sitioDe, centrarEn } from './sitios.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
 import { PALETA, colorDe, matsColores, aMelamina, sinColoresViejos, BLANCA, RETIRADAS, fondoCub } from './colores.js';
 import { resumenInsumos, gastosQueFaltan } from './insumos.js';
@@ -3453,6 +3453,7 @@ function props() {
         ${o.tipo === 'colgante' ? num('o.cable', 'Largo del cable', o.cable) : opciones('o.color', 'Color', o.color || '', { '': 'Como cocina y encimeras', acero: 'Acero inoxidable', negro: 'Negro', blanco: 'Blanco' }, 'ancho2')}
       </div>
       ${/mesa|libre/.test(OBJETOS[o.tipo]?.apoyo) && cercanos(modelo, o).length ? '<div class="ed-botones"><button data-a="obj-sitios" class="ed-primario">Ponerlo en una sección cercana</button></div>' : ''}
+      ${sitioDe(modelo, o) ? '<div class="ed-botones"><button data-a="obj-centrar">Centrar donde está apoyado</button></div>' : ''}
       <p class="sub" style="margin-top:12px">Apoyar en</p>
       <div class="ed-botones">${ap.map((a) => `<button data-a="apoyar:${a.y}"${Math.abs(a.y - +o.elevacion) < .5 ? ' class="ed-primario"' : ''}>${esc(a.nombre)} <small>${cm(a.y)}</small></button>`).join('')}</div>
       <p class="sub" style="margin-top:12px">Productos recomendados para el cliente</p>
@@ -4403,6 +4404,7 @@ function alClicPanel(e) {
   if (b.dataset.a === 'obj-link-add') { cambiarObjeto((o) => { o.links = [...(o.links || []), { nombre: '', tienda: '', url: '' }].slice(0, 6); }); props(); return; }
   if (b.dataset.a.startsWith('obj-link-del:')) { const i = +b.dataset.a.slice(13); cambiarObjeto((o) => { o.links = (o.links || []).filter((_, j) => j !== i); if (!o.links.length) delete o.links; }); props(); return; }
   if (b.dataset.a === 'obj-sitios') { proponerSitios(sel.o); return; }
+  if (b.dataset.a === 'obj-centrar') { const o = objeto(sel.o), a = o && sitioDe(modelo, o); if (a) { cambiarObjeto((k) => Object.assign(k, centrarEn(a.m, a.s))); aviso(`${o.nombre}: al centro de ${a.s.nombre.toLowerCase()} de «${a.m.nombre}».`); } return; }
   if (b.dataset.a === 'obj-girar') { cambiarObjeto((o) => { o.rotacion = ((+o.rotacion || 0) + 90) % 360; }); return; }
   if (b.dataset.a === 'obj-borrar') { borrarSel(); return; }
   if (b.dataset.a === 'obj-duplicar') { const o = objeto(sel.o), c = { ...o, id: uid('o'), x: r1(+o.x + +o.ancho + 2), ...(o.links ? { links: o.links.map((l) => ({ ...l })) } : {}) }; cambiar((d) => { d.objetos.push(c); }); sel = { tipo: 'objeto', o: c.id }; render(); return; }
