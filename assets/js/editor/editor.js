@@ -20,7 +20,7 @@ import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, mu
 import { crearPlanta } from './planta.js';
 import { SETS, filasDeSet, altoMinimo, silueta } from './sets.js';
 import { revisarSolucion, textoCondiciones, largoEn, setPorId } from './soluciones.js';
-import { rincones, igualarRincon, columnasPuerta, puertasRincon, PLACA_MIN, PUERTA_MAX } from './rincon.js';
+import { rincones, igualarRincon, columnasPuerta, puertasRincon, PLACA_MIN, PUERTA_MAX, BORDE_LATERAL, CORREDERAS_LATERAL } from './rincon.js';
 import { crearReferencias } from './referencia.js';
 import { PLANTILLAS, ETIQUETAS, generar, parametrosIniciales, leerPlantilla, CERO_OK, SELECTS } from './plantillas.js';
 import { unirModulos } from './unir.js';
@@ -2282,11 +2282,21 @@ function igualarDelRincon(m, col, ancho) { // placa y puerta iguales; la puerta 
 // Esquina con cajones escondidos (dueño, 2026-12-01): se activa en la placa fija que tapa el rincón
 function bloqueRincon(m, col, f) {
   const r = rincones(m, traseraMelamina(m) ? tablero(m) : 0).find((k) => k.col === col), js = columnasPuerta(m, col);
-  const campos = `${opciones('f.rincon', 'Solución del rincón (escondida)', f.rincon?.repisas ? (f.rincon.video ? 'v' : 'r') + f.rincon.repisas : String(f.rincon?.cajones || ''), { '': 'No', 2: '2 cajones', 3: '3 cajones', r2: '2 repisas con correderas', r3: '3 repisas con correderas' }, 'ancho2')}
+  // Cuántas bandejas caben depende del alto y de lo que se deje libre arriba: las que no caben se avisan en la lista
+  const noCabe = (n) => { const k = structuredClone(m), q = k.columnas[col]?.frentes?.[0]; if (!q) return ''; q.rincon = { ...(f.rincon?.lateral ? f.rincon : {}), repisas: n, lateral: true }; delete q.rincon.atras; return /No hay alto/.test(rincones(k, traseraMelamina(k) ? tablero(k) : 0).find((x) => x.col === col)?.error || '') ? ' (no cabe)' : ''; };
+  const campos = `${opciones('f.rincon', 'Solución del rincón (escondida)', f.rincon?.repisas ? (f.rincon.lateral ? 'l' : f.rincon.video ? 'v' : 'r') + f.rincon.repisas : String(f.rincon?.cajones || ''), { '': 'No', 2: '2 cajones', 3: '3 cajones', r2: '2 repisas con correderas', r3: '3 repisas con correderas', l1: `Carros en L: 1 bandeja (la de la base)${noCabe(1)}`, l2: `Carros en L: 2 bandejas${noCabe(2)}`, l3: `Carros en L: 3 bandejas${noCabe(3)}` }, 'ancho2')}
+    ${f.rincon?.lateral ? `${opciones('f.rinc_atras', 'Cajones de atrás', String(f.rincon.atras || ''), { '': 'Igual que adelante', 1: '1', 2: '2', 3: '3' })}${opciones('f.rinc_corredera', 'Largo de correderas', String(f.rincon.corredera || ''), { '': 'La más larga que quepa', ...Object.fromEntries(CORREDERAS_LATERAL.map((l) => [l, `${l} cm`])) })}${num('f.rinc_borde', 'Alto de bandejas', +f.rincon.borde || BORDE_LATERAL.def, { min: BORDE_LATERAL.min })}${num('f.rinc_arriba', 'Libre arriba (cubeta)', +f.rincon.arriba || 0, { min: 0 })}${num('f.rinc_aire', 'Aire con la puerta', f.rincon.aire ?? 1, { min: 0 })}` : ''}
     ${f.rincon && js.length > 1 ? opciones('f.hacia', 'Su puerta está a la', r?.puerta < col ? 'izq' : 'der', { der: 'Derecha', izq: 'Izquierda' }, 'ancho2') : ''}
     ${r && !r.error ? num('f.placa', 'Ancho de la placa y de su puerta', Math.round(r.placa * 10) / 10, { cls: 'ancho2', min: PLACA_MIN }) : ''}`;
   let info = '<p class="ed-ayuda">Placa fija que tapa el rincón. Al lado va 1 puerta que abre 180°; detrás de ella una jaula con cajones que sale y se corre, y detrás de la placa una base con cajones que pasa a su lugar.</p>';
   if (r?.error) info = `<p class="ed-ayuda" style="color:#e0766f">${esc(r.error)}</p>${r.arreglar ? '<div class="ed-botones"><button data-a="rincon-igualar">Dejar la puerta como corresponde</button></div>' : ''}`;
+  else if (r?.modo === 'lateral') {
+    const c = r.frente, a = r.atras;
+    info = `${r.avisos.includes('desigual') ? '<p class="ed-ayuda" style="color:#e0766f">La puerta y la placa no miden igual.</p><div class="ed-botones"><button data-a="rincon-igualar">Igualar puerta y placa</button></div>' : ''}
+      ${(m.artefactos || []).some((x) => /^lavaplatos/.test(x.tipo)) && !r.arriba ? '<p class="ed-ayuda" style="color:#e0766f">Este mueble tiene lavaplatos: mide cuánto bajan la cubeta y el sifón y anótalo en «Libre arriba (cubeta)».</p>' : ''}
+      <p class="ed-ayuda"><b>1. Puerta</b>: 1 hoja con 2 bisagras de 180°.<br><b>2. Carro de adelante</b> (en L): ${c.n} bandeja${c.n > 1 ? 's' : ''} de ${cm(c.ancho)} × ${cm(c.fondo)} unidas a un costado; sale al frente con 3 rieles de ${r.corr}.<br><b>3. Carro de atrás</b> (en U, ${cm(a.ancho)} de ancho): se corre ${cm(r.viaje)} cm hacia la puerta y se lleva al de adelante, sobre 2 correderas de ${r.abajo} puestas de canto entre 4 listones.<br><b>4. Cajones de atrás</b>: ${a.n} de ${cm(a.cajon.ancho)} × ${cm(a.cajon.fondo)}, salen al frente.<br><b>Correderas</b>: ${r.pares} juegos de ${r.corr} (los 3 rieles se cobran como 2).${r.libre > 1 ? `<br>Quedan ${cm(r.libre)} cm sin usar al fondo del rincón: la U no puede ser más ancha que lo que corre su corredera.` : ''}</p>
+      <p class="ed-ayuda">Para verlo en 3D: toca la puerta, el carro de adelante, la placa y después cada cajón. Tocar la puerta abierta guarda todo.</p>`;
+  }
   else if (r?.modo === 'repisas') {
     const q = r.rep;
     info = `${r.avisos.includes('desigual') ? '<p class="ed-ayuda" style="color:#e0766f">La puerta y la placa no miden igual.</p><div class="ed-botones"><button data-a="rincon-igualar">Igualar puerta y placa</button></div>' : ''}
@@ -3055,7 +3065,7 @@ function aplicarSetRincon(set, d) {
       puerta = cols[j]; ref = cols[der ? j + 1 : j - 1];
       const alto = puerta.frentes.reduce((s, f) => s + (+f.alto || 0), 0), total = idxs.reduce((s, i) => s + +cols[i].ancho, 0);
       const fp = limpiar(puerta.frentes[0]); Object.assign(fp, { tipo: 'puerta', alto, bisagra: der ? 'derecha' : 'izquierda' }); puerta.frentes = [fp];
-      const fr = limpiar(ref.frentes[0]); Object.assign(fr, { tipo: 'panel', alto, bisagra: 'izquierda', hojas: 2, rincon: { repisas: set.rincon } }); ref.frentes = [fr]; ref.ancho = total;
+      const fr = limpiar(ref.frentes[0]); Object.assign(fr, { tipo: 'panel', alto, bisagra: 'izquierda', hojas: 2, rincon: { repisas: set.rincon, ...(set.lateral ? { lateral: true } : {}) } }); ref.frentes = [fr]; ref.ancho = total;
       m.columnas = cols.filter((c, i) => !idxs.includes(i) || c === ref); // las divisiones hacia la placa desaparecen
     });
     normalizar(m);
@@ -3885,7 +3895,7 @@ function bloqueAbrir(m) {
   if (vista !== '3d' || v34 || (m.tipo === 'esquinero' && !geoEsquinero(m).sol)) return '';
   return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Puertas y cajones</p>
     <div class="ed-botones"><button data-a="abrir-todo">Abrir todo</button><button data-a="cerrar-todo">Cerrar todo</button></div>
-    ${rincones(m).some((r) => !r.error && r.modo === 'repisas') ? '<div class="ed-botones"><button data-a="rinc-jaula">Repisas de la puerta</button><button data-a="rinc-escondidos">Repisas de la placa</button></div>' : rincones(m).some((r) => !r.error) ? '<div class="ed-botones"><button data-a="rinc-jaula">Sacar / guardar la jaula</button><button data-a="rinc-escondidos">Cajones escondidos</button></div>' : ''}
+    ${rincones(m).some((r) => !r.error && r.modo === 'repisas') ? '<div class="ed-botones"><button data-a="rinc-jaula">Repisas de la puerta</button><button data-a="rinc-escondidos">Repisas de la placa</button></div>' : rincones(m).some((r) => !r.error) ? `<div class="ed-botones"><button data-a="rinc-jaula">${rincones(m).some((r) => r.modo === 'lateral') ? 'Carro de adelante' : 'Sacar / guardar la jaula'}</button><button data-a="rinc-escondidos">${rincones(m).some((r) => r.modo === 'lateral') ? 'Carro de atrás y cajones' : 'Cajones escondidos'}</button></div>` : ''}
     <p class="ed-ayuda">Con el mueble seleccionado, toca una puerta o un cajón para abrirlo o cerrarlo, como en el portal del cliente: así llegas a las repisas y divisiones de adentro.</p></div>`;
 }
 
@@ -4132,10 +4142,18 @@ function aplicarCampo(m, k, v, s = {}) {
       if (!v) { delete fr[i].rincon; return; }
       if (fr.length !== 1) return aviso('La placa fija debe ocupar todo el alto de su columna.');
       if (!columnasPuerta(m, s.col).length) return aviso('Al lado de la placa debe ir una puerta de todo el alto.');
-      const nuevo = !fr[i].rincon, repisas = /^[rv]/.test(String(v)); fr[i].rincon = { ...(fr[i].rincon?.hacia ? { hacia: fr[i].rincon.hacia } : {}), ...(repisas ? { repisas: +String(v).slice(1), ...(String(v)[0] === 'v' ? { video: true } : {}) } : { cajones: +v }) };
+      const antes = fr[i].rincon || {}, nuevo = !fr[i].rincon, repisas = /^[rvl]/.test(String(v)), lat = String(v)[0] === 'l';
+      const afinado = Object.fromEntries(['borde', 'arriba', 'aire', 'atras', 'corredera'].filter((n) => lat && antes[n] != null).map((n) => [n, antes[n]]));
+      fr[i].rincon = { ...(antes.hacia ? { hacia: antes.hacia } : {}), ...(repisas ? { repisas: +String(v).slice(1), ...(String(v)[0] === 'v' ? { video: true } : {}), ...(lat ? { lateral: true, ...afinado } : {}) } : { cajones: +v }) };
       if (nuevo) { const no = igualarDelRincon(m, s.col); if (no) { delete fr[i].rincon; return aviso(no); } setTimeout(() => aviso('La puerta quedó de la misma medida que la placa y entre ambas se quita la división. Ctrl+Z deshace.'), 0); }
     }
     if (k === 'f.hacia') { if (fr[i].rincon) { fr[i].rincon.hacia = v; const no = igualarDelRincon(m, s.col); if (no) return aviso(no); } }
+    if (/^f\.rinc_/.test(k) && fr[i].rincon?.lateral) { // perillas del carro que se corre
+      const n = k.slice(7);
+      if (n === 'atras' || n === 'corredera') { if (v) fr[i].rincon[n] = +v; else delete fr[i].rincon[n]; }
+      else if (n === 'borde') fr[i].rincon.borde = Math.min(BORDE_LATERAL.max, Math.max(BORDE_LATERAL.min, +v));
+      else fr[i].rincon[n] = Math.max(0, +v);
+    }
     if (k === 'f.placa') { const no = igualarDelRincon(m, s.col, +v); if (no) return aviso(no); }
     if (k === 'f.pistones') { if (+v === 2) delete fr[i].pistones; else fr[i].pistones = +v; }
     if (k === 'f.bisagra') ponerBisagra(m, fr[i], s.col, s.fila, v);
@@ -4890,7 +4908,7 @@ function abrirDespiece() {
     const k = `${tipo}|${mat}`; grupos[k] = grupos[k] || { tipo, mat, m2: 0, n: 0 }; grupos[k].m2 += p.area; grupos[k].n++;
   }
   const filas = Object.values(grupos).sort((a, b) => b.m2 - a.m2).map((g) => `<tr><td>${esc(g.tipo)}</td><td>${esc(g.mat === 'blanco' ? 'Blanco' : nombreMat(g.mat))}</td><td class="num">${g.n}</td><td class="num">${g.m2.toFixed(2)} m²</td></tr>`).join('');
-  const corr = Object.entries(d.herrajes.correderas).map(([l, n]) => { const oc = /^o/.test(l), cm = l.replace(/^o/, ''), u = Math.ceil(n - 1e-9); return `${n % 1 ? n : u} ${oc ? (u > 1 ? 'juegos ocultos' : 'juego oculto') : (u > 1 ? 'pares' : 'par')} de ${cm} cm`; }).join(', ') || '—';
+  const corr = Object.entries(d.herrajes.correderas).map(([l, n]) => { const oc = /^o/.test(l), cm = l.replace(/^o/, '').replace(/^k(\d+)$/, '$1 cm de 40 kg').replace(/^(\d+)$/, '$1 cm'), u = Math.ceil(n - 1e-9); return `${n % 1 ? n : u} ${oc ? (u > 1 ? 'juegos ocultos' : 'juego oculto') : (u > 1 ? 'pares' : 'par')} de ${oc ? `${cm} cm` : cm}`; }).join(', ') || '—';
   let dlg = $('#dlg-despiece');
   if (!dlg) {
     dlg = document.createElement('dialog'); dlg.className = 'ed-dlg ed-dlg-ancho'; dlg.id = 'dlg-despiece';

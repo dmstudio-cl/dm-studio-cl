@@ -34,7 +34,7 @@ export function filasDesglose(modelo, d, id, nombreMat) {
     if (ps.length) filas.push([n, `${(ps.reduce((s, x) => s + +x.ancho, 0) / 100).toFixed(2)} m`]);
   }
   if (hm.bisagras) filas.push(['Bisagras', `${hm.bisagras}`]);
-  for (const [largo, n] of Object.entries(hm.correderas || {})) if (n) filas.push([`Correderas ${largo} cm`, `${n}`]);
+  for (const [largo, n] of Object.entries(hm.correderas || {})) if (n) filas.push([`Correderas ${largo.replace(/^o(\d+)$/, 'ocultas $1').replace(/^k(\d+)$/, '40 kg $1')} cm`, `${n}`]);
   if (hm.pistones) filas.push(['Pistones a gas', `${hm.pistones}`]);
   if (hm.led_cm) filas.push(['Tira LED', `${(hm.led_cm / 100).toFixed(2)} m`]);
   return filas;
@@ -169,7 +169,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     const grupos = optimizarDespiece(d, { frente: modelo.frente }), h = d.herrajes || {}, ins = resumenInsumos(d, cfg?.herrajes || {});
     const filas = (a) => a.map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('');
     const herr = [['Bisagras', h.bisagras], ['Bisagras rectas', h.bisagras_rectas], ['Bisagras semicurvas', h.bisagras_semicurvas], ['Bisagras curvas', h.bisagras_curvas], ['Bisagras de 180°', h.bisagras_180], ['Pistones a gas', h.pistones],
-      ...Object.entries(h.correderas || {}).map(([l, n]) => [`Correderas de ${l} cm`, n]), ['Pino 1x4 (tiras de 3,2 m)', h.pino?.tiras]].filter(([, v]) => v);
+      ...Object.entries(h.correderas || {}).map(([l, n]) => [`Correderas de ${l.replace(/^o(\d+)$/, 'ocultas $1').replace(/^k(\d+)$/, '40 kg $1')} cm`, n]), ['Pino 1x4 (tiras de 3,2 m)', h.pino?.tiras]].filter(([, v]) => v);
     const cuerpo = `<h1>${esc(proyecto.titulo)}</h1><p class="sub">Desglose de materiales · versión ${proyecto.version}${proyecto.borrador ? ' + borrador del editor' : ''} · ${new Date().toLocaleDateString('es-CL')}</p>
       ${q ? `<h2>Valor</h2><table><tbody><tr><td>Total al cliente</td><td class="num">${clp(q.total)}</td></tr><tr><td>Anticipo 50 %</td><td class="num">${clp(q.anticipo)}</td></tr>${q.estudio ? `<tr><td>Subtotal de costos (con luz)</td><td class="num">${clp(q.estudio.subtotal)}</td></tr><tr><td>Mano de obra</td><td class="num">${clp(q.estudio.mano_obra)}</td></tr>` : ''}</tbody></table>` : ''}
       <h2>Planchas por melamina</h2><table><thead><tr><th>Material</th><th class="num">Espesor</th><th class="num">Piezas</th><th class="num">Planchas</th></tr></thead><tbody>
