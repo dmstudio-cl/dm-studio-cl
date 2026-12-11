@@ -56,6 +56,8 @@ function escenario(modelo, abrirId, mats, fabricacion = true) {
       },
       box: (o) => caja(M, o, self),
       prism: (o) => caja(M, { w: (o.r1 || 1) * 2, h: o.h, d: (o.r1 || 1) * 2, x: o.x, y: o.y, z: o.z, tex: { bg: o.bg }, ref: o.ref }, self),
+      // lo torneado (bidón) cuenta como la caja que lo envuelve; sin esto, un bidón en la cocina trababa todas las puertas
+      torno: ({ perfil, x = 0, y = 0, z = 0, ref }) => { const r = Math.max(...perfil.map((p) => p[0])), a = perfil.map((p) => p[1]), y0 = Math.min(...a), y1 = Math.max(...a); caja(M, { w: 2 * r, h: y1 - y0, d: 2 * r, x, y: y + (y0 + y1) / 2, z, ref }, self); },
       quad: nada,
       group: ({ x = 0, y = 0, z = 0, ry = 0, rz = 0 } = {}) => nodo(por(M, T(mat(giroY(ry), giroZ(rz)), [x, y, z])), self, M),
       animate: nada,
@@ -210,6 +212,10 @@ function separacion(ctx, key, ry) {
 }
 
 // Revisa las partes que se mueven de un mueble (el brazo va con su esquinero). Devuelve solo lo que no abre completo.
+// Las partes que se mueven. Lo apoyado sobre el carro de otro mueble (un bidón) no vuelve a ese carro parte de este
+const partesDe = (obra, propios) => [...obra.anims.keys()].filter((k) => !k.endsWith('#2') && k !== 'giro'
+  && obra.cuerpos.some((b) => sinPaso(b.an) === k && (!b.ref.startsWith('obj|') || propios.has(k.split('|')[0]))));
+
 export function revisarModulo(modelo, id, mats = {}) {
   const modulos = new Map(modelo.modulos.map((m) => [m.id, m]));
   const unidad = (x) => modulos.get(x)?.anexo?.esq || x;
@@ -217,7 +223,7 @@ export function revisarModulo(modelo, id, mats = {}) {
   const raiz = unidad(id), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
   const obra = escenario(modelo, raiz, mats);
   const ctx = { obra, modulos, unidad, propios, deClave: raiz };
-  const claves = [...obra.anims.keys()].filter((k) => !k.endsWith('#2') && k !== 'giro' && obra.cuerpos.some((b) => sinPaso(b.an) === k));
+  const claves = partesDe(obra, propios);
   const fallas = [];
   for (const key of claves) {
     const r = conPrevias(ctx, key);
@@ -251,7 +257,7 @@ export function fisicaDe(modelo, id, mats = {}) {
   const raiz = unidad(id), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
   const obra = escenario(modelo, id, mats, false); // lo mismo que ve el cliente (sin el detalle de fabricación)
   const ctx = { obra, modulos, unidad, propios, deClave: raiz, contacto: .05, holgura: .3 };
-  const claves = [...obra.anims.keys()].filter((k) => !k.endsWith('#2') && k !== 'giro' && obra.cuerpos.some((b) => sinPaso(b.an) === k));
+  const claves = partesDe(obra, propios);
   return { claves, propios, limite: (key, t0, t1, est = new Map()) => (claves.includes(key) ? barrido(ctx, key, est, null, t0, t1) : { t: t1 }) };
 }
 
