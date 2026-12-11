@@ -174,7 +174,7 @@ function conPrevias(ctx, key, corre = null) {
 }
 
 // ---------- cómo se llama cada cosa
-function nombreParte(modelo, ctx, key) {
+export function nombreParte(modelo, ctx, key) {
   const p = key.split('|');
   if (p.length === 1) { const m = modelo.modulos.find((x) => x.id === ctx.deClave); return partesInterior(m || {}).find((q) => q.key === key)?.nombre || 'Una puerta'; }
   const m = modelo.modulos.find((x) => x.id === p[0]);
@@ -184,15 +184,29 @@ function nombreParte(modelo, ctx, key) {
   const n = new Set(celdas(m).map((q) => q.col)).size, f = celdas(m).filter((q) => q.col === c?.col).length;
   return `${que}${n > 1 ? ` de la columna ${+p[2] + 1}` : ''}${f > 1 ? `, fila ${+p[3] + 1} (desde abajo)` : ''}${p[4] ? `, hoja ${+p[4].slice(1) + 1}` : ''}`;
 }
-function nombreChoque(modelo, ctx, con) {
-  if (!con) return 'algo';
-  if (con.ref.startsWith('muro')) return 'el muro';
-  if (con.ref.startsWith('obj')) return 'un electrodoméstico';
-  const m = modelo.modulos.find((x) => x.id === con.mod), propio = ctx.propios.has(con.mod);
-  const pieza = /\|zocalo/.test(con.ref) ? 'el zócalo' : /\|cubierta/.test(con.ref) ? 'la cubierta' : /tirador|\|tir/.test(con.ref) ? 'un tirador' : null;
-  if (propio) return pieza ? `${pieza} del mismo mueble` : con.an ? 'otra parte del mismo mueble' : 'una pieza del mismo mueble';
-  return `${pieza ? `${pieza} de ` : ''}${m?.nombre ? `«${m.nombre}»` : 'el mueble de al lado'}`;
+// Con qué topa, dicho con nombre: el electrodoméstico, el muro o la pieza exacta y de qué mueble (dueño, 2026-12-11:
+// «el aviso debe ser más específico»). `propios` = ids del mueble que se abre. Lo usan el editor y el portal.
+export function nombreContra(modelo, con, propios = new Set()) {
+  if (!con) return 'otra pieza';
+  const ref = String(con.ref || ''), p = ref.split('|');
+  if (p[0] === 'muro') { const mu = modelo.espacio?.muros?.[+p[1]]; return mu?.etiqueta ? `el muro «${mu.etiqueta}»` : 'el muro'; }
+  if (p[0] === 'vano') return 'una ventana o puerta del muro';
+  if (p[0] === 'obj') { const o = (modelo.objetos || []).find((x) => x.id === p[1]); return o ? `${/^(el|la|los|las)\s/i.test(o.nombre || '') ? '' : 'el electrodoméstico '}${o.nombre || o.tipo}` : 'un electrodoméstico'; }
+  const m = modelo.modulos.find((x) => x.id === con.mod);
+  if (m?.artefacto) return `${m.nombre || 'la cocina o artefacto'} (artefacto de piso)`;
+  const dueno = propios.has(con.mod) ? 'del mismo mueble' : m?.nombre ? `de «${m.nombre}»` : 'del mueble de al lado';
+  if (con.an) {
+    const n = nombreParte(modelo, { deClave: con.mod }, sinPaso(con.an)).replace(/^./, (c) => c.toLowerCase());
+    return `${/^(puerta|repisa|carro)/.test(n) ? 'la ' : /^caj/.test(n) ? 'el ' : ''}${n} ${dueno}`;
+  }
+  const t = p.slice(1).join('|');
+  const pieza = /zocalo/.test(t) ? 'el zócalo' : /cubierta/.test(t) ? 'la cubierta' : /tirador|(^|\|)tir/.test(t) ? 'un tirador'
+    : /soporte/.test(t) ? 'un soporte' : /rep/.test(t) ? 'una repisa' : /(^|\|)div/.test(t) ? 'una división' : /fondo|trasera/.test(t) ? 'la trasera'
+    : /izq/.test(t) ? 'el costado izquierdo' : /der/.test(t) ? 'el costado derecho' : /techo/.test(t) ? 'el techo' : /base|piso/.test(t) ? 'la base'
+    : /^f\|/.test(t) ? 'un frente' : 'una pieza';
+  return `${pieza} ${dueno}`;
 }
+function nombreChoque(modelo, ctx, con) { return con ? nombreContra(modelo, con, ctx.propios) : 'algo'; }
 
 // ---------- la revisión
 const LADOS = [['a la izquierda', [-1, 0]], ['a la derecha', [1, 0]], ['por delante', [0, 1]]];
@@ -211,18 +225,26 @@ function separacion(ctx, key, ry) {
   return mejor;
 }
 
+const unidad0 = (modelo, id) => modelo.modulos.find((x) => x.id === id)?.anexo?.esq || id; // el esquinero al que pertenece un brazo
 // Revisa las partes que se mueven de un mueble (el brazo va con su esquinero). Devuelve solo lo que no abre completo.
 // Las partes que se mueven. Lo apoyado sobre el carro de otro mueble (un bidón) no vuelve a ese carro parte de este
 const partesDe = (obra, propios) => [...obra.anims.keys()].filter((k) => !k.endsWith('#2') && k !== 'giro'
   && obra.cuerpos.some((b) => sinPaso(b.an) === k && (!b.ref.startsWith('obj|') || propios.has(k.split('|')[0]))));
 
-export function revisarModulo(modelo, id, mats = {}) {
+// El mismo cálculo para el editor y para el estudio/portal (dueño, 2026-12-11: «la fabricación siempre manda»): los sólidos
+// son los de fabricación y la tolerancia es la del editor (TOL). La vista del cliente solo dibuja; no decide qué abre.
+function contextoFisico(modelo, id, mats, raizDe = id) {
   const modulos = new Map(modelo.modulos.map((m) => [m.id, m]));
   const unidad = (x) => modulos.get(x)?.anexo?.esq || x;
-  const m = modulos.get(id); if (!m || m.artefacto) return { partes: 0, fallas: [] };
-  const raiz = unidad(id), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
-  const obra = escenario(modelo, raiz, mats);
-  const ctx = { obra, modulos, unidad, propios, deClave: raiz };
+  const raiz = unidad(raizDe), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
+  const obra = escenario(modelo, id, mats, true);
+  return { modulos, unidad, raiz, propios, ctx: { obra, modulos, unidad, propios, deClave: raiz } };
+}
+
+export function revisarModulo(modelo, id, mats = {}) {
+  const m0 = modelo.modulos.find((x) => x.id === id); if (!m0 || m0.artefacto) return { partes: 0, fallas: [] };
+  const { modulos, unidad, raiz, propios, ctx } = contextoFisico(modelo, unidad0(modelo, id), mats, id);
+  const obra = ctx.obra;
   const claves = partesDe(obra, propios);
   const fallas = [];
   for (const key of claves) {
@@ -252,12 +274,8 @@ export function revisarModulo(modelo, id, mats = {}) {
 
 // Aperturas en vivo del portal (dueño, 2026-12-07): ninguna pieza toca a otra, ni del mismo mueble ni de otro.
 export function fisicaDe(modelo, id, mats = {}) {
-  const modulos = new Map(modelo.modulos.map((m) => [m.id, m]));
-  const unidad = (x) => modulos.get(x)?.anexo?.esq || x;
-  const raiz = unidad(id), propios = new Set(modelo.modulos.filter((x) => unidad(x.id) === raiz).map((x) => x.id));
-  const obra = escenario(modelo, id, mats, false); // lo mismo que ve el cliente (sin el detalle de fabricación)
-  const ctx = { obra, modulos, unidad, propios, deClave: raiz, contacto: .05, holgura: .3 };
-  const claves = partesDe(obra, propios);
+  const { propios, ctx } = contextoFisico(modelo, id, mats); // lo mismo que ve el cliente (sin el detalle de fabricación)
+  const claves = partesDe(ctx.obra, propios);
   return { claves, propios, limite: (key, t0, t1, est = new Map()) => (claves.includes(key) ? barrido(ctx, key, est, null, t0, t1) : { t: t1 }) };
 }
 

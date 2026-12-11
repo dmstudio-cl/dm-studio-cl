@@ -49,6 +49,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
         <button type="button" class="btn" data-her="tiempo" title="Cambios del proyecto en el tiempo">Línea de tiempo</button>
       </div>
       <div class="pe-botones">
+        <button type="button" class="btn" data-pe="previa" title="Abre el portal tal como lo ve el cliente, sin guardar ni enviar nada">Vista previa del cliente</button>
         <button type="button" class="btn btn-red" data-pe="publicar">Publicar…</button>
         ${b ? '<button type="button" class="btn" data-pe="descartar">Descartar borrador</button>' : ''}
       </div>
@@ -186,6 +187,17 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
     });
   }
 
+  // Abre el portal del cliente en otra pestaña con su clave (solo en el fragmento de la URL) y en modo vista previa
+  async function vistaPreviaCliente() {
+    const w = window.open('', '_blank'); // se abre ya, dentro del clic, para que el navegador no lo bloquee
+    try {
+      const { raw } = await E.leerProyecto(id);
+      if (!raw.access_key) throw new Error('El proyecto no tiene clave de acceso.');
+      if (!w) throw new Error('El navegador bloqueó la pestaña nueva: permítela para este sitio.');
+      w.location.href = `${location.origin}${window.DM.base}/proyectos/?previa=1#${encodeURIComponent(raw.access_key)}`;
+    } catch (e) { w?.close(); msg(`No se pudo abrir la vista previa: ${e.message}`); }
+  }
+
   async function descartar() {
     if (!confirm('¿Descartar el borrador? Se pierde lo que dejó el editor y los ajustes de luz; el cliente sigue con lo publicado.')) return;
     try {
@@ -221,7 +233,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   });
   caja.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pe]'); if (!b) return;
-    if (b.dataset.pe === 'publicar') publicar(); else if (b.dataset.pe === 'piezas') adoptarPiezas(); else descartar();
+    if (b.dataset.pe === 'publicar') publicar(); else if (b.dataset.pe === 'previa') vistaPreviaCliente(); else if (b.dataset.pe === 'piezas') adoptarPiezas(); else descartar();
   });
   pintar();
 }

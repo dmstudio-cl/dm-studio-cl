@@ -35,6 +35,12 @@ export function workerApi(token, { owner = null, proyecto = null } = {}) {
   };
 }
 
+// Vista previa del estudio (dueño, 2026-12-11): se ve el portal tal como lo ve el cliente, pero no se guarda, aprueba ni envía nada.
+export function vistaPrevia(api) {
+  const no = async () => { throw new Error('Es una vista previa: no se guarda ni se envía nada.'); };
+  return { ...api, previa: true, guardar: async () => ({ ok: true }), aprobar: no, enviar: no, resolver: no, editar: no, borrar: no, guardarPerfil: no };
+}
+
 export async function login(key) {
   const res = await fetch(`${base()}/api/portal/login`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }),

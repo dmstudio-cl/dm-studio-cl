@@ -60,6 +60,9 @@
 .hdr-total > b.loading { opacity: .4; transition: opacity .2s; }
 .hdr-antic { font: 400 .72rem/1 var(--mono); color: var(--muted); white-space: nowrap; }
 .hdr-antic b { font-weight: 500; color: var(--bone); }
+.hdr-guardado { font: 400 .66rem/1 var(--mono); color: var(--muted); white-space: nowrap; min-height: .66rem; }
+.hdr-guardado.err { color: #e6837f; }
+.hdr-previa { position: fixed; inset: auto 0 0 0; z-index: 90; padding: 8px 14px; text-align: center; font: 500 .74rem/1.3 var(--mono); letter-spacing: .06em; background: #5a0101; color: #ece7dd; }
 .in-app .site-header { padding-block: 10px; } /* cabecera del portal: algo más baja para dejar el espacio al modelo */
 /* En «Personalizar» el total queda fijo arriba mientras se recorren los materiales */
 /* mueble enfocado: lo demás tenue y sin tomar toques */
