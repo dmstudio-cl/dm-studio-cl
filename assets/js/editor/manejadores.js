@@ -122,6 +122,8 @@ function vuelosDelEsquinero(m, mas) {
   const xa = xb * .45, zb = fa + (L - fa) * .6;
   vuelo('vuelo-a', P(xa, fa + T + u.a), P(xa, fa + T), [0, 0, 1], 'Vuelo del frente, lado 1', u.a, 'vuelo_a');
   vuelo('vuelo-b', P(xb - T - u.b, zb), P(xb - T, zb), [s, 0, 0], 'Vuelo del frente, lado 2', u.b, 'vuelo_b');
+  vuelo('vuelo-atras-a', P(xa, -u.atrasA), P(xa, 0), [0, 0, -1], 'Vuelo atrás, lado 1', u.atrasA, 'vuelo_atras_a');
+  vuelo('vuelo-atras-b', P(W + u.atrasB, zb), P(W, zb), [-s, 0, 0], 'Vuelo atrás, lado 2', u.atrasB, 'vuelo_atras_b');
   if (puntaLibre(m, 'a')) vuelo('vuelo-fin-a', P(-u.finA, fa / 2), P(0, fa / 2), [s, 0, 0], 'Vuelo de la punta, lado 1', u.finA, 'vuelo_fin_a');
   if (puntaLibre(m, 'b')) vuelo('vuelo-fin-b', P((xb + W) / 2, L + u.finB), P((xb + W) / 2, L), [0, 0, 1], 'Vuelo de la punta, lado 2', u.finB, 'vuelo_fin_b');
 }

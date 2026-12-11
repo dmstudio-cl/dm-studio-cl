@@ -78,16 +78,31 @@ function medidasSugeridasSin(m, sol) {
 // Cubierta en L del esquinero en coordenadas locales del mueble (ya reflejada si el rincón va a la izquierda):
 // [brazo 1 (lado A, completo), brazo 2 (resto del lado B)], cada uno { x0, x1, z0, z1 }. Sirve para apoyar artefactos.
 // Vuelos de la cubierta del esquinero (dueño, 2026-11-29): cuánto sale del frente de cada lado (6 cm por defecto) y de la
-// punta de cada lado (0; solo si ahí no hay otro mueble pegado: unión de compartimentos, basal vecino o sección)
+// punta de cada lado (0; solo si ahí no hay otro mueble pegado: unión de compartimentos, basal vecino o sección). Por
+// atrás, cada lado puede salir hacia su muro (0 por defecto; dueño, 2026-12-11)
 export const puntaLibre = (m, l) => !(m?.union?.lado === l || m?.[`vecino_${l}`] || (+m?.[`anexo_${l}`] && !m?.[`brazo_${l}`]));
 export function vuelosEsquinero(m) {
   const v = (k, def) => (m?.[k] != null && m[k] !== '' ? Math.max(0, +m[k] || 0) : def);
-  return { a: v('vuelo_a', VUELO), b: v('vuelo_b', VUELO), finA: puntaLibre(m, 'a') ? v('vuelo_fin_a', 0) : 0, finB: puntaLibre(m, 'b') ? v('vuelo_fin_b', 0) : 0 };
+  return { a: v('vuelo_a', VUELO), b: v('vuelo_b', VUELO), finA: puntaLibre(m, 'a') ? v('vuelo_fin_a', 0) : 0, finB: puntaLibre(m, 'b') ? v('vuelo_fin_b', 0) : 0, atrasA: v('vuelo_atras_a', 0), atrasB: v('vuelo_atras_b', 0) };
+}
+// Los cantos de la cubierta en L para arrastrarlos en Planta (dueño, 2026-12-11), en las coordenadas del mueble: la línea
+// del canto (a, b), hacia dónde crece (n) y la posición de ese borde con vuelo 0 (base, medida en el sentido de n)
+export function cantosCubiertaEsq(m) {
+  const g = geoEsquinero(m), u = vuelosEsquinero(m), { W, L, T, fa, xb, izq } = g, f = fa + T + u.a, xl = xb - T - u.b, xm = W + u.atrasB;
+  const c = (campo, a, b, n, base, valor) => ({ campo, a: [g.X(a[0]), a[1]], b: [g.X(b[0]), b[1]], n: [izq ? -n[0] : n[0], n[1]], base: izq ? base - n[0] * W : base, valor });
+  return [
+    c('vuelo_a', [-u.finA, f], [xl, f], [0, 1], fa + T, u.a),
+    c('vuelo_b', [xl, f], [xl, L + u.finB], [-1, 0], -(xb - T), u.b),
+    c('vuelo_atras_a', [-u.finA, -u.atrasA], [xm, -u.atrasA], [0, -1], 0, u.atrasA),
+    c('vuelo_atras_b', [xm, -u.atrasA], [xm, L + u.finB], [1, 0], W, u.atrasB),
+    ...(puntaLibre(m, 'a') ? [c('vuelo_fin_a', [-u.finA, -u.atrasA], [-u.finA, f], [-1, 0], 0, u.finA)] : []),
+    ...(puntaLibre(m, 'b') ? [c('vuelo_fin_b', [xl, L + u.finB], [xm, L + u.finB], [0, 1], L, u.finB)] : []),
+  ];
 }
 export function zonasCubiertaEsq(m) {
   const g = geoEsquinero(m), u = vuelosEsquinero(m), f = g.fa + g.T + u.a, xs = (a, b) => (g.izq ? [g.W - b, g.W - a] : [a, b]);
-  const [a0, a1] = xs(-u.finA, g.W), [b0, b1] = xs(g.xb - g.T - u.b, g.W);
-  return [{ x0: a0, x1: a1, z0: 0, z1: f }, { x0: b0, x1: b1, z0: f, z1: g.L + u.finB }];
+  const [a0, a1] = xs(-u.finA, g.W + u.atrasB), [b0, b1] = xs(g.xb - g.T - u.b, g.W + u.atrasB);
+  return [{ x0: a0, x1: a1, z0: -u.atrasA, z1: f }, { x0: b0, x1: b1, z0: f, z1: g.L + u.finB }];
 }
 
 // Medidas válidas del esquinero, con el rincón a la derecha. X() refleja una x si el rincón va a la izquierda.
@@ -432,7 +447,8 @@ export function dibujarEsquinero(G, m, o) {
   }
   if (ver('cubierta') && m.cubierta) { // cubierta en L: el lado A completo y el resto del lado B
     const tex = propio('cubierta') || M.cubiertaDe?.(m) || M.cubierta, u = vuelosEsquinero(m), f = fa + T + u.a;
-    B(-u.finA, W, H, H + CT, 0, f, tex, `${id}|cubierta`); B(xb - T - u.b, W, H, H + CT, f, L + u.finB, tex, `${id}|cubierta`);
+    const xm = W + u.atrasB; // lo que sale por atrás del lado 2
+    B(-u.finA, xm, H, H + CT, -u.atrasA, f, tex, `${id}|cubierta`); B(xb - T - u.b, xm, H, H + CT, f, L + u.finB, tex, `${id}|cubierta`);
   }
 }
 
