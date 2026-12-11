@@ -40,6 +40,10 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
         <p class="small muted">Lo que le falta al modelo en revisión para comprarse y fabricarse: precios, stock, tapacanto y gastos fijos.</p>
         <div id="pe-panol-cuerpo" class="small"><span class="muted">Se revisa al abrir.</span></div>
       </details>
+      <details class="pe-luz" id="pe-hist"><summary>Cambios del cliente</summary>
+        <p class="small muted">Lo que el cliente fue cambiando en su portal, por sesión: los cambios seguidos se juntan y lo que dejó como estaba no aparece.</p>
+        <div id="pe-hist-cuerpo" class="small"><span class="muted">Se carga al abrir.</span></div>
+      </details>
       <p class="eyebrow" style="margin:6px 0 0">Herramientas</p>
       <div class="pe-botones">
         <button type="button" class="btn" data-her="pdf" title="Desglose de materiales para imprimir o guardar como PDF">PDF de materiales</button>
@@ -211,7 +215,32 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
 
   let her = null;
   const herr = async () => (her ||= (await import('./estudio-herramientas.js')).herramientasEstudio({ proyecto, cotizacion, mensaje: msg, guardar: (cambio, nota) => persistir(() => cambio, nota) }));
+  // Historial de lo que el cliente cambió en su portal (dueño, 2026-12-11): los ids del Worker se muestran con su nombre
+  function lineaHistorial(x) {
+    const mod = (i) => proyecto.modulos.find((m) => m.id === i)?.nombre || i;
+    const nombre = (c, v) => (v == null || v === '' ? '—' : (c === 'melamina' ? materiales?.melaminas : c === 'cubierta' || c === 'cubiertas_mueble' ? materiales?.cubiertas : null)?.find((o) => o.id === v)?.nombre || v);
+    const etiqueta = { melamina: 'Melamina', tirador: 'Tirador', cubierta: 'Cubierta', borde: 'Borde de la cubierta', union_cubierta: 'Unión del rincón de la cubierta' };
+    if (x.mas || x.menos) {
+      if (x.c === 'modulos') return [x.menos?.length && `Dejó de cotizar: ${x.menos.map(mod).join(', ')}`, x.mas?.length && `Volvió a cotizar: ${x.mas.map(mod).join(', ')}`].filter(Boolean).join(' · ');
+      return `${x.c === 'cubiertas_cotizar' ? 'Cubiertas a cotizar' : x.c}: ${[x.mas?.length && `+ ${x.mas.map((v) => nombre('cubierta', v)).join(', ')}`, x.menos?.length && `− ${x.menos.map((v) => nombre('cubierta', v)).join(', ')}`].filter(Boolean).join(' ')}`;
+    }
+    if (x.c === 'materiales') { const [i, ...r] = x.k.split('|'); return `Color de ${mod(i)} · ${r.join(' · ')}: ${nombre('melamina', x.de)} → ${nombre('melamina', x.a)}`; }
+    if (x.c === 'cubiertas_mueble') return `Cubierta de ${mod(x.k)}: ${nombre('cubierta', x.de)} → ${nombre('cubierta', x.a)}`;
+    if (x.c === 'esquineros') return `Tipo de esquina de ${mod(x.k)}: ${x.de ?? '—'} → ${x.a ?? '—'}`;
+    if (x.c === 'repisas') return `Repisas (${mod(String(x.k).split('|')[0])}): ${x.de ?? '—'} → ${x.a ?? '—'}`;
+    return `${etiqueta[x.c] || x.c}: ${nombre(x.c, x.de)} → ${nombre(x.c, x.a)}`;
+  }
+  async function cargarHistorial() {
+    const c = caja.querySelector('#pe-hist-cuerpo'); if (!c) return;
+    c.innerHTML = '<span class="muted">Cargando…</span>';
+    try {
+      const { historial = [] } = await api.historial();
+      c.innerHTML = historial.length ? historial.map((h) => `<div class="ed-campo"><b>${esc(fecha(h.inicio))}${h.fin - h.inicio > 60000 ? ` – ${esc(new Date(h.fin).toLocaleTimeString('es-CL', { timeStyle: 'short' }))}` : ''}</b><ul style="margin:4px 0 0 16px">${h.cambios.map((x) => `<li>${esc(lineaHistorial(x))}</li>`).join('')}</ul></div>`).join('')
+        : '<span class="muted">Todavía no hay cambios del cliente guardados.</span>';
+    } catch (err) { c.textContent = `No se pudo cargar: ${err.message}`; }
+  }
   caja.addEventListener('toggle', async (e) => { // se revisa cada vez que se abre (el evento no sube: se escucha en captura, por si el panel se repinta)
+    if (e.target.id === 'pe-hist' && e.target.open) { cargarHistorial(); return; }
     if (e.target.id !== 'pe-panol' || !e.target.open) return;
     const c = caja.querySelector('#pe-panol-cuerpo'); c.innerHTML = '<span class="muted">Revisando…</span>';
     try { c.innerHTML = await (await herr()).panol(); } catch (err) { c.textContent = `No se pudo revisar: ${err.message}`; }

@@ -23,6 +23,7 @@ export function workerApi(token, { owner = null, proyecto = null } = {}) {
     proyecto: () => call('proyecto'),
     cotizar: (sel, extra = {}) => call('cotizar', { method: 'POST', body: JSON.stringify({ seleccion: sel, ...extra }) }), // extra.esquina: precio de cada tipo de esa esquina
     guardar: (sel) => call('seleccion', { method: 'PUT', body: JSON.stringify({ seleccion: sel }) }),
+    historial: () => call('historial'), // lo que el cliente fue cambiando (solo el estudio)
     mensajes: (since = 0) => call('mensajes', {}, { since }),
     listar: () => call('admin/proyectos'),
     enviar: (msg) => call('mensajes', { method: 'POST', body: JSON.stringify(msg) }),
