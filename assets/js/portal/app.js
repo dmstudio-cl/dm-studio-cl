@@ -1000,7 +1000,7 @@ export async function startApp(api, cargador = {}) {
   function avisoApertura(msg) {
     if (!msg) return;
     status(msg);
-    setTimeout(() => { if ($('#pstatus').textContent === msg) status(''); }, 5000);
+    setTimeout(() => { if ($('#pstatus').textContent === msg) status(''); }, 9000);
   }
   function paintApproval() {
     const ap = proyecto.aprobacion;

@@ -174,7 +174,7 @@ function conPrevias(ctx, key, corre = null) {
 }
 
 // ---------- cómo se llama cada cosa
-function nombreParte(modelo, ctx, key) {
+export function nombreParte(modelo, ctx, key) {
   const p = key.split('|');
   if (p.length === 1) { const m = modelo.modulos.find((x) => x.id === ctx.deClave); return partesInterior(m || {}).find((q) => q.key === key)?.nombre || 'Una puerta'; }
   const m = modelo.modulos.find((x) => x.id === p[0]);
@@ -184,15 +184,29 @@ function nombreParte(modelo, ctx, key) {
   const n = new Set(celdas(m).map((q) => q.col)).size, f = celdas(m).filter((q) => q.col === c?.col).length;
   return `${que}${n > 1 ? ` de la columna ${+p[2] + 1}` : ''}${f > 1 ? `, fila ${+p[3] + 1} (desde abajo)` : ''}${p[4] ? `, hoja ${+p[4].slice(1) + 1}` : ''}`;
 }
-function nombreChoque(modelo, ctx, con) {
-  if (!con) return 'algo';
-  if (con.ref.startsWith('muro')) return 'el muro';
-  if (con.ref.startsWith('obj')) return 'un electrodoméstico';
-  const m = modelo.modulos.find((x) => x.id === con.mod), propio = ctx.propios.has(con.mod);
-  const pieza = /\|zocalo/.test(con.ref) ? 'el zócalo' : /\|cubierta/.test(con.ref) ? 'la cubierta' : /tirador|\|tir/.test(con.ref) ? 'un tirador' : null;
-  if (propio) return pieza ? `${pieza} del mismo mueble` : con.an ? 'otra parte del mismo mueble' : 'una pieza del mismo mueble';
-  return `${pieza ? `${pieza} de ` : ''}${m?.nombre ? `«${m.nombre}»` : 'el mueble de al lado'}`;
+// Con qué topa, dicho con nombre: el electrodoméstico, el muro o la pieza exacta y de qué mueble (dueño, 2026-12-11:
+// «el aviso debe ser más específico»). `propios` = ids del mueble que se abre. Lo usan el editor y el portal.
+export function nombreContra(modelo, con, propios = new Set()) {
+  if (!con) return 'otra pieza';
+  const ref = String(con.ref || ''), p = ref.split('|');
+  if (p[0] === 'muro') { const mu = modelo.espacio?.muros?.[+p[1]]; return mu?.etiqueta ? `el muro «${mu.etiqueta}»` : 'el muro'; }
+  if (p[0] === 'vano') return 'una ventana o puerta del muro';
+  if (p[0] === 'obj') { const o = (modelo.objetos || []).find((x) => x.id === p[1]); return o ? `${/^(el|la|los|las)\s/i.test(o.nombre || '') ? '' : 'el electrodoméstico '}${o.nombre || o.tipo}` : 'un electrodoméstico'; }
+  const m = modelo.modulos.find((x) => x.id === con.mod);
+  if (m?.artefacto) return `${m.nombre || 'la cocina o artefacto'} (artefacto de piso)`;
+  const dueno = propios.has(con.mod) ? 'del mismo mueble' : m?.nombre ? `de «${m.nombre}»` : 'del mueble de al lado';
+  if (con.an) {
+    const n = nombreParte(modelo, { deClave: con.mod }, sinPaso(con.an)).replace(/^./, (c) => c.toLowerCase());
+    return `${/^(puerta|repisa|carro)/.test(n) ? 'la ' : /^caj/.test(n) ? 'el ' : ''}${n} ${dueno}`;
+  }
+  const t = p.slice(1).join('|');
+  const pieza = /zocalo/.test(t) ? 'el zócalo' : /cubierta/.test(t) ? 'la cubierta' : /tirador|(^|\|)tir/.test(t) ? 'un tirador'
+    : /soporte/.test(t) ? 'un soporte' : /rep/.test(t) ? 'una repisa' : /(^|\|)div/.test(t) ? 'una división' : /fondo|trasera/.test(t) ? 'la trasera'
+    : /izq/.test(t) ? 'el costado izquierdo' : /der/.test(t) ? 'el costado derecho' : /techo/.test(t) ? 'el techo' : /base|piso/.test(t) ? 'la base'
+    : /^f\|/.test(t) ? 'un frente' : 'una pieza';
+  return `${pieza} ${dueno}`;
 }
+function nombreChoque(modelo, ctx, con) { return con ? nombreContra(modelo, con, ctx.propios) : 'algo'; }
 
 // ---------- la revisión
 const LADOS = [['a la izquierda', [-1, 0]], ['a la derecha', [1, 0]], ['por delante', [0, 1]]];

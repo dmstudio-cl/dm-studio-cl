@@ -6,7 +6,7 @@ import { dibujar, limites, tiradoresCliente, espacioPortal, huella, muros } from
 import { geoEsquinero, animarGiro, vueltaGiro, partesInterior } from '../editor/esquinero.js';
 import { aplicarRepisas } from '../editor/repisas.js';
 import { matsColores, fondoCub } from '../editor/colores.js';
-import { fisicaDe } from '../editor/fisica.js';
+import { fisicaDe, nombreContra, nombreParte } from '../editor/fisica.js';
 import { SOL, solDeMuro, MATS_LAMINA, usarLamina } from '../css3d/lamina.js';
 
 // axonométrica (vista «Lámina», sin perspectiva) y el frente como una elevación recta
@@ -111,10 +111,9 @@ export function createScene(el) {
   const despues = (ms, fn) => { const f = foco; setTimeout(() => { if (foco === f) fn(); }, ms); };
   function quien(con) {
     if (!con) return 'otra pieza';
-    if (con.an) return foco.abiertos.includes(sinPaso(con.an)) ? 'otra puerta o cajón abierto' : 'la puerta o cajón que tiene delante';
-    if (/^(muro|vano)/.test(con.ref)) return 'el muro';
-    if (con.ref.startsWith('obj') || modeloActual.modulos.find((m) => m.id === con.mod)?.artefacto) return 'un electrodoméstico';
-    return solidos().propios.has(con.mod) ? 'una pieza del mismo mueble' : 'el mueble de al lado';
+    const que = nombreContra(modeloActual, con, solidos().propios);
+    if (con.an) return `${que}${foco.abiertos.includes(sinPaso(con.an)) ? ' (está abierta: ciérrala primero)' : ' (está cerrada y la tapa: ábrela primero)'}`;
+    return que;
   }
   // abre o cierra una parte; devuelve el aviso si no llega al final
   function alternarFisico(key, prof = 0) {
@@ -144,12 +143,12 @@ export function createScene(el) {
       if (sigue.length === pend.length) break;
       pend = sigue; ronda++;
     }
-    let quedan = 0;
+    const quedan = [];
     for (const k of pend) { // lo que no llega al final: hasta donde alcance
       if (!abrir) { plan(k, 0); continue; }
-      const r = F.limite(k, 0, 1, est); if (r.t > .1) plan(k, r.t); else quedan++;
+      const r = F.limite(k, 0, 1, est); if (r.t > .1) plan(k, r.t); else quedan.push(`${nombreParte(modeloActual, { deClave: F.propios.values().next().value }, sinPaso(k))} → ${quien(r.con)}`);
     }
-    return quedan ? `${quedan === 1 ? 'Una parte queda cerrada' : `${quedan} partes quedan cerradas`}: tocaría${quedan === 1 ? '' : 'n'} otra pieza.` : '';
+    return quedan.length ? `No se abre${quedan.length === 1 ? '' : 'n'}: ${quedan.slice(0, 3).join('; ')}${quedan.length > 3 ? `; y ${quedan.length - 3} más` : ''}.` : '';
   }
   function build() {
     modeloActual = modelo(sel);
