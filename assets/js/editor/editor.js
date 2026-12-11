@@ -7,6 +7,7 @@ import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtrai
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA, caladosLavaplatos } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
+import { sitiosDe, cercanos, ubicarEn, noCabe } from './sitios.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
 import { PALETA, colorDe, matsColores, aMelamina, sinColoresViejos, BLANCA, RETIRADAS, fondoCub } from './colores.js';
 import { resumenInsumos, gastosQueFaltan } from './insumos.js';
@@ -1529,13 +1530,13 @@ function apoyosEn(x, z) {
   return out.sort((a, b) => a.y - b.y);
 }
 // Al moverlo, queda sobre la superficie más alta que tenga debajo sin pasar por encima de donde estaba
-// Los de mesa (microondas, horno, cafetera…) necesitan una base física: cubierta, repisa o la base de una sección
-// (dueño, 2026-11-25: el piso no sirve). Devuelve false si ahí no hay dónde apoyarlo (quien mueve lo deja donde estaba).
+// Se mueve libre (dueño, 2026-12-11): los de mesa (microondas, horno, cafetera…) toman la base que tengan debajo y, si no
+// hay, quedan en el piso hasta que se les elige una sección.
 function apoyar(o) {
   const def = OBJETOS[o.tipo];
   if (def?.apoyo === 'techo') return true; // cuelga del techo: se queda a su altura
   let ap = apoyosEn(+o.x, +o.z);
-  if (def?.apoyo === 'mesa') { ap = ap.filter((a) => a.y > 0); if (!ap.length) return false; }
+  if (def?.apoyo === 'mesa' && ap.length > 1) ap = ap.filter((a) => a.y > 0);
   const bajo = ap.filter((a) => a.y <= (+o.elevacion || 0) + 1), elegido = bajo.length ? bajo[bajo.length - 1] : ap[0];
   o.elevacion = r1(elegido ? elegido.y : 0);
   return true;
@@ -1554,10 +1555,9 @@ function agregarObjeto(tipo) {
   } else if (mc) { // sobre una cubierta: centrado, mirando hacia el frente del mueble
     const c = cubiertaDe(mc), [dx, dz] = girar((c.x0 + c.x1) / 2, (c.z1 - def.fondo / 2 - 4), +mc.rotacion || 0);
     o.x = r1(+mc.x + dx); o.z = r1(+mc.z + dz); o.rotacion = +mc.rotacion || 0; o.elevacion = r1(+mc.elevacion + +mc.alto + CT);
-  } else if (def.apoyo === 'mesa') { // sin cubierta: en una sección abierta o repisa del mueble seleccionado; si no hay, no se agrega
-    const ap = m && !m.artefacto ? (() => { const [cx, cz] = centro(m); return { cx, cz, l: apoyosEn(cx, cz).filter((a) => a.y > 0) }; })() : null;
-    if (!ap?.l.length) { aviso(`${def.nombre}: necesita una base (cubierta, repisa o sección abierta de un mueble), no el piso. Selecciona ese mueble y vuelve a intentarlo.`); return; }
-    o.x = r1(ap.cx); o.z = r1(ap.cz); o.rotacion = +m.rotacion || 0; o.elevacion = r1(ap.l[0].y);
+  } else if (def.apoyo !== 'piso' && m && !m.artefacto) { // con un mueble elegido: delante de él, y se ofrecen sus secciones
+    const [dx, dz] = girar(+m.ancho / 2, +m.profundidad + def.fondo / 2 + 10, +m.rotacion || 0);
+    o.x = r1(+m.x + dx); o.z = r1(+m.z + dz); o.rotacion = +m.rotacion || 0;
   } else {
     const i = muroParaVano(), w = i != null ? murosDe(modelo.espacio)[i] : null;
     if (w && !w.oculto) { // en el primer espacio libre del muro, con la espalda contra él
@@ -1568,6 +1568,34 @@ function agregarObjeto(tipo) {
   cambiar((d) => { d.objetos = [...(d.objetos || []), o]; });
   sel = { tipo: 'objeto', o: o.id }; render();
   aviso(`${def.nombre} agregado${mc ? ` sobre la cubierta de «${mc.nombre}»` : ''}. Muévelo en Planta o Frente; sus medidas se cambian en el panel.`);
+  if (!mc && def.apoyo !== 'piso' && def.apoyo !== 'techo' && m) proponerSitios(o.id);
+}
+// Al soltar un electrodoméstico o bidón a menos de 50 cm de un mueble: elegir en cuál de sus secciones queda
+function proponerSitios(id, ev) {
+  cerrarPopMat();
+  const o = objeto(id); if (!o || OBJETOS[o.tipo]?.apoyo !== 'mesa' && OBJETOS[o.tipo]?.apoyo !== 'libre') return;
+  const grupos = cercanos(modelo, o).map(({ m }) => ({ m, l: sitiosDe(modelo, m) })).filter((g) => g.l.length);
+  if (!grupos.length) return;
+  const div = document.createElement('div');
+  div.className = 'ed-popmat ed-sitios';
+  div.innerHTML = `<p><span>¿Dónde queda <b>${esc(o.nombre)}</b>?</span></p>
+    ${grupos.map((g, i) => `<p class="sub">${esc(g.m.nombre)}</p>${g.l.map((s, j) => {
+      const mal = noCabe(s, o);
+      return `<button type="button" data-p="${i}.${j}">${esc(s.nombre)} <small>a ${cm((+g.m.elevacion || 0) + s.y)} cm del piso</small>${mal ? `<small class="mal">No cabe: ${esc(mal)}</small>` : ''}</button>`;
+    }).join('')}`).join('')}
+    <button type="button" data-p="no">Dejarlo donde está</button>`;
+  document.body.append(div); popMat = div;
+  const r = div.getBoundingClientRect(), x = ev ? ev.clientX + 12 : innerWidth / 2 - r.width / 2, y = ev ? ev.clientY + 12 : 90;
+  div.style.left = `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`;
+  div.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
+  div.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    cerrarPopMat();
+    if (b.dataset.p === 'no') return;
+    const [i, j] = b.dataset.p.split('.').map(Number), { m, l } = grupos[i], s = l[j];
+    cambiar((d) => { const k = (d.objetos || []).find((q) => q.id === id); if (k) Object.assign(k, ubicarEn(m, s, k)); });
+    aviso(`${o.nombre}: ${s.nombre.toLowerCase()} de «${m.nombre}».${/puerta|cajón|Carro/.test(s.nombre) ? ' Queda dentro: en 3D toca la puerta o el cajón para verlo.' : ''}`);
+  });
 }
 $('#objetos').addEventListener('click', (e) => { const t = e.target.closest('[data-objeto]')?.dataset.objeto; if (t) agregarObjeto(t); });
 function cambiarObjeto(f) { const id = sel.o; cambiar((d) => { const o = (d.objetos || []).find((x) => x.id === id); if (o) f(o); }); }
@@ -2493,10 +2521,8 @@ plano.addEventListener('pointermove', (e) => {
   if (gesto.tipo === 'obj-f') {
     const o = objeto(gesto.o); if (!o) return;
     const W = muroActivo(), d = snap(p.x - gesto.p0.x, .5);
-    const px = o.x, pz = o.z, pe = o.elevacion;
     o.x = r1(gesto.x0 + d * (W ? W.u[0] : 1)); o.z = r1(gesto.z0 + d * (W ? W.u[1] : 0));
     o.elevacion = Math.max(0, snap(gesto.e0 + p.y - gesto.p0.y, .5));
-    if (OBJETOS[o.tipo]?.apoyo === 'mesa' && !apoyar(o)) { o.x = px; o.z = pz; o.elevacion = pe; estadoEl.textContent = `${o.nombre}: necesita una cubierta, repisa o base debajo (el piso no sirve)`; return; }
     render({ panel: false }); return;
   }
   if (gesto.tipo === 'artef-f') {
@@ -3426,6 +3452,7 @@ function props() {
         ${num('o.x', 'Posición X', o.x, { min: -9999 })}${num('o.z', 'Posición Z', o.z, { min: -9999 })}${num('o.rotacion', 'Giro', o.rotacion, { u: '°', step: 90, min: -360 })}
         ${o.tipo === 'colgante' ? num('o.cable', 'Largo del cable', o.cable) : opciones('o.color', 'Color', o.color || '', { '': 'Como cocina y encimeras', acero: 'Acero inoxidable', negro: 'Negro', blanco: 'Blanco' }, 'ancho2')}
       </div>
+      ${/mesa|libre/.test(OBJETOS[o.tipo]?.apoyo) && cercanos(modelo, o).length ? '<div class="ed-botones"><button data-a="obj-sitios" class="ed-primario">Ponerlo en una sección cercana</button></div>' : ''}
       <p class="sub" style="margin-top:12px">Apoyar en</p>
       <div class="ed-botones">${ap.map((a) => `<button data-a="apoyar:${a.y}"${Math.abs(a.y - +o.elevacion) < .5 ? ' class="ed-primario"' : ''}>${esc(a.nombre)} <small>${cm(a.y)}</small></button>`).join('')}</div>
       <p class="sub" style="margin-top:12px">Productos recomendados para el cliente</p>
@@ -3439,7 +3466,7 @@ function props() {
       </div>`).join('')}
       <div class="ed-botones"><button data-a="obj-link-add"${(o.links || []).length >= 6 ? ' disabled' : ''}>+ Agregar link</button></div>
       <div class="ed-botones"><button data-a="obj-girar">⟳ 90°</button><button data-a="obj-duplicar">Duplicar</button><button data-a="obj-borrar" class="peligro">Eliminar</button></div>
-      <p class="ed-ayuda">Arrástralo en Planta (se queda sobre la cubierta o repisa que tenga debajo) o en Frente (también en altura: al soltarlo se apoya en la superficie de abajo).</p></div>`;
+      <p class="ed-ayuda">Arrástralo libre en Planta: al soltarlo a menos de 50 cm de un mueble se ofrecen sus secciones. También en Frente (también en altura: al soltarlo se apoya en la superficie de abajo).</p></div>`;
     return;
   }
   if (sel.tipo === 'artefacto') {
@@ -4375,6 +4402,7 @@ function alClicPanel(e) {
   if (b.dataset.a.startsWith('apoyar:')) { const y = +b.dataset.a.slice(7); cambiarObjeto((o) => { o.elevacion = y; }); return; }
   if (b.dataset.a === 'obj-link-add') { cambiarObjeto((o) => { o.links = [...(o.links || []), { nombre: '', tienda: '', url: '' }].slice(0, 6); }); props(); return; }
   if (b.dataset.a.startsWith('obj-link-del:')) { const i = +b.dataset.a.slice(13); cambiarObjeto((o) => { o.links = (o.links || []).filter((_, j) => j !== i); if (!o.links.length) delete o.links; }); props(); return; }
+  if (b.dataset.a === 'obj-sitios') { proponerSitios(sel.o); return; }
   if (b.dataset.a === 'obj-girar') { cambiarObjeto((o) => { o.rotacion = ((+o.rotacion || 0) + 90) % 360; }); return; }
   if (b.dataset.a === 'obj-borrar') { borrarSel(); return; }
   if (b.dataset.a === 'obj-duplicar') { const o = objeto(sel.o), c = { ...o, id: uid('o'), x: r1(+o.x + +o.ancho + 2), ...(o.links ? { links: o.links.map((l) => ({ ...l })) } : {}) }; cambiar((d) => { d.objetos.push(c); }); sel = { tipo: 'objeto', o: c.id }; render(); return; }
@@ -5291,6 +5319,7 @@ const planta = crearPlanta({
   fondo: (svg, M) => referencias.pintar(svg, M, 'planta'),
   seleccionarVarios: (ids, sumar) => seleccionarVarios(ids, sumar),
   apoyar: (o) => apoyar(o),
+  soltarObjeto: (id, ev) => proponerSitios(id, ev),
   alternar: (id) => alternar(id),
   solo: () => (aislado && vista === 'planta' ? grupoAislado() : null), // «Ver solo este mueble»: Planta para medir
   estado: (t) => { estadoEl.textContent = `${ayuda()}   ·   ${t}`; },

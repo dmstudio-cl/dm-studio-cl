@@ -80,7 +80,8 @@ export function plano(el, raiz) {
   }
   const en = (u, v, z = 0) => { const p = M.transformPoint(new DOMPoint(u, v, z, 1)); return [p.x, p.y, p.z]; };
   const o = en(0, 0), eu = normalizar(resta(en(1, 0), o)), ev = normalizar(resta(en(0, 1), o)), n = normalizar(resta(en(0, 0, 1), o));
-  return { el, w, h, o, eu, ev, n, v4: [o, en(w, 0), en(w, h), en(0, h)] };
+  const [a, b] = el.dataset.torno ? el.dataset.torno.split(',').map((v) => v * w) : [0, 0]; // trapecio de un torno
+  return { el, w, h, o, eu, ev, n, v4: [en(a, 0), en(w - a, 0), en(w - b, h), en(b, h)] };
 }
 
 // Grupo que se abre al que pertenece una cara (el de más afuera), o null si es parte fija
@@ -167,6 +168,7 @@ export function sombrear(rig, caras, limites, sol = SOL) {
   const vertical = (p) => Math.abs(p.n[1]) < .5;
   for (const p of planos) if (p.mov && vertical(p)) frentes.set(p.mov, Math.max(frentes.get(p.mov) || 0, p.w * p.h));
   for (const r of planos) {
+    if (r.el.dataset.torno) continue; // lo torneado (bidón) da sombra pero no la recibe: se sombreaba a sí mismo en puntas
     if (r.mov && !(vertical(r) && r.w * r.h >= frentes.get(r.mov) * .6)) continue;
     pintar(r.el, r.w, r.h, sombrasEn(r, r.mov ? fijos.concat(propios.get(r.mov) || []) : fijos, sol));
   }

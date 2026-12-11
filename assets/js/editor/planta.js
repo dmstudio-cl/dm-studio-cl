@@ -568,8 +568,7 @@ export function crearPlanta(ctx) {
     if (gesto.tipo === 'objeto') {
       const o = (modelo.objetos || []).find((x) => x.id === gesto.o); if (!o) return;
       o.x = snap(gesto.x0 + p.x - gesto.p0.x, .5); o.z = snap(gesto.z0 + p.z - gesto.p0.z, .5);
-      if (ctx.apoyar?.(o) === false) { o.x = gesto.ux ?? gesto.x0; o.z = gesto.uz ?? gesto.z0; ctx.estado('El microondas y los demás de mesa necesitan una cubierta, repisa o base debajo'); ctx.render({ panel: false }); return; }
-      gesto.ux = o.x; gesto.uz = o.z; // sigue sobre la cubierta o repisa que tenga debajo (los de piso, al piso)
+      ctx.apoyar?.(o); // sigue sobre la cubierta o repisa que tenga debajo; fuera de ellas, al piso
       ctx.render({ panel: false }); return;
     }
     if (gesto.tipo === 'cub-borde') {
@@ -646,6 +645,7 @@ export function crearPlanta(ctx) {
     }
     if (g.tipo === 'vertice' || g.tipo === 'tvertice') unirPuntas(ctx.modelo().espacio, g);
     ctx.registrar(g.antes);
+    if (g.tipo === 'objeto' && JSON.stringify(ctx.modelo()) !== g.antes) ctx.soltarObjeto?.(g.o, e); // cerca de un mueble: ofrecer sus secciones
   }
   // Al soltar una punta sobre otra: si es el extremo del contorno sobre su otro extremo, el contorno se cierra; si es
   // un muro suelto sobre un extremo del contorno, el muro pasa a ser parte del contorno. Si no, solo quedan pegadas.

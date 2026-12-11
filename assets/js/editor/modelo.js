@@ -27,6 +27,7 @@ import { placasZocalo, marcoZocaloL, pinturaZocalo } from './zocalo.js';
 import { esSub, frenteDe, recorrer, codigoDivision } from './secciones.js';
 import { BLANCA } from './colores.js';
 import { rincones, dibujarRincon } from './rincon.js';
+import { apoyoMovil } from './sitios.js';
 
 export const T = 1.5;     // espesor de tablero por defecto: melamina de 15 mm
 export const tablero = (m) => (+m?.tablero || 15) / 10; // espesor del módulo en cm (15 o 18 mm)
@@ -1426,7 +1427,16 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
   }
   // Marca de selección: las caras de la pieza seleccionada se resaltan
   // electrodomésticos sueltos (refrigerador, microondas…)
-  for (const o of modelo.objetos || []) if (o && OBJETOS[o.tipo]) dibujarObjeto(st, o, `obj|${o.id}`, M.cocina);
+  for (const o of modelo.objetos || []) {
+    if (!o || !OBJETOS[o.tipo]) continue;
+    const a = apoyoMovil(modelo, o), ref = `obj|${o.id}`;
+    if (!a) { dibujarObjeto(st, o, ref, M.cocina); continue; }
+    // sobre un cajón o un carro: va dentro de sus mismos grupos, así sale y se guarda con él
+    const m = a.m, abiertos = abrir?.id === m.id ? abrir.abiertos || [] : [];
+    let G = st.group({ x: +m.x, y: +m.elevacion || 0, z: +m.z, ry: +m.rotacion || 0 });
+    for (const g of a.mueve) G = grupoMovil(G, g.key, { x: 0, y: 0, z: 0 }, g.d, .9, abiertos);
+    dibujarObjeto(G, { ...o, x: a.lx, z: a.lz, elevacion: a.y, rotacion: (+o.rotacion || 0) - (+m.rotacion || 0) }, ref, M.cocina);
+  }
   if (sel) {
     const pref = [].concat(sel);
     for (const f of st.rig.querySelectorAll('[data-ref]')) if (pref.some((p) => f.dataset.ref.startsWith(p))) f.classList.add('c3-sel');
@@ -1434,7 +1444,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
 }
 
 // ----- puertas y cajones que se abren (portal, mueble enfocado) -----
-const CORREDERAS_M = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm), los mismos de despiece.js
+export const CORREDERAS_M = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm), los mismos de despiece.js
 // Grupo que se mueve entre su posición cerrada y abierta: la transición CSS lo anima sin volver a dibujar la escena.
 export function grupoMovil(G, key, base, abierto, dur, abiertos = []) {
   const tf = (p) => `translate3d(${p.x}em, ${-p.y}em, ${p.z}em) rotateY(${p.ry || 0}deg) rotateZ(0deg)`;

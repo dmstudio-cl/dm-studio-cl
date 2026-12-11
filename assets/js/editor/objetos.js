@@ -15,11 +15,26 @@ export const OBJETOS = {
   freidora: { nombre: 'Freidora de aire', ancho: 30, alto: 32, fondo: 37, apoyo: 'mesa' },
   cafetera: { nombre: 'Cafetera', ancho: 24, alto: 35, fondo: 30, apoyo: 'mesa' },
   hervidor: { nombre: 'Hervidor', ancho: 22, alto: 25, fondo: 16, apoyo: 'mesa' },
+  bidon: { nombre: 'Bidón de agua 20 L', ancho: 27, alto: 49, fondo: 27, apoyo: 'libre' }, // medida del envase retornable común
   colgante: { nombre: 'Lámpara colgante', ancho: 16, alto: 24, fondo: 16, apoyo: 'techo' },
 };
 
 const VIDRIO = 'linear-gradient(160deg, #3a4148, #121518 60%, #262b30)';
 const perillas = (n) => Array.from({ length: n }, (_, i) => `radial-gradient(circle at 50% ${((i + .5) / n * 100).toFixed(0)}%, #1c1c1d 0 1.2em, #6a6d70 1.3em 1.5em, transparent 1.6em)`).join(', ');
+
+// Bidón de 20 L, dibujo propio: base achaflanada, cuerpo recto con 2 canales hundidos, hombro redondeado, cuello y tapa.
+// Es una silueta girada en 10 caras de color plano, como el resto del portal.
+// [radio (1 = el máximo), altura (1 = el total), color del tramo que llega a ese punto]
+const AGUA = '#4a8bc2', CANAL = '#3f7cb0', PLASTICO = '#a9cde8', TAPA = '#1d4f8f';
+const PERFIL_BIDON = [
+  [.9, 0], [1, .035, AGUA], [1, .23, AGUA], [.92, .255, CANAL], [.92, .285, CANAL], [1, .31, CANAL], [1, .48, AGUA],
+  [.92, .505, CANAL], [.92, .535, CANAL], [1, .56, CANAL], [1, .68, AGUA], [.94, .74, PLASTICO], [.78, .8, PLASTICO],
+  [.52, .85, PLASTICO], [.22, .885, PLASTICO], [.2, .93, PLASTICO], [.26, .935, TAPA], [.26, .99, TAPA], [0, 1, TAPA],
+];
+function dibujarBidon(G, W, H, D, ref) {
+  const R = Math.min(W, D) / 2;
+  G.torno({ perfil: PERFIL_BIDON.map(([r, y, bg]) => [r * R, y * H, bg]), sides: 10, ref });
+}
 
 // Dibuja el electrodoméstico en su propio grupo (origen = centro de la base, frente hacia +z)
 export function dibujarObjeto(st, o, ref, colorGeneral = 'acero') {
@@ -28,6 +43,7 @@ export function dibujarObjeto(st, o, ref, colorGeneral = 'acero') {
   const ac = acabado(o.color || colorGeneral);
   const G = st.group({ x: +o.x || 0, y: +o.elevacion || 0, z: +o.z || 0, ry: +o.rotacion || 0 });
   const B = (b, bg, caras) => G.box({ ...b, tex: { bg }, ref, ...(caras ? { caras } : {}) });
+  if (o.tipo === 'bidon') return dibujarBidon(G, W, H, D, ref);
   const zf = D / 2; // cara frontal
   B({ w: W, h: H, d: D, x: 0, y: H / 2, z: 0 }, o.tipo === 'colgante' ? 'linear-gradient(180deg, #2a2a2b, #0f0f10)' : ac.cuerpo);
   const manilla = (w, h, x, y) => B({ w, h, d: 2.4, x, y, z: zf + 1.6 }, '#c9ccce');

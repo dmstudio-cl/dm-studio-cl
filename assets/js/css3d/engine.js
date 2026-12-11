@@ -123,7 +123,29 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
     // Normal local → del padre: primero rotateZ y luego rotateY (orden de la transformación CSS)
     const local = ([nx, ny, nz]) => rotY([nx * cz - ny * sz, nx * sz + ny * cz, nz], ay);
     const nr = (n) => nrot(local(n));
-    return { el: g, box: (o) => box({ ...o, parent: g, nrot: nr }), group: (o) => group({ ...o, parent: g, nrot: nr }) };
+    return { el: g, box: (o) => box({ ...o, parent: g, nrot: nr }), torno: (o) => torno({ ...o, parent: g, nrot: nr }), group: (o) => group({ ...o, parent: g, nrot: nr }) };
+  }
+
+  // Torno: una silueta [[radio, altura], …] de abajo hacia arriba girada en "sides" caras (botellas, bidones). Cada tramo
+  // es un trapecio inclinado lo que pide su cambio de radio; el color es el de su tramo. El radio llega al centro de la cara.
+  function torno({ perfil, sides = 10, x = 0, y = 0, z = 0, ref, parent = rig, nrot = (n) => n }) {
+    const k = 2 * Math.tan(Math.PI / sides);
+    for (let j = 1; j < perfil.length; j++) {
+      const [r0, y0] = perfil[j - 1], [r1, y1, bg] = perfil[j], largo = Math.hypot(y1 - y0, r1 - r0);
+      if (largo < .01) continue;
+      const rm = (r0 + r1) / 2, t = Math.atan2(r0 - r1, y1 - y0), w = Math.max(r0, r1) * k;
+      const arriba = (50 * (1 - r1 / Math.max(r0, r1))).toFixed(1), abajo = (50 * (1 - r0 / Math.max(r0, r1))).toFixed(1);
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        const f = face(parent, {
+          w, h: largo, at: [x + Math.sin(a) * rm, -(y + (y0 + y1) / 2), z + Math.cos(a) * rm],
+          rot: `rotateY(${(a * 180 / Math.PI).toFixed(2)}deg) rotateX(${(t * 180 / Math.PI).toFixed(2)}deg)`,
+          n: nrot([Math.sin(a) * Math.cos(t), -Math.sin(t), Math.cos(a) * Math.cos(t)]), bg, ref,
+          clip: `polygon(${arriba}% 0, ${100 - arriba}% 0, ${100 - abajo}% 100%, ${abajo}% 100%)`,
+        });
+        f.dataset.torno = `${arriba / 100},${abajo / 100}`; // su forma real, para las sombras (lamina.js)
+      }
+    }
   }
 
   // Prisma vertical de "sides" caras, más ancho arriba (r1) que abajo (r2): patas cónicas.
@@ -276,7 +298,7 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) spinning = false;
 
   return {
-    box, prism, group, rig,
+    box, prism, torno, group, rig,
     alCrearGrupo(fn) { alGrupo = fn; },
     // Elemento bajo el cursor: con CSS, el del navegador (el pintor Three.js lo reemplaza por la pieza tocada)
     bajo(clientX, clientY) { return document.elementFromPoint(clientX, clientY); },
