@@ -115,13 +115,55 @@ export function createScene(el) {
     if (con.an) return `${que}${foco.abiertos.includes(sinPaso(con.an)) ? ' (está abierta: ciérrala primero)' : ' (está cerrada y la tapa: ábrela primero)'}`;
     return que;
   }
+  // Como lo prueba el editor (dueño, 2026-12-12): cada toque parte con todo el mueble cerrado. Se guarda lo demás que esté abierto,
+  // se abren en orden solo lo que esta pieza necesita (lo que la tapa) y por último ella. Así no quedan bandejas ni carros a medio camino.
+  function abrirDesdeCerrado(key) {
+    const F = solidos(), cerrado = new Map(F.claves.map((k) => [k, 0])), cadena = [];
+    const necesita = (k, prof = 0) => { // lo que hay que abrir antes de k, en orden
+      if (prof > 6) return;
+      const r = F.limite(k, 0, 1, cerrado), b = r.t < .97 && r.con?.an && sinPaso(r.con.an);
+      if (b && b !== k && !cadena.includes(b)) { necesita(b, prof + 1); cadena.push(b); for (const c of cadena) cerrado.set(c, 1); return; }
+      if (r.t >= .97 || prof) return;
+      // lo que la frena no se mueve (una división): se busca el orden más corto de partes que, abiertas antes, le despejan el paso
+      // (ej. puerta → bandeja → carro). Cada una debe poder abrirse completa en su turno.
+      const busca = (est, hechos, hondo) => {
+        if (F.limite(k, 0, 1, est).t >= .97) return hechos;
+        if (hondo === 0) return null;
+        for (const o of F.claves) {
+          if (o === k || hechos.includes(o) || F.limite(o, 0, 1, est).t < .97) continue;
+          const sig = new Map(est); sig.set(o, 1);
+          const res = busca(sig, [...hechos, o], hondo - 1); if (res) return res;
+        }
+        return null;
+      };
+      let res = null; for (let h = 1; h <= 3 && !res; h++) res = busca(cerrado, [], h);
+      if (res) for (const o of res) { cadena.push(o); cerrado.set(o, 1); }
+    };
+    necesita(key);
+    const r0 = F.limite(key, 0, 1, cerrado);
+    if (r0.t < .03) return `No se abre: tocaría ${quien(r0.con)}.`;
+    const util = new Set([...cadena, key]), guardar = foco.abiertos.filter((k) => !util.has(k));
+    for (const k of guardar) { anotar(k, 0); mover(k, 0); }
+    let ronda = guardar.length ? 1 : 0;
+    const orden = [...cadena, key];
+    for (const k of orden) {
+      const t = k === key ? r0.t : 1;
+      if (foco.abiertos.includes(k) && k !== key) { cerrado.set(k, abertura(k)); continue; }
+      anotar(k, t); cerrado.set(k, t);
+      if (ronda) despues(ronda * PASO, () => mover(k, t)); else mover(k, t);
+      ronda++;
+    }
+    return r0.t < .97 ? `Se detiene antes de tocar ${quien(r0.con)}.` : '';
+  }
   // abre o cierra una parte; devuelve el aviso si no llega al final
   function alternarFisico(key, prof = 0) {
-    if (!foco.abiertos.includes(key)) {
-      const r = solidos().limite(key, 0, 1, estado());
-      if (r.t < .03) return `No se abre: tocaría ${quien(r.con)}.`;
-      anotar(key, r.t); mover(key, r.t);
-      return r.t < .97 ? `Se detiene antes de tocar ${quien(r.con)}.` : '';
+    if (!foco.abiertos.includes(key)) return abrirDesdeCerrado(key);
+    // lo del rincón que se abrió después (carro, bandejas) vuelve primero, en orden inverso: no queda nada afuera con la puerta cerrada
+    const despuesDe = foco.abiertos.slice(foco.abiertos.indexOf(key) + 1).filter((k) => k.includes('|rinc|') && k !== key).reverse();
+    if (despuesDe.length && prof === 0) {
+      despuesDe.forEach((k, i) => { anotar(k, 0); despues(i * PASO, () => mover(k, 0)); });
+      anotar(key, 0); despues(despuesDe.length * PASO, () => mover(key, 0));
+      return '';
     }
     const r = solidos().limite(key, abertura(key), 0, estado()), otra = r.con?.an && sinPaso(r.con.an);
     if (r.t > .03 && otra && foco.abiertos.includes(otra) && prof < 6) { // primero se guarda lo que estorba
