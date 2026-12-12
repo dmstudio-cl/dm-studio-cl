@@ -42,6 +42,13 @@ export const esTablas = (f) => f?.tipo === 'cajon' && f.caja === 'tablas';
 export const TRAVESANO = 10;
 // Especiero (dueño, 2026-11-29): como el de tablas, con repisas; cada nivel lleva una baranda (travesaño) a cada lado
 export const esEspeciero = (f) => f?.tipo === 'cajon' && f.caja === 'especiero';
+// Basurero extraíble (dueño, 2026-12-12; Kutz de Imperial 133952): herraje de 26 × 41,8 × 48 cm, 2 tarros (20 + 10 L) sobre su propio bastidor y
+// correderas; el frente de melamina va fijo a su bandeja. Solo entra en una sección de 26 cm interiores y 43,8 cm de alto libre.
+export const BASURERO = { ancho: 26, alto: 41.8, largo: 48, altoLibre: 43.8, tol: .5, salida: 45 };
+// Cajón con tachos sueltos (dueño, 2026-12-12, fotos de Houseware): caja de cajón normal con 2 tachos que se ajustan al interior (referencia, sin precio).
+export const TACHO = { alto: 36, ancho_min: 18, holgura: 1, solo_ancho_min: 45 };
+export const esTachos = (f) => f?.tipo === 'cajon' && f.caja === 'tachos';
+export const esBasurero = (f) => f?.tipo === 'cajon' && f.caja === 'basurero';
 export const esExtraible = (f) => esTablas(f) || esEspeciero(f); // extraíbles verticales: 3 rieles y tirador vertical
 export const nivelesEspeciero = (f) => Math.max(2, Math.min(4, Math.round(+f?.niveles || 3)));
 // alto = lo que hay sobre la base de la caja. Las barandas no pasan del alto de un nivel; topa = el travesaño de arriba
@@ -1346,11 +1353,20 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             const lc = Math.max(10, FI ? D - 2 * T - 2 : D - (tm ? T : 0) - 2), corr = CORREDERAS_M.filter((l) => l <= lc).pop() || CORREDERAS_M[0];
             const yb = FI ? FI.y0 + .2 : (c.y0 <= Z + .05 ? Z + T : c.y0 + (divisionesH(m).some((d) => divideEn(d, c, c.y0)) ? T / 2 : 0)) + .5, bajo = c.y1 >= H - .05 ? (m.tipo === 'base' ? 10 : m.tipo === 'aereo' ? 10 + T : 0) : 0, // el de arriba: 2 cm bajo el soporte, como el despiece
               yt = Math.max(yb + 6, FI ? FI.y1 - 2 : Math.min(cy + fh / 2, bajo ? H - bajo : Infinity) - 2), ac = yt - yb;
-            const gr = grupoMovil(G, ref, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: corr }, .8, abiertos), NEG = { bg: '#141210' };
+            const gr = grupoMovil(G, ref, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: esBasurero(fr) ? Math.min(corr, BASURERO.salida) : corr }, .8, abiertos), NEG = { bg: '#141210' };
             gr.box({ w: FI ? FI.x1 - FI.x0 : fw, h: hh, d: T, x: FI ? (FI.x0 + FI.x1) / 2 : c.x, y: yy, z: FI ? D - T / 2 : zf, tex: MF, ref });
             const z0 = zFr - lc, bx = (x0, x1, y0, y1, za, zb, tex = M.cuerpo, extra = {}) => gr.box({ w: x1 - x0, h: y1 - y0, d: zb - za, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (za + zb) / 2, tex, ref, ...extra });
             const MCj = propio(`${k}|caja`) || M.cuerpo, MFo = propio(`${k}|fondo`) || { bg: '#e2ddd3' };
-            if (esTablas(fr)) { // base completa abajo, travesaños a los lados (2 abajo, 2 al medio, 1 arriba) y la pieza de atrás
+            if (esBasurero(fr)) { // herraje Kutz aliviado: bandeja con el frente, 2 correderas, bastidor en U y 2 tarros (20 + 10 L)
+              const B = BASURERO, cx = (xa + xb) / 2, zb = Math.min(zFr, z0 + B.largo), zi = zb - B.largo, yt0 = yb + B.alto - 5, NEGH = { bg: '#3d3d3f' }, TAR = { bg: 'rgba(196,214,230,.5)' }, BORDE = { bg: '#2b3138' }, R = { ref: `${ref}|caja` };
+              bx(cx - B.ancho / 2, cx + B.ancho / 2, yt0 - .4, yt0, zi, zb - T, NEGH, R); // bandeja superior, donde se fija el frente
+              for (const s of [-1, 1]) bx(cx + s * (B.ancho / 2 - .5) - .3, cx + s * (B.ancho / 2 - .5) + .3, yt0 - 3.2, yt0 - .4, zi, zb - T, NEGH, R); // correderas laterales
+              const aT = B.ancho - 3, l20 = (B.largo - 4) * .64, l10 = (B.largo - 4) * .32;
+              bx(cx - aT / 2, cx + aT / 2, yb, yt0 - .4, zi + 1, zi + 1 + l20, TAR, R); // tarro de 20 L (atrás)
+              bx(cx - aT / 2, cx + aT / 2, yb, yt0 - .4, zb - T - 1 - l10, zb - T - 1, TAR, R); // tarro de 10 L (adelante)
+              for (const [za, zb2] of [[zi + 1, zi + 1 + l20], [zb - T - 1 - l10, zb - T - 1]]) bx(cx - aT / 2 - .2, cx + aT / 2 + .2, yt0 - 1.6, yt0 - .4, za - .2, zb2 + .2, BORDE, R); // reborde oscuro de cada tarro (se lee la transparencia)
+              for (const s of [-1, 1]) bx(cx + s * (aT / 2 + .3) - .15, cx + s * (aT / 2 + .3) + .15, yb + 2, yt0 - .4, zi + 1, zb - T - 1, NEGH, R); // bastidor en U
+            } else if (esTablas(fr)) { // base completa abajo, travesaños a los lados (2 abajo, 2 al medio, 1 arriba) y la pieza de atrás
               const tr = Math.min(Math.max(3, +fr.travesano || TRAVESANO), Math.max(3, (yt - yb - T) / 3)), yB = yb + T, ym = (yB + yt) / 2, R = { ref: `${ref}|caja` };
               bx(xa, xb, yb, yB, z0, zFr, MCj, R);
               for (const [y0r, y1r, lados] of [[yB, yB + tr, 2], [ym - tr / 2, ym + tr / 2, 2], [yt - tr, yt, 1]]) { bx(xa, xa + T, y0r, y1r, z0, zFr, MCj, R); if (lados > 1) bx(xb - T, xb, y0r, y1r, z0, zFr, MCj, R); }
@@ -1364,6 +1380,10 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
             } else {
               bx(xa, xa + T, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xb - T, xb, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xa + T, xb - T, yb, yt - .8, z0, z0 + T, MCj, { ref: `${ref}|caja` }); // laterales y trasera
               bx(xa + T, xb - T, yb + .3, yb + .4, z0 + T, zFr, MFo, { caras: ['top'], ref: `${ref}|fondo` });         // fondo
+              if (esTachos(fr)) { // 2 tachos translúcidos que llenan el interior (autoajustables); asoman sobre la caja como en la foto
+                const g = TACHO.holgura, ix0 = xa + T + g, ix1 = xb - T - g, wT = (ix1 - ix0 - g) / 2, zt0 = z0 + T + g, zt1 = zFr - g, hT = Math.max(8, Math.min(TACHO.alto, fh - 2)), TAC = { bg: 'rgba(214,205,186,.55)' }, RIM = { bg: '#8a8272' };
+                for (const [a0, a1] of [[ix0, ix0 + wT], [ix1 - wT, ix1]]) { bx(a0, a1, yb + .5, yb + .5 + hT, zt0, zt1, TAC, { ref: `${ref}|caja` }); bx(a0 - .2, a1 + .2, yb + .5 + hT - 1.2, yb + .5 + hT, zt0 - .2, zt1 + .2, RIM, { ref: `${ref}|caja` }); }
+              }
               for (const [p, q, r, t] of [[xa, xa + T, z0, zFr], [xb - T, xb, z0, zFr], [xa + T, xb - T, z0, z0 + T]]) bx(p, q, yt + .02, yt + .1, r, t, NEG, { caras: ['top'] }); // contorno negro arriba
             }
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0: c.x0, x1: c.x1, ox: 0, oz: 0 });
