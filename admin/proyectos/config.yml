@@ -121,6 +121,16 @@ collections:
           - { label: Giro en planta (grados), name: rotacion, widget: number, value_type: float, default: 0, hint: "Lo ajusta el editor. 90 = el frente mira hacia +X." }
           - { label: Lleva cubierta, name: cubierta, widget: boolean, default: false }
           - { label: Zócalo de cubierta (respaldo), name: cubierta_respaldo, widget: boolean, default: false, required: false }
+          - { label: Cubierta que sube con pistones (sobre una conservadora), name: tapa_sube, widget: boolean, default: false, required: false }
+          - { label: Apertura de la cubierta que sube (grados), name: tapa_grados, widget: number, value_type: int, min: 5, max: 110, required: false }
+          - { label: Largo del pistón a gas (cm, extendido; 25 de partida), name: tapa_piston, widget: number, value_type: float, min: 15, max: 60, required: false }
+          - { label: Pistón comprimido (cm, de ojal a ojal; 16,7 de partida), name: tapa_comprimido, widget: number, value_type: float, min: 8, max: 55, required: false }
+          - { label: Apoyo de abajo hacia adelante (cm desde el eje de la bisagra; 4 de partida), name: tapa_abajo_dz, widget: number, value_type: float, min: -10, max: 30, required: false }
+          - { label: Apoyo de abajo bajo la bisagra (cm, guardado en negativo; -18 de partida), name: tapa_abajo_dy, widget: number, value_type: float, min: -50, max: -3, required: false }
+          - { label: Espesor de la cubierta que sube (cm; 3 de partida), name: tapa_espesor, widget: number, value_type: float, min: 1, max: 10, required: false }
+          - { label: Densidad de la cubierta (kg/m³; 2700 granito), name: tapa_densidad, widget: number, value_type: float, min: 300, max: 3500, required: false }
+          - { label: Peso extra del bastidor y la tapa (kg), name: tapa_extra, widget: number, value_type: float, min: 0, max: 60, required: false }
+          - { label: Fuerza del pistón elegido (N, cada uno; vacío = la recomendada), name: tapa_fuerza, widget: number, value_type: float, min: 20, max: 2000, required: false }
           - { label: Cubierta de este mueble (material), name: cubierta_mat, widget: string, required: false, hint: "Id de la cubierta del catálogo; vacío = la general. Lo fija el editor (Materiales → Cubiertas)" }
           - { label: Tablero (mm), name: tablero, widget: select, default: "15", options: ["15", "18"], required: false }
           - { label: Techo de melamina, name: techo, widget: select, options: [si, "no"], required: false, hint: "Vacío = automático (basales sin techo; aéreos y torres con techo)" }

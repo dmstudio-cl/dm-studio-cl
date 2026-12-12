@@ -3,7 +3,7 @@
 import { crearEscenario } from '../css3d/motor.js';
 import { SOL, solDeMuro, MATS_LAMINA, usarLamina } from '../css3d/lamina.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
-import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
+import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, tapaSube, pistonDe, conservadorasBajo, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
 import { ARTEFACTOS, DE_CUBIERTA, caladosLavaplatos } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
@@ -12,6 +12,7 @@ import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
 import { PALETA, colorDe, matsColores, aMelamina, sinColoresViejos, BLANCA, RETIRADAS, fondoCub } from './colores.js';
 import { resumenInsumos, gastosQueFaltan } from './insumos.js';
 import { crearCubo } from './cubo.js';
+import { CAMPOS_TAPA, ponerCampoTapa, resumenPiston } from './pistones.js';
 import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, unionesL, zocaloL, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
 import { iniciarExtrusion } from './extruir3d.js';
@@ -3737,6 +3738,7 @@ function props() {
       <p class="sub" style="margin-top:10px">Vuelos: cuánto sobresale del mueble${sel.cara ? ` · cara elegida: ${lados[sel.cara].toLowerCase()}` : ''}</p>
       <div class="ed-campos">${Object.entries(lados).map(([k, n]) => num(`v.${k}`, n, cb.v[k], { cls: sel.cara === k ? 'resaltado' : '' })).join('')}</div>
       <label class="ed-check"><input type="checkbox" data-k="cubierta_respaldo"${m.cubierta_respaldo ? ' checked' : ''}> Lleva zócalo de cubierta (respaldo contra el muro)</label>
+      ${bloqueTapaSube(m)}
       ${bloqueMaterialesCub(m)}
       <div class="ed-botones"><button data-a="barra-desayuno" class="ed-primario">Barra de desayuno (${sel.cara && sel.cara !== 'frente' ? lados[sel.cara].toLowerCase() : 'atrás'}: 60 cm)</button></div>
       <p class="ed-ayuda">En 3D cada vuelo tiene su flecha: arrástrala o tócala para escribir los cm. Al tocar un canto, la vista gira hacia ese lado. En Planta también puedes arrastrar sus bordes.</p>
@@ -4175,6 +4177,15 @@ function agregarEsquinero(aereo = false) {
 // Cambios desde los campos
 // Aplica una medida o propiedad a un módulo. s indica la pieza (col, fila, t) cuando corresponde.
 // Lo usan el panel derecho y la edición directa en las cotas.
+// Cubierta que sube con pistones sobre una conservadora (dueño, 2026-12-12)
+function bloqueTapaSube(m) {
+  if (m.tipo === 'esquinero' || m.tipo === 'isla' || m.artefacto) return '';
+  const on = !!m.tapa_sube, cons = on ? conservadorasBajo(modelo, m) : [], pl = on ? pistonDe(m) : null, cm1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+  return `<label class="ed-check" title="La cubierta de granito va en un bastidor que sube con 2 pistones a gas y arrastra la tapa de la conservadora que hay debajo"><input type="checkbox" data-k="tapa_sube"${on ? ' checked' : ''}> Cubierta que sube con pistones (sobre una conservadora)</label>
+    ${on ? `<div class="ed-campos">${num('tapa_grados', 'Apertura si está despejado', pl.grados, { u: '°', min: 5, step: 1 })}${num('tapa_piston', 'Pistón extendido', pl.La, { min: 15, step: 1 })}${num('tapa_comprimido', 'Pistón comprimido', pl.Lc, { min: 8, step: .1 })}${num('tapa_abajo_dz', 'Apoyo de abajo: hacia adelante', pl.A.z, { step: .5 })}${num('tapa_abajo_dy', 'Apoyo de abajo: bajo la bisagra', -pl.A.y, { step: .5 })}${num('tapa_espesor', 'Espesor del granito', pl.dim.espesor, { step: .5, min: 1 })}${num('tapa_densidad', 'Densidad del material', pl.dim.dens, { u: 'kg/m³', step: 50, min: 300 })}${num('tapa_extra', 'Peso extra (bastidor, tapa)', pl.dim.extra, { u: 'kg', step: 1, min: 0 })}${num('tapa_fuerza', 'Fuerza del pistón elegido (0 = la recomendada)', +m.tapa_fuerza > 0 ? +m.tapa_fuerza : 0, { u: 'N', step: 10, min: 0 })}</div>
+    ${resumenPiston(pl, cm1)}
+    <p class="ed-ayuda">${cons.length ? `Sube con ${cons.length === 1 ? 'la conservadora' : 'las conservadoras'} de abajo: el mueble, el bastidor y los pistones cargan todo el peso del granito (unos 30 a 35 kg) y la tapa original solo cuelga y sube arrastrada. ` : '<b>No hay una conservadora bajo esta cubierta</b>: ponla dentro del mueble (Planta) y que su tapa llegue al borde de arriba. '}Bisagra arriba y atrás. En 3D, con el mueble elegido, toca la cubierta para subirla o bajarla (o «Abrir todo»). El revisor de aperturas avisa si algo de arriba la frena (ej. un aéreo).</p>` : ''}`;
+}
 function aplicarCampo(m, k, v, s = {}) {
   if (k.startsWith('f.') || k.startsWith('c.')) {
     const col = m.columnas[s.col], u = s.fila != null ? ubicar(m, s.col, s.fila) : null, fr = u ? u.frentes : col.frentes, i = u ? u.i : s.fila; // también secciones dentro de secciones
@@ -4306,6 +4317,10 @@ function aplicarCampo(m, k, v, s = {}) {
     if (v) m.materiales[p] = v; else delete m.materiales[p];
   } else if (k === 'puertas_auto') { // volver a igualar las puertas solas (o dejarlas a mano)
     if (v) delete m.puertas_manual; else m.puertas_manual = true;
+  } else if (k === 'tapa_sube') { // cubierta que sube con pistones
+    if (v) m.tapa_sube = true; else { for (const c of ['tapa_sube', ...Object.keys(CAMPOS_TAPA)]) delete m[c]; }
+  } else if (k in CAMPOS_TAPA) {
+    ponerCampoTapa(m, k, v);
   } else if (k === 'tablero') {
     m.tablero = +v === 18 ? 18 : 15;
   } else if (k === 'costado_grosor') { // isla: grosor del costado doble, entre el tablero (costado simple) y 15 cm

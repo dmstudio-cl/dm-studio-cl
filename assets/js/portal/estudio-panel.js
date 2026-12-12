@@ -2,7 +2,8 @@
 // aquí se ve renderizado con la «Lámina» y con lo que elige el cliente, se ajusta la luz y recién se publica.
 // Solo carga para el estudio (sesión de GitHub); el cliente nunca recibe nada de esto.
 import { iniciarLuz } from '../editor/luz.js';
-import { muros, metaMuro, espacioPortal, TONOS_LUZ } from '../editor/modelo.js';
+import { muros, metaMuro, espacioPortal, TONOS_LUZ, tapaSube, pistonDe } from '../editor/modelo.js';
+import { resumenPiston, DENSIDADES, CAMPOS_TAPA, ponerCampoTapa } from '../editor/pistones.js';
 import { aMelamina } from '../editor/colores.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,6 +13,17 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   const id = proyecto.id;
   const fecha = (s) => (s ? new Date(s).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '');
   let cola = Promise.resolve(), estado = '', insumos = null;
+
+  // Cubierta con pistones (dueño, 2026-12-12): las medidas del pistón y de la cubierta; el cálculo es el de `editor/pistones.js`
+  const CAMPOS_PI = [['tapa_grados', 'Apertura si está despejado', '°', 1], ['tapa_piston', 'Pistón extendido (cm)', '', 1], ['tapa_comprimido', 'Pistón comprimido (cm)', '', .1], ['tapa_abajo_dz', 'Apoyo de abajo: adelante (cm)', '', .5], ['tapa_abajo_dy', 'Apoyo de abajo: bajo la bisagra (cm)', '', .5], ['tapa_espesor', 'Espesor de la cubierta (cm)', '', .5], ['tapa_extra', 'Peso extra: bastidor y tapa (kg)', '', 1], ['tapa_fuerza', 'Fuerza del pistón elegido (N, cada uno; 0 = el recomendado)', '', 10]];
+  function bloquePistones(m) {
+    const pl = pistonDe(m), val = (k) => (k === 'tapa_abajo_dy' ? -pl.A.y : k === 'tapa_grados' ? pl.grados : k === 'tapa_piston' ? pl.La : k === 'tapa_comprimido' ? pl.Lc : k === 'tapa_abajo_dz' ? pl.A.z : k === 'tapa_espesor' ? pl.dim.espesor : k === 'tapa_extra' ? pl.dim.extra : +m.tapa_fuerza > 0 ? +m.tapa_fuerza : 0);
+    const cercana = Object.entries(DENSIDADES).find(([, d]) => d === Math.round(pl.dim.dens));
+    return `<div class="ed-campo" data-pi="${esc(m.id)}"><b>${esc(m.nombre || m.id)}</b>
+      <label class="small">Material de la cubierta<select class="ed-input" data-pic="tapa_densidad">${Object.entries(DENSIDADES).map(([n, d]) => `<option value="${d}"${cercana?.[1] === d ? ' selected' : ''}>${esc(n)} · ${d} kg/m³</option>`).join('')}${cercana ? '' : `<option value="${Math.round(pl.dim.dens)}" selected>Otro · ${Math.round(pl.dim.dens)} kg/m³</option>`}</select></label>
+      ${CAMPOS_PI.map(([k, t, , st]) => `<label class="small">${t}<input class="ed-input" type="number" step="${st}" data-pic="${k}" value="${Math.round(val(k) * 100) / 100}"></label>`).join('')}
+      <div data-pir>${resumenPiston(pl)}</div></div>`;
+  }
 
   function pintar() {
     const b = proyecto.borrador;
@@ -36,6 +48,9 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
           <select class="ed-input" data-lt>${Object.entries(TONOS_LUZ).map(([k, v]) => `<option value="${k}"${(L.tono || 'calida') === k ? ' selected' : ''}>${esc(v[0])}</option>`).join('')}</select>
           <input type="range" min="15" max="100" value="${Math.round((L.intensidad ?? .8) * 100)}" data-li title="Intensidad"></div>`; }).join('') || '<p class="small muted">Ningún mueble tiene luces.</p>'}
       </details>
+      ${proyecto.modulos.some(tapaSube) ? `<details class="pe-luz" id="pe-pist"><summary>Cubierta con pistones</summary>
+        <p class="small muted">Medidas reales del pistón a gas y de sus apoyos. Con ellas se calculan al instante las cotas, el peso de la cubierta y los newton que debe tener el pistón; si no calza, te lo advierte. Se guarda en el borrador.</p>
+        <div id="pe-pist-cuerpo">${proyecto.modulos.filter(tapaSube).map(bloquePistones).join('')}</div></details>` : ''}
       <details class="pe-luz" id="pe-panol"><summary>Pañol</summary>
         <p class="small muted">Lo que le falta al modelo en revisión para comprarse y fabricarse: precios, stock, tapacanto y gastos fijos.</p>
         <div id="pe-panol-cuerpo" class="small"><span class="muted">Se revisa al abrir.</span></div>
@@ -114,6 +129,14 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       poner(m); suave();
       persistir((base) => ({ modulos: (base.modulos || []).map((x) => { if (x.id === m.id) poner(x); return x; }) }), `luces de «${m.nombre || m.id}»`);
     }
+  });
+  caja.addEventListener('change', (e) => { // medidas del pistón de una cubierta que sube
+    const i = e.target.closest('[data-pic]'), f = e.target.closest('[data-pi]'); if (!i || !f) return;
+    const m = proyecto.modulos.find((x) => x.id === f.dataset.pi); if (!m) return;
+    const k = i.dataset.pic, v = i.value;
+    ponerCampoTapa(m, k, v);
+    f.querySelector('[data-pir]').innerHTML = resumenPiston(pistonDe(m)); refrescar();
+    persistir((base) => ({ modulos: (base.modulos || []).map((x) => { if (x.id !== m.id) return x; const r = { ...x }; ponerCampoTapa(r, k, v); return r; }) }), `pistón de «${m.nombre || m.id}»`);
   });
   caja.addEventListener('input', (e) => { // la intensidad se ve mientras se arrastra
     const f = e.target.closest('[data-lm]'); if (!f || !e.target.matches('[data-li]')) return;

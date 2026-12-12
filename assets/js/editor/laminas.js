@@ -1,7 +1,9 @@
 // Láminas de taller en versión «Lámina» (dueño, 2026-12-10): planta, isométrica y recorrido del proyecto, y después fichas
 // (por muro y por mueble) y piezas con herrajes. Solo para el taller: nunca llegan al cliente. A4 apaisado, en mm.
 import { carasDe, caraPlana, colorPlano, sombrearCaras, pintar, medir, cortar, lineasCorte, VISTAS } from './laminas-vista.js';
-import { muros, huella, girar, celdas, espacioPortal, tablero, artefactosDe, traseraPorDetras, TIRADORES } from './modelo.js';
+import { muros, huella, girar, celdas, espacioPortal, tablero, artefactosDe, traseraPorDetras, TIRADORES, tapaSube, pistonDe, cubiertaDe, CT } from './modelo.js';
+import { fisicaDe } from './fisica.js';
+import { girarPunto } from './pistones.js';
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
 import { matsColores, fondoCub } from './colores.js';
 import { despiece } from './despiece.js';
@@ -540,6 +542,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
     paginas.push({ titulo: `Ficha ${cod(orig)} · ${orig.nombre || orig.tipo}`, escala: `1:${cm(Math.max(e, ep))}`, subt: 'Línea segmentada = lo que queda detrás', cuerpo: s });
     paginas.push(...laminasPiezas(orig, m, caras));
     paginas.push(...laminasDetalle(orig, m));
+    paginas.push(...laminaPistones(orig));
   }
 
   // Lámina de detalles de un mueble con mecanismo (dueño, 2026-12-11): los pasos del movimiento, el corte ampliado de la
@@ -593,6 +596,58 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
     s += rotulo(231, 114, 'MEDIDAS (CM)');
     filas.forEach(([a, b], i) => { const yy = 121 + i * 6.8; s += txt(231, yy - 1.2, a, 2, { color: GRIS }) + txt(231, yy + 2.2, b, 2.6, { mono: true }); });
     return [{ titulo: `Detalles M${muebles.indexOf(orig) + 1} · carros en L`, escala: 'Indicada', subt: 'Cómo se mueve y dónde hay que ser riguroso', cuerpo: s }];
+  }
+
+  // Lámina de la cubierta que sube con pistones (dueño, 2026-12-12): corte lateral cerrada y abierta, y acercamiento con las cotas
+  // de los 2 apoyos del pistón (medidas desde el eje de la bisagra) calculadas con `pistones.js`.
+  function laminaPistones(orig) {
+    if (!tapaSube(orig)) return [];
+    const pl = pistonDe(orig), cb = cubiertaDe(orig), D = cb.z1 - cb.z0, gr = pl.grados;
+    let real = gr, freno = '';
+    try { // hasta dónde abre de verdad con lo que hay alrededor (revisor de aperturas)
+      const r = fisicaDe(modelo, orig.id, {}).limite(`${orig.id}|tapa`, 0, 1, new Map());
+      if (r && r.t < .999) { real = Math.floor(r.t * gr); freno = r.con?.ref ? ' (frena lo que tiene encima)' : ''; }
+    } catch (e) { /* sin revisor: queda la apertura de diseño */ }
+    const K = 1.4, X1 = (z) => 22 + z * K, Y1 = (y) => 168 - (y + 30) * K, P1 = (pt) => `${n(X1(pt.z))},${n(Y1(pt.y))}`;
+    let s = rotulo(14, 28, 'CORTE LATERAL · CERRADA Y ABIERTA') + txt(14, 32.5, `Escala 1:${cm(10 / K)} · bisagra arriba y atrás`, 2.2, { color: GRIS });
+    // mueble (costado) y cubierta cerrada
+    s += rc(X1(0), Y1(-CT), D * K, (30 - CT) * K, .3, '#e1ded6') + rc(X1(0), Y1(0), D * K, CT * K, .3, '#b6afa3');
+    // cubierta abierta: el rectángulo del granito girado
+    const cuad = [{ z: 0, y: 0 }, { z: D, y: 0 }, { z: D, y: -CT }, { z: 0, y: -CT }].map((q) => girarPunto(q, real));
+    s += `<polygon points="${cuad.map(P1).join(' ')}" fill="#b6afa3" fill-opacity=".55" stroke="${TINTA}" stroke-width=".3"/>`;
+    const A = pl.A, B0 = pl.B, B1 = girarPunto(B0, real);
+    s += ln(X1(A.z), Y1(A.y), X1(B0.z), Y1(B0.y), .5, GRIS, '1.2 .8') + ln(X1(A.z), Y1(A.y), X1(B1.z), Y1(B1.y), .8, TINTA);
+    for (const q of [A, B0, B1]) s += circ(X1(q.z), Y1(q.y), .9, '#f1eee7', ROJO, .35);
+    s += circ(X1(0), Y1(0), 1.2, ROJO, ROJO) + txt(X1(0) - 3, Y1(0) - 3, 'eje de la bisagra', 2.2, { color: ROJO, ancla: 'end' });
+    // arco del ángulo
+    const arc = girarPunto({ z: D * .55, y: 0 }, real);
+    s += `<path d="M ${n(X1(D * .55))} ${n(Y1(0))} A ${n(D * .55 * K)} ${n(D * .55 * K)} 0 0 0 ${n(X1(arc.z))} ${n(Y1(arc.y))}" fill="none" stroke="${ROJO}" stroke-width=".3" stroke-dasharray="1.5 1"/>`;
+    s += txt(X1(D * .55) + 2, Y1(D * .18), `${Math.round(real)}°${real < gr ? '' : ' · despejado'}`, 3, { peso: 700, color: ROJO, mono: true });
+    s += cotaH(X1(0), X1(D), Y1(-30) + 5, cm(D), Y1(-30)) + txt(X1(D) + 2, Y1(-CT / 2), 'granito', 2.1, { color: GRIS });
+    // acercamiento de los apoyos
+    const Kd = 4.5, Xd = (z) => 172 + (z + 3) * Kd, Yd = (y) => 38 + (4 - y) * Kd;
+    s += rotulo(166, 28, 'DETALLE A · APOYOS DEL PISTÓN') + txt(166, 32.5, `Medidas desde el eje de la bisagra · 1:${cm(10 / Kd)}`, 2.2, { color: GRIS });
+    s += rc(Xd(-3), Yd(0), (D < 22 ? D : 22) * Kd, CT * Kd, .3, '#b6afa3') + txt(Xd(8), Yd(-CT) + 3.2, 'cubierta + bastidor', 2, { color: GRIS });
+    s += ln(Xd(0), Yd(-22), Xd(0), Yd(-CT), .5, TINTA) + txt(Xd(0) - 1.2, Yd(-15), 'costado del mueble', 2, { color: GRIS, giro: -90, ancla: 'middle' });
+    s += circ(Xd(0), Yd(0), 1.6, ROJO, ROJO);
+    s += ln(Xd(A.z), Yd(A.y), Xd(B0.z), Yd(B0.y), 1.1, TINTA) + circ(Xd(A.z), Yd(A.y), 1.4, '#f1eee7', ROJO, .4) + circ(Xd(B0.z), Yd(B0.y), 1.4, '#f1eee7', ROJO, .4);
+    s += globo(Xd(A.z) + 9, Yd(A.y) + 4, 'A') + globo(Xd(B0.z) + 9, Yd(B0.y) - 8, 'B');
+    s += cotaH(Xd(0), Xd(A.z), Yd(A.y) + 8, cm(A.z), Yd(A.y)) + cotaV(Yd(0), Yd(A.y), Xd(0) - 7, cm(-A.y), Xd(0));
+    s += cotaH(Xd(0), Xd(B0.z), Yd(0) - 7, cm(B0.z), Yd(B0.y)) + cotaV(Yd(0), Yd(B0.y), Xd(B0.z) + 14, cm(-B0.y), Xd(B0.z));
+    s += txt(Xd(A.z) + 3, Yd(A.y) - 5, `cerrado ${cm(pl.cerrado)} cm`, 2.2, { mono: true }) + txt(Xd(A.z) + 3, Yd(A.y) - 8.5, `abierto ${cm(pl.abierto)} cm a ${Math.round(pl.grados)}°`, 2.2, { mono: true });
+    // datos y notas
+    const N = pl.necesarios, nn = (v) => (Number.isFinite(v) ? `${Math.round(v)} N` : 's/d'), filas = [
+      `Pistón a gas ×${pl.n}: ${cm(pl.La)} cm extendido · ${cm(pl.Lc)} cm comprimido (carrera ${cm(pl.carrera)})`,
+      `A (costado del mueble): ${cm(A.z)} cm adelante, ${cm(-A.y)} cm bajo la bisagra`,
+      `B (bastidor): ${cm(B0.z)} cm adelante, ${cm(Math.abs(B0.y))} cm ${B0.y > 0 ? 'sobre' : 'bajo'} la bisagra`,
+      `Apertura: ${pl.grados}° despejado${real < pl.grados ? ` · en esta obra ${Math.round(real)}°${freno}` : ''}`,
+      `Cubierta ${cm(pl.peso)} kg (${cm(pl.dim.ancho)} × ${cm(pl.dim.fondo)} × ${cm(pl.dim.espesor)} cm, ${Math.round(pl.dim.dens)} kg/m³)`,
+      `Fuerza: mínimo ${nn(N.sostener)} por pistón · recomendado ${nn(N.recomendado)} · elegido ${nn(N.usada)}`,
+    ];
+    filas.forEach((t, i) => { s += txt(166, 157 + i * 4.1, t.slice(0, 90), 1.9, { peso: i === 0 ? 700 : 400 }); });
+    s += txt(14, 181, 'Los apoyos A y B van atornillados al bastidor y al costado, a cada lado del mueble. Si cambia el pistón, se recalculan.', 2.1, { color: GRIS });
+    [...pl.problemas, ...pl.avisos].slice(0, 2).forEach((t, i) => { s += txt(166, 182 + i * 3.4, `${i ? '⚠' : pl.estado === 'inviable' ? '⛔' : '⚠'} ${t}`.slice(0, 96), 1.8, { color: ROJO, peso: 700 }); });
+    return [{ titulo: `Cubierta con pistones M${muebles.indexOf(orig) + 1}`, escala: 'Indicada', subt: 'La cubierta y la tapa de la conservadora suben con 2 pistones a gas', cuerpo: s }];
   }
 
   function laminasPiezas(orig, m, caras) {

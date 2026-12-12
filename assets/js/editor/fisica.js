@@ -17,12 +17,13 @@ const vec = (r, v) => [r[0] * v[0] + r[1] * v[1] + r[2] * v[2], r[3] * v[0] + r[
 const mat = (a, b) => { const o = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]; return o; };
 const por = (A, B) => { const v = vec(A.r, B.t); return T(mat(A.r, B.r), [v[0] + A.t[0], v[1] + A.t[1], v[2] + A.t[2]]); };
 const inversa = (A) => { const r = [A.r[0], A.r[3], A.r[6], A.r[1], A.r[4], A.r[7], A.r[2], A.r[5], A.r[8]], t = vec(r, A.t); return T(r, [-t[0], -t[1], -t[2]]); };
-const pose = (p) => T(giroY(p.ry || 0), [p.x, p.y, p.z]);
+const pose = (p) => T(mat(giroY(p.ry || 0), giroZ(p.rz || 0)), [p.x, p.y, p.z]);
 
 // ---------- escenario falso: recibe las llamadas del motor y anota cajas y grupos que se mueven
 const nada = () => {};
 const falsoEl = () => ({ style: {}, dataset: {}, classList: { add: nada, remove: nada, toggle: nada }, append: nada, prepend: nada, appendChild: nada, setAttribute: nada, querySelectorAll: () => [], querySelector: () => null, animate: () => ({ cancel: nada }) });
-const leerTf = (t) => { const m = /translate3d\(([-\d.e]+)em, ([-\d.e]+)em, ([-\d.e]+)em\) rotateY\(([-\d.e]+)deg/.exec(t || ''); return m ? { x: +m[1], y: -m[2], z: +m[3], ry: +m[4] } : { x: 0, y: 0, z: 0, ry: 0 }; };
+const leerTf = (t) => { const m = /translate3d\(([-\d.e]+)em, ([-\d.e]+)em, ([-\d.e]+)em\) rotateY\(([-\d.e]+)deg\)(?: rotateZ\(([-\d.e]+)deg\))?/.exec(t || ''); return m ? { x: +m[1], y: -m[2], z: +m[3], ry: +m[4], rz: -(+m[5] || 0) } : { x: 0, y: 0, z: 0, ry: 0, rz: 0 }; }; // el motor escribe rotateZ(-rz)
+const giraDe = (an) => Math.max(Math.abs(an.a.ry - an.c.ry), Math.abs(an.a.rz - an.c.rz)); // grados que gira una parte (sobre Y o sobre Z)
 
 function escenario(modelo, abrirId, mats, fabricacion = true) {
   const obra = { cuerpos: [], anims: new Map(), ids: new Set(modelo.modulos.map((m) => m.id)), actual: '' };
@@ -30,7 +31,7 @@ function escenario(modelo, abrirId, mats, fabricacion = true) {
     const { w, h, d, x = 0, y = 0, z = 0, tex, emisiva = false, ref = '' } = o;
     if (!(w > 0 && h > 0 && d > 0) || emisiva) return;
     const r0 = String(ref).split('|')[0];
-    if (r0 === 'vano' || r0 === 'suelo' || (typeof tex !== 'function' && tex?.clip)) return;
+    if (r0 === 'vano' || r0 === 'suelo' || r0 === 'piston' || (typeof tex !== 'function' && tex?.clip)) return;
     const mod = r0 === 'obj' || r0 === 'muro' ? '' : (obra.ids.has(r0) ? r0 : obra.actual);
     const h2 = [w / 2, h / 2, d / 2];
     obra.cuerpos.push({ an: nodo?.anim()?.key || null, mod, ref: String(ref), M: por(M, T(ID.r, [x, y, z])), h: h2, radio: Math.hypot(...h2) });
@@ -97,7 +98,7 @@ function cruce(A, B, normal) { // cuánto se atraviesan dos cajas orientadas; 0 
 const sinPaso = (k) => (k ? k.replace(/#2$/, '') : k);
 function transformar(obra, an, t, est) {
   const f = an.fase === 1 ? Math.min(1, t * 2) : an.fase === 2 ? Math.max(0, t * 2 - 1) : t;
-  const p = {}; for (const k of ['x', 'y', 'z', 'ry']) p[k] = an.c[k] + (an.a[k] - an.c[k]) * f;
+  const p = {}; for (const k of ['x', 'y', 'z', 'ry', 'rz']) p[k] = an.c[k] + (an.a[k] - an.c[k]) * f;
   const M = por(por(an.P, pose(p)), an.inv);
   return an.sup ? por(transformar(obra, an.sup, an.jefe ? t : est.get(an.sup.clave) || 0, est), M) : M;
 }
@@ -148,7 +149,7 @@ function barrido(ctx, key, est, corre = null, t0 = 0, t1 = 1) {
   // cuánto recorre lo que se mueve: los pasos son de medio centímetro, para no saltarse un canto o un tablero delgado
   let largo = 0, ant = A0;
   for (let s = 1; s <= 8; s++) { const ps = pos(t0 + (t1 - t0) * s / 8); largo += Math.max(...ps.map((p, i) => Math.hypot(...resta(p.c, ant[i].c)))); ant = ps; }
-  const an = obra.anims.get(key); if (Math.abs(an.a.ry - an.c.ry) > 1) largo *= 2; // al girar, el canto libre recorre el doble que el centro
+  const an = obra.anims.get(key); if (giraDe(an) > 1) largo *= 2; // al girar, el canto libre recorre el doble que el centro
   const pasos = Math.min(400, Math.max(PASOS, Math.ceil(largo / .5)));
   const frenar = (t) => { // retrocede lo justo para quedar a `holgura` cm de lo que iba a tocar
     if (!ctx.holgura) return t;
@@ -180,6 +181,7 @@ export function nombreParte(modelo, ctx, key) {
   const p = key.split('|');
   if (p.length === 1) { const m = modelo.modulos.find((x) => x.id === ctx.deClave); return partesInterior(m || {}).find((q) => q.key === key)?.nombre || 'Una puerta'; }
   const m = modelo.modulos.find((x) => x.id === p[0]);
+  if (p[1] === 'tapa') return 'La cubierta con su conservadora (sube con pistones)';
   if (p[1] === 'rinc') return /^e/.test(p[3]) ? 'Lo escondido del rincón' : /^m/.test(p[3]) ? 'Lo de la puerta del rincón' : 'El carro del rincón';
   const c = celdas(m).find((q) => q.col === +p[2] && q.fila === +p[3]);
   const que = c?.tipo === 'cajon' ? 'Cajón' : 'Puerta';
@@ -252,10 +254,11 @@ export function revisarModulo(modelo, id, mats = {}) {
   for (const key of claves) {
     const r = conPrevias(ctx, key);
     if (r.t >= .97) continue;
-    const an = obra.anims.get(key), gira = Math.abs(an.a.ry - an.c.ry) > 1;
-    const total = gira ? Math.abs(an.a.ry - an.c.ry) : Math.hypot(an.a.x - an.c.x, an.a.y - an.c.y, an.a.z - an.c.z);
+    const an = obra.anims.get(key), gira = giraDe(an) > 1;
+    const total = gira ? giraDe(an) : Math.hypot(an.a.x - an.c.x, an.a.y - an.c.y, an.a.z - an.c.z);
     const f = { id: raiz, key, parte: nombreParte(modelo, ctx, key), contra: nombreChoque(modelo, ctx, r.con), gira, total: Math.round(total), logra: Math.floor(total * r.t) };
-    if (r.con && !(r.con.mod && propios.has(r.con.mod))) f.separar = separacion(ctx, key, +modulos.get(raiz).rotacion || 0);
+    if (key.split('|')[1] === 'tapa') f.tapa = Math.max(30, Math.floor(f.logra / 5) * 5); // sube de canto: se baja los grados de apertura (o se sube lo que tiene encima)
+    else if (r.con && !(r.con.mod && propios.has(r.con.mod))) f.separar = separacion(ctx, key, +modulos.get(raiz).rotacion || 0);
     if (key.split('|')[1] === 'rinc' && /^(cuerpo\|dv|a\|)/.test(String(r.con?.an || r.con?.ref || '').split('|').slice(1).join('|'))) f.libre_arriba = true; // el carro choca con la cuba: se sube el espacio libre de arriba
     // puertas de una hoja: probar con las bisagras al otro lado, o dejarlas con tope
     const p = key.split('|');
@@ -287,6 +290,7 @@ export function textoFalla(f) {
   const arreglos = [];
   if (f.separar) arreglos.push(`dejar ${String(f.separar.cm).replace('.', ',')} cm más ${f.separar.lado} (pieza de ajuste o mover)`);
   if (f.libre_arriba) arreglos.push('subir «Libre arriba» del rincón (5 cm o más deja pasar la cuba y el sifón)');
+  if (f.tapa) arreglos.push(`bajar la «Apertura» de la cubierta a ${f.tapa}° (panel de la cubierta) o subir lo que tiene encima`);
   if (f.bisagra) arreglos.push(`poner las bisagras a la ${f.bisagra}`);
   if (f.tope) arreglos.push(`usar la puerta con tope a ${f.tope}°`);
   if (!f.gira && f.logra >= 25 && !f.separar) arreglos.push(`usar una corredera de ${[25, 30, 35, 40, 45, 50, 55, 60].filter((l) => l <= f.logra).pop()} cm`);

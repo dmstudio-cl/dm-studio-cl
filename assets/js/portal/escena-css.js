@@ -100,9 +100,10 @@ export function createScene(el) {
   const entre = (a, b, f) => { const n = b.match(/-?[\d.]+(?:e-?\d+)?(?=em|deg)/g); let i = 0; return a.replace(/-?[\d.]+(?:e-?\d+)?(?=em|deg)/g, (v) => String(+(+v + (n[i++] - v) * f).toFixed(3))); };
   function mover(key, t) {
     for (const g of st.rig.querySelectorAll('[data-esq-anim]')) {
-      if (g.dataset.esqAnim !== key) continue;
+      const k = g.dataset.esqAnim; // los pistones de la cubierta que sube («<id>|tapa|c») siguen a la cubierta
+      if (k !== key && !(g.dataset.esqSigue && k.startsWith(`${key}|`))) continue;
       // 2 grupos con la misma clave = un movimiento en 2 pasos (se corre de lado y después sale)
-      const segundo = g.parentElement.closest('[data-esq-anim]')?.dataset.esqAnim === key, primero = !segundo && [...g.querySelectorAll('[data-esq-anim]')].some((h) => h.dataset.esqAnim === key);
+      const segundo = g.parentElement.closest('[data-esq-anim]')?.dataset.esqAnim === k, primero = !segundo && [...g.querySelectorAll('[data-esq-anim]')].some((h) => h.dataset.esqAnim === k);
       const f = primero ? Math.min(1, t * 2) : segundo ? Math.max(0, t * 2 - 1) : t;
       g.style.transitionDelay = `${+(t > 0 ? g.dataset.esperaAbre : g.dataset.esperaCierra) || 0}s`;
       g.style.transform = f <= 0 ? g.dataset.cerrado : f >= 1 ? g.dataset.abierto : entre(g.dataset.cerrado, g.dataset.abierto, f);
