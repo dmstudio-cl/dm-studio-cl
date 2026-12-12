@@ -352,6 +352,7 @@ collections:
           - { label: Factor de precio, name: factor, widget: number, value_type: float, default: 2.3 }
           - { label: Anticipo, name: anticipo, widget: number, value_type: float, default: 0.5, hint: "0.5 = 50%" }
           - { label: Mano de obra mínima por cajón (CLP), name: cajon_mano_obra_minima, widget: number, value_type: int, required: false, default: 18000, hint: "Si la fórmula deja menos ganancia en un cajón, se cobra este mínimo (sin luz ni factor). Vacío = 15.000" }
+          - { label: Mano de obra del basurero Kutz (CLP), name: basurero_mano_obra, widget: number, value_type: int, required: false, default: 15000, hint: "Se suma por cada basurero extraíble (sin luz ni factor). El herraje se cobra aparte con su precio." }
           - label: Factor por tipo de mueble
             name: factores
             widget: object
@@ -427,6 +428,7 @@ collections:
               - { label: Bisagra semicurva (CLP c/u), name: bisagra_semicurva, widget: number, value_type: int, required: false, hint: "Puertas que abren hacia otra puerta (división compartida)" }
               - { label: Bisagra curva (CLP c/u), name: bisagra_curva, widget: number, value_type: int, required: false, hint: "Solo si en una puerta eliges «Curva». Vacío = el de «Bisagra de cierre suave»." }
               - { label: Pistón a gas (CLP c/u), name: piston_gas, widget: number, value_type: int, required: false, hint: "Puertas abatibles que abren hacia arriba: 2 por hoja (se cambia en cada puerta). Sin precio no se cobra." }
+              - { label: Basurero extraíble Kutz 20 + 10 L (CLP), name: basurero, widget: number, value_type: int, required: false, hint: "Precio de respaldo del herraje (Imperial 133952). Si el producto tiene link, se usa el de la tienda." }
               - { label: Pino tapa canteada 1x4 de 3,2 m (CLP por tira), name: pino_tira, widget: number, value_type: int, required: false, default: 1600, hint: "Zócalo y soportes traseros" }
               - { label: Bisagra de 165° cierre suave (CLP c/u), name: bisagra_165, widget: number, value_type: int, required: false, default: 3500, hint: "Esquineros 2a y 2b: 2 por hoja de 30 cm, 3 si la hoja es más ancha" }
               - { label: Bisagra de plegado entre hojas (CLP c/u), name: bisagra_plegable, widget: number, value_type: int, required: false, hint: "Esquinero 2c, puerta doble plegable: 2 por mueble (se cambia en el panel). Sin precio no se cobra." }
@@ -470,7 +472,7 @@ collections:
                 summary: "{{fields.item}} {{fields.largo}}"
                 hint: "Pega el link de la ficha en Imperial y/o Homecenter. Contenido = unidades del paquete (bisagras), pares (correderas) o metros del rollo (tapacanto)."
                 fields:
-                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, bisagra_curva, bisagra_165, plato_giratorio, retenes_caja, barra_eje, bisagra_plegable, bisagra_diagonal, piston_gas, corredera, corredera_40kg, corredera_oculta, tapacanto, tapacanto_blanco, soporte_repisa, tapacanto_045, tapacanto_15, tapacanto_blanco_15, pino] }
+                  - { label: Ítem, name: item, widget: select, options: [bisagra, bisagra_recta, bisagra_semicurva, bisagra_curva, bisagra_165, plato_giratorio, retenes_caja, barra_eje, bisagra_plegable, bisagra_diagonal, piston_gas, basurero, corredera, corredera_40kg, corredera_oculta, tapacanto, tapacanto_blanco, soporte_repisa, tapacanto_045, tapacanto_15, tapacanto_blanco_15, pino] }
                   - { label: Largo (solo correderas, cm), name: largo, widget: select, required: false, options: ["25", "30", "35", "40", "45", "50", "55", "60", "65"], hint: "Corredera oculta: 40, 45 o 50 (el contenido es 1 set = 1 juego)" }
                   - { label: Contenido del paquete, name: contenido, widget: number, value_type: float, default: 1 }
                   - { label: Link Imperial, name: url_imperial, widget: string, required: false }

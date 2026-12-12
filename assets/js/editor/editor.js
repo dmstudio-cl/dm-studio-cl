@@ -2339,7 +2339,7 @@ function bloqueRincon(m, col, f) {
   }
   return `<div class="ed-plantilla" style="margin-top:12px"><p class="sub">Esquina con cajones escondidos</p><div class="ed-campos">${campos}</div>${info}</div>`;
 }
-const nombreFrente = (f) => (esTablas(f) ? 'Cajón de tablas' : esEspeciero(f) ? 'Especiero' : esEscondida(f) ? (f.tipo === 'puerta_doble' ? 'Puertas escondidas' : 'Puerta escondida') : TIPOS_FRENTE[f.tipo] || f.tipo);
+const nombreFrente = (f) => (f?.caja === 'basurero' && f.tipo === 'cajon' ? 'Basurero extraíble' : f?.caja === 'tachos' && f.tipo === 'cajon' ? 'Cajón con tachos' : esTablas(f) ? 'Cajón de tablas' : esEspeciero(f) ? 'Especiero' : esEscondida(f) ? (f.tipo === 'puerta_doble' ? 'Puertas escondidas' : 'Puerta escondida') : TIPOS_FRENTE[f.tipo] || f.tipo);
 // Frente de más abajo de una columna (el que define la cota de abajo)
 const frenteAbajo = (cs, ci) => cs.filter((k) => k.col === ci).sort((a, b) => a.y0 - b.y0)[0];
 // Ancho de columna para que su puerta (o cada hoja) mida «puerta» cm: + 3 mm entre hojas y 1,5 mm hacia cada vecino
@@ -3642,7 +3642,7 @@ function props() {
         ${esc2 && f.tipo === 'puerta' ? opciones('f.bisagra', 'Lado del bolsillo (bisagras)', f.bisagra === 'derecha' ? 'derecha' : 'izquierda', { izquierda: 'Izquierda', derecha: 'Derecha' }, 'ancho2') : ''}
         ${tieneBis && !esc2 ? opciones('f.bisagra', 'Bisagra', f.tipo === 'puerta_doble' && !ab ? 'izquierda' : f.bisagra || 'izquierda', f.tipo === 'puerta_doble' ? { izquierda: 'A los lados (abren desde el centro)', arriba: 'Arriba (abatibles)', abajo: 'Abajo (abatibles)' } : { izquierda: 'Izquierda', derecha: 'Derecha', arriba: 'Arriba (abatible)', abajo: 'Abajo (abatible)' }, 'ancho2') : ''}
         ${ab && f.bisagra === 'arriba' ? opciones('f.pistones', 'Pistones a gas por hoja', String(f.pistones == null ? 2 : f.pistones), { 2: '2 (uno a cada lado)', 1: '1', 0: 'Sin pistón' }, 'ancho2') : ''}
-        ${f.tipo === 'cajon' ? opciones('f.caja', 'Tipo de cajón', f.caja || '', { '': 'Normal', tablas: 'De tablas (vertical)', especiero: 'Especiero (vertical)' }, 'ancho2') : ''}
+        ${f.tipo === 'cajon' ? opciones('f.caja', 'Tipo de cajón', f.caja || '', { '': 'Normal', tablas: 'De tablas (vertical)', especiero: 'Especiero (vertical)', ...(f.caja === 'basurero' ? { basurero: 'Basurero extraíble (Kutz)' } : {}), ...(f.caja === 'tachos' ? { tachos: 'Con 2 tachos de basura' } : {}) }, 'ancho2') : ''}
         ${esEspeciero(f) ? opciones('f.niveles', 'Niveles para frascos', String(nivelesEspeciero(f)), { 2: '2 niveles', 3: '3 niveles', 4: '4 niveles' }) : ''}
         ${esExtraible(f) ? num('f.travesano', esEspeciero(f) ? 'Alto de las barandas' : 'Alto de los travesaños', f.travesano || TRAVESANO, { min: 3 }) : ''}
         ${(f.tipo === 'puerta' || f.tipo === 'puerta_doble') && !ab && !esc2 ? opciones('f.tope', 'Tope de apertura', String(f.tope || ''), { '': 'Sin tope (lo que dé la bisagra)', 105: '105°', 100: '100°', 95: '95°', 90: '90°', 85: '85°', 80: '80°' }, 'ancho2') : ''}

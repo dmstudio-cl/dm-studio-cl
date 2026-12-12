@@ -19,7 +19,7 @@
 //   delantero solo el frontal. De partida 0,45 mm en blanco y 1 mm en color (cambiable en el proyecto y por borde).
 //   La medida de corte descuenta el espesor de cada canto, redondeada al mm hacia abajo.
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
-import { celdas, bolsillos, esEscondida, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, traseraDentro, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
+import { celdas, bolsillos, esEscondida, esBasurero, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, traseraDentro, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { puertasRincon, BISAGRAS_180, rincones, piezasRincon } from './rincon.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
@@ -226,7 +226,7 @@ export function despiece(modelo) {
   for (const orig of modelo.modulos || []) {
     if (!orig || orig.artefacto) continue; // artefactos de piso: referencia, no se fabrican
     const m = cuerpoDe(orig).m; // con placas agregadas, el cuerpo se achica por dentro de la medida
-    const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, u: herrajes.bisagras_curvas || 0, g: herrajes.bisagras_180 || 0, p: herrajes.pistones || 0, c: { ...herrajes.correderas } };
+    const h0 = { b: herrajes.bisagras, r: herrajes.bisagras_rectas, s: herrajes.bisagras_semicurvas, u: herrajes.bisagras_curvas || 0, g: herrajes.bisagras_180 || 0, p: herrajes.pistones || 0, q: herrajes.basureros || 0, c: { ...herrajes.correderas } };
     const T = tablero(m), W = +m.ancho, H = +m.alto, D = +m.profundidad;
     const E = estructura(m), Z = E.Z, isla = !!E.isla, G = grosorCostado(m); // G: costado (doble en la isla, crece hacia adentro)
     // trasera de melamina 15 mm (en una sección de un esquinero, la de su lado). Dk: fondo de todo lo que va delante de
@@ -482,7 +482,8 @@ export function despiece(modelo) {
         const ac = r1(Math.max(6, tope - piso)), ic = r1(wi - 2 * 1.25), lc = r1(Dk - 2 - (dentro ? T : 0)); // largo de la caja (laterales)
         const corr = CORREDERAS.filter((l) => l <= lc).pop() || CORREDERAS[0]; // la más cercana sin pasarse de la caja
         const tablas = esTablas(f), juegos = esExtraible(f) ? 2 : 1; // tablas y especiero llevan 3 rieles (2 abajo y 1 arriba): se compran 2 juegos
-        herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + juegos; // un par por cajón
+        if (esBasurero(f)) herrajes.basureros = (herrajes.basureros || 0) + 1; // el herraje trae sus propias correderas y tarros
+        else herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + juegos; // un par por cajón
         // Caja (dueño, 2026-11-23): sin frente interior. Los laterales van directo al frente con tarugos.
         // Fondo como bandeja: los laterales llevan una ranura de 3 × 5 mm por dentro, a 5 mm del borde inferior; el
         // fondo entra por atrás hasta topar con el frente, pasa bajo la trasera (8 mm más baja que los laterales) y se
@@ -491,7 +492,8 @@ export function despiece(modelo) {
         const cj = { cajon: k }; // marca las piezas del cajón: el Worker aplica la mano de obra mínima por cajón
         const ranura = ' (ranura 3 × 5 mm a 5 mm del borde inferior; va al frente con tarugos)';
         const mCj = mat(`${k}|caja`, BLANCA); // (dueño, 2026-11-28) la caja toma la melamina que se le suelte
-        if (tablas) { // cajón vertical de tablas (dueño, 2026-11-29): base completa por debajo; sobre ella, 5 travesaños y la pieza de atrás entre ellos
+        if (esBasurero(f)) { /* basurero: sin caja, la trae el herraje (solo el frente, ya pedido arriba) */
+        } else if (tablas) { // cajón vertical de tablas (dueño, 2026-11-29): base completa por debajo; sobre ella, 5 travesaños y la pieza de atrás entre ellos
           const tr = Math.max(3, +f.travesano || TRAVESANO), n = 'Cajón de tablas:';
           add(`${k}|caja`, `${n} base (completa, por debajo de todo)`, mCj, ic, lc, { ancho: 1, alto: 2 }, 'tablero', { ...cj, acostada: true });
           for (const [donde, veces, cantos] of [['de abajo (sobre la base)', 2, 1], ['del medio', 2, 2], ['de arriba (al costado o encima: se regula en el taller)', 1, 2]])
@@ -513,7 +515,7 @@ export function despiece(modelo) {
           if (fF && (m.fondos_melamina || []).includes(k)) add(`${k}|fondo`, 'Fondo de cajón (melamina 15 mm, atornillado bajo la caja, sin ranura)', limpio(fF), ic, lc, { ancho: 0, alto: 0 }, 'tablero', cj);
           else add(`${k}|fondo`, 'Fondo de cajón (cholguán, entra en la ranura)', `cholguan:${colorCholguan(limpio(fF))}`, r1(ic - 2 * T + 1), lc, undefined, 'cholguan', cj);
         }
-        cajones.push({ m: m.id, k, corredera: corr, ...(juegos > 1 ? { juegos } : {}) });
+        if (!esBasurero(f)) cajones.push({ m: m.id, k, corredera: corr, ...(juegos > 1 ? { juegos } : {}) });
       }
     }
     for (const r of rinc) piezasRincon(r, { id: m.id, add, mat, BLANCA, cajones, herrajes, colorCholguan });
@@ -555,7 +557,7 @@ export function despiece(modelo) {
     const cor = {};
     for (const [l, n] of Object.entries(herrajes.correderas)) { const d = n - (h0.c[l] || 0); if (d) cor[l] = d; }
     porModulo[m.id] = { bisagras: herrajes.bisagras - h0.b, bisagras_rectas: herrajes.bisagras_rectas - h0.r, bisagras_semicurvas: herrajes.bisagras_semicurvas - h0.s, correderas: cor,
-      ...((herrajes.bisagras_curvas || 0) > h0.u ? { bisagras_curvas: herrajes.bisagras_curvas - h0.u } : {}), ...((herrajes.bisagras_180 || 0) > h0.g ? { bisagras_180: herrajes.bisagras_180 - h0.g } : {}), ...((herrajes.pistones || 0) > h0.p ? { pistones: herrajes.pistones - h0.p } : {}) };
+      ...((herrajes.bisagras_curvas || 0) > h0.u ? { bisagras_curvas: herrajes.bisagras_curvas - h0.u } : {}), ...((herrajes.bisagras_180 || 0) > h0.g ? { bisagras_180: herrajes.bisagras_180 - h0.g } : {}), ...((herrajes.pistones || 0) > h0.p ? { pistones: herrajes.pistones - h0.p } : {}), ...((herrajes.basureros || 0) > h0.q ? { basureros: herrajes.basureros - h0.q } : {}) };
   }
   herrajes.pino = { tiras: tirasPino(pinos), metros: Math.round(pinos.reduce((a, b) => a + b, 0)) / 100 };
   const cubiertas = tirasCubierta(segCub);

@@ -13,6 +13,8 @@ export const SETS = [ // filas de arriba hacia abajo; la que no trae alto se rep
   { id: 'cajones-3', grupo: 'Cajones', nombre: '3 cajones iguales', filas: [cajon(), cajon(), cajon()] },
   { id: 'cajones-4', grupo: 'Cajones', nombre: '4 cajones iguales', filas: [cajon(), cajon(), cajon(), cajon()] },
   { id: 'cajones-chico', grupo: 'Cajones', nombre: '1 chico + 2 grandes', filas: [cajon(CHICO), cajon(), cajon()] },
+  { id: 'basurero', grupo: 'Cajones', nombre: 'Basurero extraíble 20 + 10 L (Kutz)', basurero: true, filas: [{ tipo: 'cajon', caja: 'basurero', alto: 43.8 }] },
+  { id: 'tachos', grupo: 'Cajones', nombre: 'Cajón con 2 tachos de basura', filas: [{ tipo: 'cajon', caja: 'tachos', alto: 40 }] },
   { id: 'cajon-puerta', grupo: 'Cajones', nombre: 'Cajón + puerta', filas: [cajon(CHICO), puerta('izquierda')] },
   { id: 'puerta-izq', grupo: 'Puertas', nombre: 'Puerta, bisagras a la izquierda', filas: [puerta('izquierda')] },
   { id: 'puerta-der', grupo: 'Puertas', nombre: 'Puerta, bisagras a la derecha', filas: [puerta('derecha')] },
@@ -70,6 +72,10 @@ export function silueta(set) {
       const lados = f.tipo === 'puerta_doble' ? ['izquierda', 'derecha'] : [f.bisagra];
       if (lados.length > 1) { hoja(1, W / 2 - .5, 'izquierda'); hoja(W / 2 + .5, W - 1, 'derecha'); } else hoja(1, W - 1, f.bisagra);
       for (const q of lados) { const x = q === 'derecha' ? W - 8 : 8, s1 = q === 'derecha' ? 1 : -1; s += l(x, a + 2, x, b - 2, 'bolsillo') + `<polyline class="flecha" points="${x - s1 * 9},${a + 9} ${x - s1 * 3},${a + 9} ${x - s1 * 6},${a + 6} ${x - s1 * 3},${a + 9} ${x - s1 * 6},${a + 12}"/>`; }
+    } else if (f.caja === 'tachos') { // frente liso con 2 tachos detrás
+      s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2 - 8, a + 5, W / 2 + 8, a + 5)}<rect class="hueco" x="${W / 2 - 17}" y="${a + 12}" width="15" height="${b - a - 16}"/><rect class="hueco" x="${W / 2 + 2}" y="${a + 12}" width="15" height="${b - a - 16}"/>`;
+    } else if (f.caja === 'basurero') { // frente liso y, detrás, los 2 tarros (más grande atrás)
+      s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2 - 8, a + 5, W / 2 + 8, a + 5)}<rect class="hueco" x="${W / 2 - 14}" y="${a + 12}" width="17" height="${b - a - 18}"/><rect class="hueco" x="${W / 2 + 4}" y="${a + 12}" width="10" height="${b - a - 18}"/>`;
     } else if (f.caja === 'tablas' || f.caja === 'especiero') { // frente alto con tirador vertical; atrás, travesaños o repisas
       s += `<rect class="frente" x="1" y="${a}" width="${W - 2}" height="${b - a}"/>${l(W / 2, a + 6, W / 2, a + 22)}`;
       for (const q of f.caja === 'especiero' ? [.36, .66, .96] : [.5, .96]) s += l(3, a + (b - a) * q - 2, W - 3, a + (b - a) * q - 2, 'repisa');
