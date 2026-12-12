@@ -46,7 +46,7 @@ export const esEspeciero = (f) => f?.tipo === 'cajon' && f.caja === 'especiero';
 // correderas; el frente de melamina va fijo a su bandeja. Solo entra en una sección de 26 cm interiores y 43,8 cm de alto libre.
 export const BASURERO = { ancho: 26, alto: 41.8, largo: 48, altoLibre: 43.8, tol: .5, salida: 45 };
 // Cajón con tachos sueltos (dueño, 2026-12-12, fotos de Houseware): caja de cajón normal con 2 tachos que se ajustan al interior (referencia, sin precio).
-export const TACHO = { alto: 36, ancho_min: 18, holgura: 1, solo_ancho_min: 45 };
+export const TACHO = { alto: 36, holgura: 1, tira: 10, tira2_desde: 20 }; // costados en 2 tiras de 10 cm: una sobre la base y otra desde los 20 cm
 export const esTachos = (f) => f?.tipo === 'cajon' && f.caja === 'tachos';
 export const esBasurero = (f) => f?.tipo === 'cajon' && f.caja === 'basurero';
 export const esExtraible = (f) => esTablas(f) || esEspeciero(f); // extraíbles verticales: 3 rieles y tirador vertical
@@ -1378,13 +1378,25 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
               bx(xa + T, xb - T, yB, yt, z0, z0 + T, MCj, R);
               if (topa) bx(xa, xb, yt, yt + T, z0, zFr, MCj, R); else bx(xa, xa + T, yt - tr, yt, z0, zFr, MCj, R);
             } else {
+              if (esTachos(fr)) { // costados en 2 tiras de 10 cm (una sobre la base, otra desde los 20 cm), de frente a fondo
+                const RC = { ref: `${ref}|caja` };
+                for (const [y0t, y1t] of [[yb, yb + TACHO.tira], [yb + TACHO.tira2_desde, yb + TACHO.tira2_desde + TACHO.tira]]) { if (y0t >= yt - .5) continue; const y1c = Math.min(y1t, yt); bx(xa, xa + T, y0t, y1c, z0, zFr, MCj, RC); bx(xb - T, xb, y0t, y1c, z0, zFr, MCj, RC); }
+                bx(xa + T, xb - T, yb, yt - .8, z0, z0 + T, MCj, RC); // trasera
+              } else {
               bx(xa, xa + T, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xb - T, xb, yb, yt, z0, zFr, MCj, { ref: `${ref}|caja` }); bx(xa + T, xb - T, yb, yt - .8, z0, z0 + T, MCj, { ref: `${ref}|caja` }); // laterales y trasera
-              bx(xa + T, xb - T, yb + .3, yb + .4, z0 + T, zFr, MFo, { caras: ['top'], ref: `${ref}|fondo` });         // fondo
-              if (esTachos(fr)) { // 2 tachos translúcidos que llenan el interior (autoajustables); asoman sobre la caja como en la foto
-                const g = TACHO.holgura, ix0 = xa + T + g, ix1 = xb - T - g, wT = (ix1 - ix0 - g) / 2, zt0 = z0 + T + g, zt1 = zFr - g, hT = Math.max(8, Math.min(TACHO.alto, fh - 2)), TAC = { bg: 'rgba(214,205,186,.55)' }, RIM = { bg: '#8a8272' };
-                for (const [a0, a1] of [[ix0, ix0 + wT], [ix1 - wT, ix1]]) { bx(a0, a1, yb + .5, yb + .5 + hT, zt0, zt1, TAC, { ref: `${ref}|caja` }); bx(a0 - .2, a1 + .2, yb + .5 + hT - 1.2, yb + .5 + hT, zt0 - .2, zt1 + .2, RIM, { ref: `${ref}|caja` }); }
               }
-              for (const [p, q, r, t] of [[xa, xa + T, z0, zFr], [xb - T, xb, z0, zFr], [xa + T, xb - T, z0, z0 + T]]) bx(p, q, yt + .02, yt + .1, r, t, NEG, { caras: ['top'] }); // contorno negro arriba
+              bx(xa + T, xb - T, yb + .3, yb + .4, z0 + T, zFr, MFo, { caras: ['top'], ref: `${ref}|fondo` });         // fondo
+              if (esTachos(fr)) { // 2 tachos opacos color crema que llenan el interior (autoajustables); asoman sobre la caja como en la foto
+                const g = TACHO.holgura, ix0 = xa + T + g, ix1 = xb - T - g, zt0 = z0 + T + g, zt1 = zFr - g, lT = Math.max(6, (zt1 - zt0 - g) / 2), hT = Math.max(8, Math.min(TACHO.alto, fh - 2)), TAC = { bg: 'rgba(168,174,182,.78)' }, INT = { bg: 'rgba(70,76,84,.9)' }, RIM = { bg: '#3a3f46' }, e = .5; // tachos grises algo translúcidos (referencia visual): paredes de .5 cm, base más angosta, borde arriba
+                for (const [b0, b1] of [[zt0, zt0 + lT], [zt1 - lT, zt1]]) {
+                  const R = { ref: `${ref}|caja` }, y0 = yb + .5, hm = y0 + hT * .45, y1 = y0 + hT, ins = Math.min(1.6, (ix1 - ix0) / 8);
+                  const tramo = (ya, yz, a0, a1, c0, c1) => { bx(a0, a0 + e, ya, yz, c0, c1, TAC, R); bx(a1 - e, a1, ya, yz, c0, c1, TAC, R); bx(a0 + e, a1 - e, ya, yz, c0, c0 + e, TAC, R); bx(a0 + e, a1 - e, ya, yz, c1 - e, c1, TAC, R); };
+                  bx(ix0 + ins, ix1 - ins, y0, y0 + e, b0 + ins, b1 - ins, INT, R); // fondo
+                  tramo(y0, hm, ix0 + ins, ix1 - ins, b0 + ins, b1 - ins); tramo(hm, y1, ix0, ix1, b0, b1); // abajo más angosto, arriba completo
+                  bx(ix0 - .3, ix1 + .3, y1 - 1, y1, b0 - .3, b1 + .3, RIM, R); // reborde
+                } // en fila hacia el fondo
+              }
+              if (!esTachos(fr)) for (const [p, q, r, t] of [[xa, xa + T, z0, zFr], [xb - T, xb, z0, zFr], [xa + T, xb - T, z0, z0 + T]]) bx(p, q, yt + .02, yt + .1, r, t, NEG, { caras: ['top'] }); // contorno negro arriba
             }
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0: c.x0, x1: c.x1, ox: 0, oz: 0 });
           } else B({ w: fw, h: fh, d: T, x: c.x, y: cy, z: zf }, MF, ref);

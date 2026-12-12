@@ -2,7 +2,7 @@
 // si no se cumplen, se pregunta: devuelve el problema y los cambios posibles (cada uno con su plan), y no toca nada.
 // Las reglas son las que ya tenía cada set: filas de al menos 10 cm, hojas de hasta 60 cm, el bolsillo de las puertas
 // escondidas y el ancho que necesita un set largo.
-import { celdas, filasDe, cuerpoDe, tablero, hojasMin, MAX_HOJA, BOLSILLO, BASURERO, TACHO } from './modelo.js';
+import { celdas, filasDe, cuerpoDe, tablero, hojasMin, MAX_HOJA, BOLSILLO, BASURERO } from './modelo.js';
 import { esSub, ubicar, altoMinimoFila } from './secciones.js';
 import { SETS, MIN_FILA, filasDeSet, altoMinimo } from './sets.js';
 
@@ -26,7 +26,7 @@ export function textoCondiciones(set) {
   if (set.rincon) return `${set.nombre}: basal recto · se pone sobre una puerta · todo lo que haya hacia el lado de la placa se junta en 1 placa fija · puerta y placa quedan iguales (de 20 a 60 cm cada una)`;
   if (set.largo) t.push(`ocupa todo el alto, ${set.ancho} cm de ancho`, `la columna debe quedar con ${MIN_COLUMNA} cm o más`);
   else t.push(`alto desde ${cm(altoMinimo(set))} cm`);
-  if (set.id === 'tachos') return `${set.nombre}: cajón normal con correderas · 45 cm de ancho entre costados o más · alto desde 40 cm · los tachos se ajustan al interior`;
+  if (set.id === 'tachos') return `${set.nombre}: cajón normal con correderas · cualquier ancho y largo (los 2 tachos van uno tras otro y se ajustan al interior) · alto desde 30 cm · costados en 2 tiras de 10 cm`;
   if (set.basurero) return `${set.nombre}: ${cm(BASURERO.ancho)} cm de ancho entre costados (justo) · ${cm(BASURERO.altoLibre)} cm de alto libre o más · sale ${BASURERO.salida} cm · se compra el herraje de Imperial`;
   if (escondidaDe(set)) t.push(`hasta ${k * MAX_HOJA} cm de ancho`, 'deja su bolsillo junto a las bisagras', 'no va en islas');
   else if (k) t.push(`cada hoja hasta ${MAX_HOJA} cm`);
@@ -97,11 +97,6 @@ export function revisarSolucion(set, m, d) {
     return { problema: `La sección mide ${cm(alto)} cm de alto y «${set.nombre}» necesita al menos ${cm(pide)} cm.`, opciones };
   }
 
-  if (set.id === 'tachos') { // 2 tachos de referencia lado a lado: la sección necesita al menos 45 cm entre costados
-    const T = tablero(m), lados = (c.x0 < .05 ? T : T / 2) + (c.x1 > +m.ancho - .05 ? T : T / 2), wi = ancho - lados;
-    if (wi < TACHO.solo_ancho_min - .05) return { problema: `La sección mide ${cm(wi)} cm entre costados y los 2 tachos necesitan al menos ${TACHO.solo_ancho_min} cm.`, opciones: u.padre ? [] : masAncho(m, d.col, arriba(TACHO.solo_ancho_min - wi)) };
-    return null;
-  }
   if (set.basurero) { // el herraje es de tamaño fijo: la sección debe medir 26 cm entre costados (dueño, 2026-12-12; el alto ya se revisó arriba)
     const T = tablero(m), lados = (c.x0 < .05 ? T : T / 2) + (c.x1 > +m.ancho - .05 ? T : T / 2), wi = ancho - lados; // costados: entero en el borde del mueble, medio si es una división
     if (Math.abs(wi - BASURERO.ancho) > BASURERO.tol) {
