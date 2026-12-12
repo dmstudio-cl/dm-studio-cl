@@ -45,7 +45,7 @@ export function puertasRincon(m) {
   (m.columnas || []).forEach((c, col) => { const f = c.frentes?.find(esRincon), j = f && puertaDe(m, col, f); if (j != null) out.add(j); });
   return out;
 }
-const puertaDe = (m, col, f) => { const js = columnasPuerta(m, col); return js.includes(col - 1) && f.rincon?.hacia === 'izq' ? col - 1 : js[0]; };
+export const puertaDe = (m, col, f) => { const js = columnasPuerta(m, col); return js.includes(col - 1) && f.rincon?.hacia === 'izq' ? col - 1 : js[0]; };
 
 // Repisas con correderas (dueño, 2026-12-02): n detrás de la puerta (salen al frente) y n detrás de la placa (se corren
 // de lado hasta el nicho de la puerta y salen al frente), intercaladas en alto. Cada una = base sin canto + 4 bordes de 10 cm

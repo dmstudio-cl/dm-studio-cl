@@ -107,13 +107,15 @@ const donde = (obra, b, t, est) => (b.an ? por(transformar(obra, obra.anims.get(
 // antes de tocar, sin meterse en nada; sin ellos (revisor del editor) tolera medio centímetro.
 function barrido(ctx, key, est, corre = null, t0 = 0, t1 = 1) {
   const { obra, modulos, unidad } = ctx;
-  const mias = obra.cuerpos.filter((b) => sinPaso(b.an) === key); if (!mias.length) return { t: t1 };
+  // lo que se mueve = las cajas de esta parte y las de todo lo que va montado sobre ella (un carro lleva consigo sus cajones)
+  const lleva = (a) => { for (let x = a ? obra.anims.get(a) : null; x; x = x.sup) if (sinPaso(x.key) === key) return true; return false; };
+  const mias = obra.cuerpos.filter((b) => lleva(b.an)); if (!mias.length) return { t: t1 };
   const mod = (id) => modulos.get(id), mio = mias[0].mod;
   const juntos = (a, b) => unidad(a) === unidad(b) || mod(unidad(a))?.union?.con === unidad(b);
-  const pos = (t) => mias.map((b) => obb(donde(obra, b, t, est), b.h));
+  const pos = (t) => { const e2 = new Map(est); e2.set(key, t); return mias.map((b) => obb(donde(obra, b, sinPaso(b.an) === key ? t : est.get(sinPaso(b.an)) || 0, e2), b.h)); };
   const A0 = pos(t0), A1 = pos(t1), otros = [];
   for (const o of obra.cuerpos) {
-    if (sinPaso(o.an) === key) continue;
+    if (lleva(o.an)) continue;
     // en el space corner todo se revisa (con sus soportes verticales ya no se rozan). En los demás,
     // las piezas de un mismo esquinero (con su brazo) vienen hechas para moverse juntas: sin ingletes en el modelo se rozan
     // (salvo entre el brazo y su esquinero cuando la otra también se mueve: ahí sí se pueden topar)
@@ -200,7 +202,7 @@ export function nombreContra(modelo, con, propios = new Set()) {
     return `${/^(puerta|repisa|carro)/.test(n) ? 'la ' : /^caj/.test(n) ? 'el ' : ''}${n} ${dueno}`;
   }
   const t = p.slice(1).join('|');
-  const pieza = /zocalo/.test(t) ? 'el zócalo' : /cubierta/.test(t) ? 'la cubierta' : /tirador|(^|\|)tir/.test(t) ? 'un tirador'
+  const pieza = /^a\|/.test(t) ? 'el lavaplatos o la encimera (su cuba baja bajo la cubierta)' : /zocalo/.test(t) ? 'el zócalo' : /cubierta/.test(t) ? 'la cubierta' : /tirador|(^|\|)tir/.test(t) ? 'un tirador'
     : /soporte/.test(t) ? 'un soporte' : /rep/.test(t) ? 'una repisa' : /(^|\|)div/.test(t) ? 'una división' : /fondo|trasera/.test(t) ? 'la trasera'
     : /izq/.test(t) ? 'el costado izquierdo' : /der/.test(t) ? 'el costado derecho' : /techo/.test(t) ? 'el techo' : /base|piso/.test(t) ? 'la base'
     : /^f\|/.test(t) ? 'un frente' : 'una pieza';
@@ -254,6 +256,7 @@ export function revisarModulo(modelo, id, mats = {}) {
     const total = gira ? Math.abs(an.a.ry - an.c.ry) : Math.hypot(an.a.x - an.c.x, an.a.y - an.c.y, an.a.z - an.c.z);
     const f = { id: raiz, key, parte: nombreParte(modelo, ctx, key), contra: nombreChoque(modelo, ctx, r.con), gira, total: Math.round(total), logra: Math.floor(total * r.t) };
     if (r.con && !(r.con.mod && propios.has(r.con.mod))) f.separar = separacion(ctx, key, +modulos.get(raiz).rotacion || 0);
+    if (key.split('|')[1] === 'rinc' && /^(cuerpo\|dv|a\|)/.test(String(r.con?.an || r.con?.ref || '').split('|').slice(1).join('|'))) f.libre_arriba = true; // el carro choca con la cuba: se sube el espacio libre de arriba
     // puertas de una hoja: probar con las bisagras al otro lado, o dejarlas con tope
     const p = key.split('|');
     if (gira && p[1] === 'f' && p.length >= 4) {
@@ -283,6 +286,7 @@ export function textoFalla(f) {
   const abre = f.logra < 3 ? 'no abre' : f.gira ? `abre ${f.logra}° de ${f.total}°` : `sale ${f.logra} de ${f.total} cm`;
   const arreglos = [];
   if (f.separar) arreglos.push(`dejar ${String(f.separar.cm).replace('.', ',')} cm más ${f.separar.lado} (pieza de ajuste o mover)`);
+  if (f.libre_arriba) arreglos.push('subir «Libre arriba» del rincón (5 cm o más deja pasar la cuba y el sifón)');
   if (f.bisagra) arreglos.push(`poner las bisagras a la ${f.bisagra}`);
   if (f.tope) arreglos.push(`usar la puerta con tope a ${f.tope}°`);
   if (!f.gira && f.logra >= 25 && !f.separar) arreglos.push(`usar una corredera de ${[25, 30, 35, 40, 45, 50, 55, 60].filter((l) => l <= f.logra).pop()} cm`);
