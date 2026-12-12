@@ -20,7 +20,7 @@
 // Capas: zócalo → cuerpo (costados, piso, techo, fondo) → frentes (puertas, cajones…) → tiradores → cubierta.
 
 import { fondoAcabado } from '../css3d/acabados.js';
-import { dibujarObjeto, OBJETOS } from './objetos.js';
+import { dibujarObjeto, dibujarTapaConservadora, OBJETOS } from './objetos.js';
 import { ARTEFACTOS, cubiertaCoccion, acabado, cubaDe, escurridorDe, partesLavaplatos, caladosLavaplatos, ajustarArtefacto } from './artefactos.js';
 import { dibujarEsquinero, geoEsquinero, zonasCubiertaEsq } from './esquinero.js';
 import { placasZocalo, marcoZocaloL, pinturaZocalo } from './zocalo.js';
@@ -28,6 +28,7 @@ import { esSub, frenteDe, recorrer, codigoDivision } from './secciones.js';
 import { BLANCA } from './colores.js';
 import { rincones, dibujarRincon } from './rincon.js';
 import { apoyoMovil } from './sitios.js';
+import { planPiston, PISTON_25, APOYO_ABAJO } from './pistones.js';
 
 export const T = 1.5;     // espesor de tablero por defecto: melamina de 15 mm
 export const tablero = (m) => (+m?.tablero || 15) / 10; // espesor del módulo en cm (15 o 18 mm)
@@ -1432,8 +1433,11 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       // (dueño, 2026-11-25) el canto va del mismo material que la cubierta, como en el esquinero: sin la franja gris del
       // perfil de borde (el borde que elige el cliente se sigue guardando y se ve en su lista, con su ícono)
       const MCub = propio('cubierta') || M.cubiertaDe?.(orig) || M.cubierta, texC = MCub, cb = cubiertaDe(orig);
-      B({ w: cb.x1 - cb.x0 + .4, h: CT, d: cb.z1 - cb.z0, x: (cb.x0 + cb.x1) / 2, y: H + CT / 2, z: (cb.z0 + cb.z1) / 2 }, texC, `${id}|cubierta`);
-      for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M);
+      if (abre && tapaSube(orig)) dibujarTapaSube(G0, orig, conservadorasBajo(modelo, orig), { id, H, cb, texC, M, abiertos }); // la cubierta sube con sus pistones y arrastra la tapa de la conservadora
+      else {
+        B({ w: cb.x1 - cb.x0 + .4, h: CT, d: cb.z1 - cb.z0, x: (cb.x0 + cb.x1) / 2, y: H + CT / 2, z: (cb.z0 + cb.z1) / 2 }, texC, `${id}|cubierta`);
+        for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M);
+      }
     }
   });
   if (ver('luces')) for (const x of conLuz) for (const L of x.luces) {
@@ -1459,10 +1463,11 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
   }
   // Marca de selección: las caras de la pieza seleccionada se resaltan
   // electrodomésticos sueltos (refrigerador, microondas…)
+  const sinTapa = new Set(abrir ? modelo.modulos.filter((m) => m.id === abrir.id).flatMap((m) => conservadorasBajo(modelo, m).map((c) => c.o.id)) : []); // su tapa va colgada de la cubierta que sube
   for (const o of modelo.objetos || []) {
     if (!o || !OBJETOS[o.tipo]) continue;
     const a = apoyoMovil(modelo, o), ref = `obj|${o.id}`;
-    if (!a) { dibujarObjeto(st, o, ref, M.cocina); continue; }
+    if (!a) { dibujarObjeto(st, o, ref, M.cocina, { sinTapa: sinTapa.has(o.id) }); continue; }
     // sobre un cajón o un carro: va dentro de sus mismos grupos, así sale y se guarda con él
     const m = a.m, abiertos = abrir?.id === m.id ? abrir.abiertos || [] : [];
     let G = st.group({ x: +m.x, y: +m.elevacion || 0, z: +m.z, ry: +m.rotacion || 0 });
@@ -1475,14 +1480,67 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
   }
 }
 
+// ----- cubierta que sube con pistones (dueño, 2026-12-12) -----
+// Un mueble sobre una conservadora (freezer horizontal): la cubierta de granito va en un bastidor que carga todo su peso
+// (~30–35 kg) sobre el mueble y 2 pistones a gas; la tapa original de la conservadora queda colgada por debajo y sube y baja
+// arrastrada, sin cargar nada. Bisagra arriba y atrás; se abre con un toque como una puerta (clave «<id>|tapa»).
+export const TAPA_GRADOS = 80; // apertura de diseño (dueño, 2026-12-12): 80° si está despejado; con algo encima abre hasta donde llegue
+export const tapaSube = (m) => !!m?.tapa_sube && !!m.cubierta && !m.artefacto && m.tipo !== 'esquinero' && m.tipo !== 'isla';
+// Pistones a gas: sus 2 medidas (extendido y comprimido) y el apoyo de abajo se eligen en el panel; el de arriba se calcula con la
+// fórmula del coseno de `pistones.js`, para que el pistón mida justo lo comprimido cerrada y lo extendido en la apertura de diseño.
+export function pistonDe(m) {
+  const cb = m.cubierta ? cubiertaDe(m) : null, ancho = cb ? cb.x1 - cb.x0 : +m.ancho || 60, fondo = cb ? cb.z1 - cb.z0 : 60;
+  const abajo = { dz: m.tapa_abajo_dz != null ? +m.tapa_abajo_dz : APOYO_ABAJO.dz, dy: m.tapa_abajo_dy != null ? +m.tapa_abajo_dy : APOYO_ABAJO.dy };
+  const largo = +m.tapa_piston > 0 ? +m.tapa_piston : PISTON_25.largo;
+  // peso = ancho × fondo × espesor × densidad (de partida granito de 3 cm) + lo que sume el bastidor y la tapa de la conservadora
+  const espesor = +m.tapa_espesor > 0 ? +m.tapa_espesor : 3, dens = +m.tapa_densidad > 0 ? +m.tapa_densidad : 2700, extra = +m.tapa_extra > 0 ? +m.tapa_extra : 0, kg = ancho * fondo * espesor * dens / 1e6 + extra;
+  const pl = planPiston({ largo, comprimido: +m.tapa_comprimido > 0 ? +m.tapa_comprimido : (largo === PISTON_25.largo ? PISTON_25.comprimido : largo * .67), grados: Math.max(5, Math.min(110, +m.tapa_grados || TAPA_GRADOS)), abajo, peso: kg, cg: fondo / 2, n: 2, fuerza: +m.tapa_fuerza > 0 ? +m.tapa_fuerza : 0 });
+  return { ...pl, dim: { ancho, fondo, espesor, dens, extra, kg } };
+}
+export const gradosTapa = (m) => pistonDe(m).grados;
+// conservadoras bajo la cubierta de un mueble (las que quedan dentro de su cubierta y con su tapa a ras): { o, lx, lz, y, ry } en coordenadas del mueble
+export function conservadorasBajo(modelo, m) {
+  if (!tapaSube(m)) return [];
+  const cb = cubiertaDe(m), H = +m.alto, rot = +m.rotacion || 0, out = [];
+  for (const o of modelo.objetos || []) {
+    if (o?.tipo !== 'conservadora') continue;
+    const [lx, lz] = girar(+o.x - +m.x, +o.z - +m.z, -rot), y = (+o.elevacion || 0) - (+m.elevacion || 0), tope = y + (+o.alto || OBJETOS.conservadora.alto);
+    if (lx >= cb.x0 && lx <= cb.x1 && lz >= cb.z0 && lz <= cb.z1 && tope <= H + 1.5 && tope >= H - 12) out.push({ o, lx, lz, y, ry: (+o.rotacion || 0) - rot });
+  }
+  return out;
+}
+function dibujarTapaSube(G0, m, cons, { id, H, cb, texC, M, abiertos }) {
+  const key = `${id}|tapa`, gr = gradosTapa(m), px = (cb.x0 + cb.x1) / 2, py = H + CT, pz = cb.z0; // bisagra: canto de arriba y de atrás de la cubierta (no entra en el muro al subir)
+  // el eje de giro del motor es Z: se gira el grupo 90° para que quede a lo ancho del mueble y se vuelve a girar para dibujar con las medidas del mueble
+  const mov = grupoMovil(G0.group({ x: px, y: py, z: pz, ry: 90 }), key, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, rz: -gr }, 1.6, abiertos);
+  const R = mov.group({ ry: -90 }).group({ x: -px, y: -py, z: -pz });
+  R.box({ w: cb.x1 - cb.x0 + .4, h: CT, d: cb.z1 - cb.z0, x: px, y: H + CT / 2, z: (cb.z0 + cb.z1) / 2, tex: texC, ref: `${id}|cubierta` });
+  for (const a of artefactosDe(m)) dibujarArtefacto(R, a, H + CT, `${id}|a|${a.id}`, M);
+  for (const c of cons) dibujarTapaConservadora(R.group({ x: c.lx, y: c.y, z: c.lz, ry: c.ry }), c.o, `obj|${c.o.id}`, M.cocina); // la tapa cuelga y sube con la cubierta
+  // 2 pistones a gas, uno a cada lado: el cilindro gira en su apoyo del mueble y el vástago en el bastidor; se alargan al subir
+  const pl = pistonDe(m), T = tablero(m), A = { z: pz + pl.A.z, y: py + pl.A.y }, B0 = { z: pz + pl.B.z, y: py + pl.B.y }, a = -gr * Math.PI / 180;
+  const rot = (p) => { const dz = p.z - pz, dy = p.y - py, c = Math.cos(a), s = Math.sin(a); return { z: pz + dy * s + dz * c, y: py + dy * c - dz * s }; };
+  const B1 = rot(B0), ang = (de, hacia) => Math.atan2(hacia.z - de.z, hacia.y - de.y) * 180 / Math.PI, dist = (p, q) => Math.hypot(p.z - q.z, p.y - q.y);
+  const c0 = ang(A, B0), c1 = ang(A, B1), r0 = ang(B0, A), r1 = ang(B1, A) + gr, r1u = r0 + ((((r1 - r0) % 360) + 540) % 360) - 180;
+  const LT = pl.La, Lc = LT * .52, Lr = LT * .48, NEGRO = { bg: '#26282b' }, ACERO = { bg: 'linear-gradient(90deg, #8d9195, #d3d6d8 50%, #8d9195)' };
+  for (const x of [T + 1.2, +m.ancho - T - 1.2]) {
+    const cil = grupoMovil(G0.group({ x, y: A.y, z: A.z, ry: 90 }), `${key}|c`, { x: 0, y: 0, z: 0, rz: c0 }, { x: 0, y: 0, z: 0, rz: c1 }, 1.6, abiertos);
+    cil.el.dataset.esqSigue = '1';
+    cil.group({ ry: -90 }).box({ w: 2.2, h: Lc, d: 2.2, x: 0, y: Lc / 2, z: 0, tex: NEGRO, ref: `piston|${id}` });
+    const vas = grupoMovil(R.group({ x, y: B0.y, z: B0.z, ry: 90 }), `${key}|r`, { x: 0, y: 0, z: 0, rz: r0 }, { x: 0, y: 0, z: 0, rz: r1u }, 1.6, abiertos);
+    vas.el.dataset.esqSigue = '1';
+    vas.group({ ry: -90 }).box({ w: 1.2, h: Lr, d: 1.2, x: 0, y: Lr / 2, z: 0, tex: ACERO, ref: `piston|${id}` });
+  }
+}
+
 // ----- puertas y cajones que se abren (portal, mueble enfocado) -----
 export const CORREDERAS_M = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm), los mismos de despiece.js
 // Grupo que se mueve entre su posición cerrada y abierta: la transición CSS lo anima sin volver a dibujar la escena.
 export function grupoMovil(G, key, base, abierto, dur, abiertos = []) {
-  const tf = (p) => `translate3d(${p.x}em, ${-p.y}em, ${p.z}em) rotateY(${p.ry || 0}deg) rotateZ(0deg)`;
+  const tf = (p) => `translate3d(${p.x}em, ${-p.y}em, ${p.z}em) rotateY(${p.ry || 0}deg) rotateZ(${-(p.rz || 0)}deg)`;
   // abierto si su clave está en la lista, si está la de su frente (ej. 'id|f|0|1' abre sus hojas 'id|f|0|1|h0'…) o '*' (todo)
   const abre = abiertos.some((k) => k === key || key.startsWith(k + '|') || (k === '*' && key !== 'giro'));
-  const p = abre ? abierto : base, gr = G.group({ x: p.x, y: p.y, z: p.z, ry: p.ry || 0 });
+  const p = abre ? abierto : base, gr = G.group({ x: p.x, y: p.y, z: p.z, ry: p.ry || 0, rz: p.rz || 0 });
   Object.assign(gr.el.dataset, { esqAnim: key, cerrado: tf(base), abierto: tf(abierto) });
   gr.el.style.transition = `transform ${dur}s ease-in-out`;
   return gr;

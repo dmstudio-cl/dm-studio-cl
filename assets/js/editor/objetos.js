@@ -37,7 +37,17 @@ function dibujarBidon(G, W, H, D, ref) {
 }
 
 // Dibuja el electrodoméstico en su propio grupo (origen = centro de la base, frente hacia +z)
-export function dibujarObjeto(st, o, ref, colorGeneral = 'acero') {
+// Tapa de la conservadora (con su junta y su manilla), sola: la dibuja el mueble cuya cubierta la lleva colgada y la sube
+// (dueño, 2026-12-12). Mismo origen que dibujarObjeto (centro de la base).
+export function dibujarTapaConservadora(G, o, ref, colorGeneral = 'acero') {
+  const def = OBJETOS.conservadora, W = +o.ancho || def.ancho, H = +o.alto || def.alto, D = +o.fondo || def.fondo, ac = acabado(o.color || colorGeneral), tapa = Math.min(8, H * .1), zf = D / 2;
+  const B = (b, bg, caras) => G.box({ ...b, tex: { bg }, ref, ...(caras ? { caras } : {}) });
+  B({ w: W, h: tapa, d: D, x: 0, y: H - tapa / 2, z: 0 }, ac.cuerpo);
+  B({ w: W + .2, h: .7, d: D + .2, x: 0, y: H - tapa, z: 0 }, '#1b1c1e', ['front', 'back', 'left', 'right']); // junta de la tapa
+  B({ w: Math.min(34, W * .36), h: 2.6, d: 2, x: 0, y: H - tapa - 2.4, z: zf + 1 }, 'linear-gradient(180deg, #d4d7d9, #8e9295)'); // manilla
+}
+
+export function dibujarObjeto(st, o, ref, colorGeneral = 'acero', { sinTapa = false } = {}) {
   const def = OBJETOS[o.tipo] || OBJETOS.microondas;
   const W = +o.ancho || def.ancho, H = +o.alto || def.alto, D = +o.fondo || def.fondo;
   const ac = acabado(o.color || colorGeneral);
@@ -45,7 +55,8 @@ export function dibujarObjeto(st, o, ref, colorGeneral = 'acero') {
   const B = (b, bg, caras) => G.box({ ...b, tex: { bg }, ref, ...(caras ? { caras } : {}) });
   if (o.tipo === 'bidon') return dibujarBidon(G, W, H, D, ref);
   const zf = D / 2; // cara frontal
-  B({ w: W, h: H, d: D, x: 0, y: H / 2, z: 0 }, o.tipo === 'colgante' ? 'linear-gradient(180deg, #2a2a2b, #0f0f10)' : ac.cuerpo);
+  const Hc = sinTapa && o.tipo === 'conservadora' ? H - Math.min(8, H * .1) : H; // sin la tapa, que la lleva la cubierta
+  B({ w: W, h: Hc, d: D, x: 0, y: Hc / 2, z: 0 }, o.tipo === 'colgante' ? 'linear-gradient(180deg, #2a2a2b, #0f0f10)' : ac.cuerpo);
   const manilla = (w, h, x, y) => B({ w, h, d: 2.4, x, y, z: zf + 1.6 }, '#c9ccce');
   switch (o.tipo) {
     case 'refri1':
@@ -67,8 +78,10 @@ export function dibujarObjeto(st, o, ref, colorGeneral = 'acero') {
       break;
     case 'conservadora': { // tapa abatible arriba (junta oscura a 7 cm del borde), manilla al centro, termostato y rejilla abajo
       const tapa = Math.min(8, H * .1);
-      B({ w: W + .2, h: .7, d: D + .2, x: 0, y: H - tapa, z: 0 }, '#1b1c1e', ['front', 'back', 'left', 'right']); // junta de la tapa
-      B({ w: Math.min(34, W * .36), h: 2.6, d: 2, x: 0, y: H - tapa - 2.4, z: zf + 1 }, 'linear-gradient(180deg, #d4d7d9, #8e9295)'); // manilla
+      if (!sinTapa) {
+        B({ w: W + .2, h: .7, d: D + .2, x: 0, y: H - tapa, z: 0 }, '#1b1c1e', ['front', 'back', 'left', 'right']); // junta de la tapa
+        B({ w: Math.min(34, W * .36), h: 2.6, d: 2, x: 0, y: H - tapa - 2.4, z: zf + 1 }, 'linear-gradient(180deg, #d4d7d9, #8e9295)'); // manilla
+      }
       B({ w: 9, h: 4, d: .4, x: W / 2 - 8, y: 9, z: zf + .2 }, 'radial-gradient(circle at 25% 50%, #6cff8a 0 .35em, #1d4a28 .5em, transparent .6em), linear-gradient(180deg, #2a2d30, #16181a)', ['front']); // termostato
       B({ w: W - 1, h: 5, d: .4, x: 0, y: 2.5, z: zf + .2 }, 'repeating-linear-gradient(90deg, #17191b 0 1.2em, #34383b 1.2em 1.8em)', ['front']); // rejilla
       break;

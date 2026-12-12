@@ -765,7 +765,8 @@ export async function startApp(api, cargador = {}) {
   cv.addEventListener('click', (e) => {
     if (pinMode || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     if (e.detail > 1) { clearTimeout(clicPendiente); return; } // segundo clic de un doble clic
-    const { ref, mueve } = bajo(e.clientX, e.clientY);
+    const { ref, mueve: mueve0 } = bajo(e.clientX, e.clientY);
+    const mueve = mueve0 && /\|tapa(\||$)/.test(mueve0) ? mueve0.replace(/(\|tapa)\|.*$/, '$1') : mueve0; // un pistón o la tapa de la conservadora = la cubierta que sube
     const hojaGiro = /\|esq34\|giro\|([AB])$/.exec(ref || '')?.[1]; // puerta o cajón que se abre
     clearTimeout(clicPendiente);
     clicPendiente = setTimeout(() => {
@@ -774,7 +775,7 @@ export async function startApp(api, cargador = {}) {
       const mid = (ref || '').split('|')[0];
       // lo que se mueve y es del mueble enfocado aunque lo dibuje otro: la puerta compartida con el otro space corner y las de su brazo
       const q = mueve && scene.foco ? scene.modulos().find((x) => x.id === mid) : null;
-      const delFoco = scene.foco && (mid === scene.foco || q?.union?.con === scene.foco || (q?.anexo?.brazo && q.anexo.esq === scene.foco));
+      const delFoco = scene.foco && (mid === scene.foco || mueve?.startsWith(`${scene.foco}|tapa`) || q?.union?.con === scene.foco || (q?.anexo?.brazo && q.anexo.esq === scene.foco));
       if (delFoco && (mueve || hojaGiro)) { avisoApertura(scene.alternar(mueve, hojaGiro)); mostrarFoco(); return; }
       if (scene.esMueble(mid) && scene.foco !== mid) { scene.enfocar(mid); mostrarFoco(); irA('personalizar', 'melamina'); abrirPanel(); if (esquineroFoco() && !lastQuote?.esquinas_precio?.[mid]) quote(); return; }
       if (!ref && cubMueble) { cubMueble = null; pintarAlcanceCub(); }
