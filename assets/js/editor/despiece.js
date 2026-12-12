@@ -19,7 +19,7 @@
 //   delantero solo el frontal. De partida 0,45 mm en blanco y 1 mm en color (cambiable en el proyecto y por borde).
 //   La medida de corte descuenta el espesor de cada canto, redondeada al mm hacia abajo.
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
-import { celdas, bolsillos, esEscondida, esBasurero, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, traseraDentro, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
+import { celdas, bolsillos, esEscondida, esBasurero, esTachos, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, traseraDentro, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { puertasRincon, BISAGRAS_180, rincones, piezasRincon } from './rincon.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
@@ -508,8 +508,9 @@ export function despiece(modelo) {
           add(`${k}|caja`, `${n} pieza de atrás (entre los travesaños, de alto completo)`, mCj, r1(ic - 2 * T), r1(ac - T), { ancho: 1, alto: 0 }, 'tablero', cj);
           for (let i = 1; i < niv; i++) add(`${k}|caja`, `${n} repisa ${i} (entre los travesaños, contra la pieza de atrás)`, mCj, r1(ic - 2 * T), r1(lc - T), { ancho: 0, alto: 0 }, 'tablero', { ...cj, acostada: true });
         } else {
-          add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
-          add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
+          if (esTachos(f)) { // cajón con tachos (dueño, 2026-12-12): costados en 2 tiras de 10 cm, una sobre la base y otra desde los 20 cm
+            for (const [i, q] of ['de abajo (sobre la base)', 'de arriba (desde los 20 cm)'].entries()) for (let l = 0; l < 2; l++) if (i === 0 || ac > 20.5) add(`${k}|caja`, `Cajón con tachos: tira ${q} del costado, va al frente con tarugos`, mCj, lc, 10, { ancho: 2, alto: 0 }, 'tablero', cj);
+          } else for (let l = 0; l < 2; l++) add(`${k}|caja`, `Caja de cajón: lateral${ranura}`, mCj, lc, ac, { ancho: 1, alto: 0 }, 'tablero', cj);
           add(`${k}|caja`, 'Caja de cajón: trasera (8 mm más baja: el fondo pasa por debajo)', mCj, ic - 2 * T, r1(ac - .8), { ancho: 1, alto: 0 }, 'tablero', cj);
           const fF = m.materiales?.[`${k}|fondo`]; // fondo: cholguán de ese color, o melamina 15 mm si ese color no existe en cholguán
           if (fF && (m.fondos_melamina || []).includes(k)) add(`${k}|fondo`, 'Fondo de cajón (melamina 15 mm, atornillado bajo la caja, sin ranura)', limpio(fF), ic, lc, { ancho: 0, alto: 0 }, 'tablero', cj);
