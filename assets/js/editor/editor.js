@@ -27,7 +27,7 @@ import { crearReferencias } from './referencia.js';
 import { PLANTILLAS, ETIQUETAS, generar, parametrosIniciales, leerPlantilla, CERO_OK, SELECTS } from './plantillas.js';
 import { unirModulos } from './unir.js';
 import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
-import { iniciarProyectos, aModelo, api, tokenGitHub, leerPrecios, aplicarCliente, incorporada, soloNuevo, textoCambios } from './proyecto.js';
+import { iniciarProyectos, aModelo, conBorrador, leerProyecto, api, tokenGitHub, leerPrecios, aplicarCliente, incorporada, soloNuevo, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
 import { revisarRecorrido } from './recorrido.js';
 import { revisarModulo, textoFalla } from './fisica.js';
@@ -5139,18 +5139,46 @@ function abrirRespaldos() {
       : '<p class="ed-vacio">Todavía no hay respaldos.</p>'}`;
   d.showModal();
 }
-function exportar() {
-  const nombre = (modelo.nombre || 'modelo').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const blob = new Blob([JSON.stringify(modelo, null, 2)], { type: 'application/json' });
+// Descarga el modelo como .json. Con un proyecto abierto, antes se lee lo último guardado en el repo (con su borrador del
+// estudio): si no coincide con lo que hay en pantalla (por ejemplo un borrador viejo de este navegador) se pregunta cuál bajar.
+// El archivo lleva `_origen` (de qué proyecto, versión y cuándo salió) para saber qué es.
+function descargarModelo(m, origen) {
+  const nombre = (m.nombre || 'modelo').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const blob = new Blob([JSON.stringify({ ...m, _origen: { ...origen, fecha: new Date().toISOString() } }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${nombre || 'modelo'}.json`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function elegirDescarga(pantalla, repo) {
+  return new Promise((ok) => {
+    const d = document.createElement('dialog'); d.className = 'ed-dlg';
+    d.innerHTML = `<div class="ed-dlg-cuerpo"><p><b>Lo que ves en pantalla no es lo último del proyecto.</b></p>
+      <p class="ed-ayuda">En pantalla: ${pantalla.modulos.length} muebles. Último guardado en el proyecto (con lo del estudio): ${repo.modulos.length} muebles. Puede ser un borrador viejo de este navegador.</p>
+      <div class="ed-botones"><button class="ed-primario" data-r>Bajar lo último del proyecto</button><button data-p>Bajar lo de pantalla</button><button data-c>Cancelar</button></div></div>`;
+    d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; d.close(); ok(b.dataset.r !== undefined ? 'repo' : b.dataset.p !== undefined ? 'pantalla' : null); });
+    d.addEventListener('cancel', () => ok(null));
+    document.body.append(d); d.showModal(); d.addEventListener('close', () => d.remove());
+  });
+}
+async function exportar() {
+  const origen = proyActual ? { proyecto: proyActual.id, version: proyActual.raw?.version || null } : {};
+  if (!proyActual || !tokenGitHub()) return descargarModelo(modelo, origen);
+  let repo = null;
+  try { const { raw } = await leerProyecto(proyActual.id); repo = aModelo(conBorrador(raw), uid); repo.modulos.forEach(normalizar); origen.version = raw.version || null; origen.con_borrador = !!raw.borrador; }
+  catch (e) { aviso('No pude leer el proyecto para comparar; bajo lo que hay en pantalla.'); return descargarModelo(modelo, origen); }
+  if (JSON.stringify(repo.modulos.map((m) => m.id)) === JSON.stringify(modelo.modulos.map((m) => m.id)) && JSON.stringify(repo.modulos) === JSON.stringify(modelo.modulos)) return descargarModelo(modelo, origen);
+  const r = await elegirDescarga(modelo, repo); if (!r) return;
+  descargarModelo(r === 'repo' ? { ...modelo, ...repo, nombre: modelo.nombre } : modelo, { ...origen, origen: r });
 }
 $('#archivo').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.modulos)) throw new Error('El archivo no tiene "modulos".');
+    if (proyActual && !confirm(`Vas a poner en «${modelo.nombre}» los ${d.modulos.length} muebles, muros y colores de este archivo${d._origen?.proyecto ? ` (salió del proyecto ${d._origen.proyecto})` : ''}. Lo que hay ahora (${modelo.modulos.length} muebles) se reemplaza, pero queda en «Respaldos» y se deshace con Ctrl+Z.\n\nNo cambia costos, precios, cliente ni versión del proyecto.\n\n¿Seguir?`)) { e.target.value = ''; return; }
+    if (proyActual) respaldar(proyActual.id, JSON.parse(JSON.stringify(modelo)), 'antes de abrir un .json');
+    delete d._origen;
     d.modulos.forEach((m) => { m.id ||= uid(); m.tiradores ||= []; m.tiradores.forEach((t) => { t.id ||= uid('t'); }); });
+    if (proyActual) d.nombre = modelo.nombre; // el título del proyecto de destino no cambia
     cambiar(() => { modelo = d; }); modelo = d; modelo.modulos.forEach(normalizar); sel = null; pintarSelMel(); pintarColores(); guardar(); render(); encuadrar(true);
   } catch (err) { alert('No se pudo abrir: ' + err.message); }
   e.target.value = '';
