@@ -21,7 +21,7 @@ import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, mu
 import { crearPlanta } from './planta.js';
 import { SETS, filasDeSet, altoMinimo, silueta } from './sets.js';
 import { revisarSolucion, textoCondiciones, largoEn, setPorId } from './soluciones.js';
-import { rincones, igualarRincon, columnasPuerta, puertasRincon, PLACA_MIN, PUERTA_MAX, BORDE_LATERAL, CORREDERAS_LATERAL } from './rincon.js';
+import { rincones, igualarRincon, columnasPuerta, puertasRincon, puertaDe, esRincon, PLACA_MIN, PUERTA_MAX, BORDE_LATERAL, CORREDERAS_LATERAL } from './rincon.js';
 import { crearReferencias } from './referencia.js';
 import { PLANTILLAS, ETIQUETAS, generar, parametrosIniciales, leerPlantilla, CERO_OK, SELECTS } from './plantillas.js';
 import { unirModulos } from './unir.js';
@@ -190,6 +190,7 @@ function normalizar(m) {
     setTimeout(() => aviso(`«${m.nombre}»: en un space corner la parte junto al rincón es una sola puerta de todo el alto, sin divisiones, para llegar al trapecio. Ctrl+Z deshace tu último cambio.`), 0);
   }
   const b = m === cu ? m : cuerpoDe(m).m;
+  seguirRincon(b); // placa y puerta del rincón siempre iguales: la que se cambia manda y la otra la sigue
   igualarPuertas(b); // todas las hojas del mueble iguales, salvo que se haya puesto una medida a mano
   const cambios = limitarPuertas(b);
   if (cambios.length) aviso(`Una hoja de puerta no pasa de ${MAX_HOJA} cm (bisagras): ${cambios.join('; ')}.`);
@@ -2300,6 +2301,25 @@ function avisoEscondida(m, col, fila) {
   const F = medidaFrente(m, c), fondo = cuerpoDe(m).m.profundidad - .3 - 2, corr = [25, 30, 35, 40, 45, 50, 55, 60].filter((l) => l <= fondo).pop() || 25;
   const util = c.w - b.reduce((s, k) => s + k.libre + tablero(m), 0);
   return `<p class="ed-ayuda">La tira de las bisagras lleva tapacanto en sus 4 cantos: Imperial la corta del ancho que indicas (mínimo 10 cm). Por puerta: división del bolsillo, tira, 2 bisagras rectas y 1 juego de correderas de ${corr} cm. Quedan unos ${cm(Math.max(0, util))} cm de ancho útil.${F.hoja > corr ? ` <b>La puerta (${cm(F.hoja)} cm) es más ancha que la corredera: no entra completa.</b>` : ''}</p>`;
+}
+// Placa fija y puerta del rincón siempre con la misma medida (dueño, 2026-12-12): al cambiar una (cota, flecha, panel), la otra la sigue
+// y una tercera columna absorbe la diferencia. Recuerda los anchos de la vez anterior para saber cuál cambió.
+const ANCHOS_RINCON = new Map();
+function seguirRincon(m) {
+  const antes = ANCHOS_RINCON.get(m.id), ahora = (m.columnas || []).map((c) => +c.ancho); ANCHOS_RINCON.set(m.id, ahora);
+  if (!antes || antes.length !== ahora.length) return;
+  const ult = ahora.length - 1, resta = (i) => (i > 0 ? .15 : 0) + (i < ult ? .15 : 0);
+  m.columnas.forEach((c, col) => {
+    const f = c.frentes?.find(esRincon); if (!f || c.frentes.length !== 1) return;
+    const j = puertaDe(m, col, f); if (j == null) return;
+    if (Math.abs((ahora[col] - resta(col)) - (ahora[j] - resta(j))) <= .45) return; // ya son iguales
+    const dp = Math.abs(ahora[col] - antes[col]), dq = Math.abs(ahora[j] - antes[j]);
+    if (dp < .05 && dq < .05) return; // no se tocó ninguna: no se corrige solo lo que ya venía así
+    const mando = dp >= dq ? col : j, w = ahora[mando] - resta(mando);
+    const no = igualarDelRincon(m, col, w) && igualarDelRincon(m, col); // si no hay otra columna que absorba, se reparte entre las dos
+    if (no) setTimeout(() => aviso(`Placa y puerta del rincón: ${no}`), 0);
+    else { ANCHOS_RINCON.set(m.id, m.columnas.map((x) => +x.ancho)); setTimeout(() => aviso('La placa fija y la puerta del rincón miden lo mismo: al cambiar una, la otra la sigue. Ctrl+Z deshace.'), 0); }
+  });
 }
 function igualarDelRincon(m, col, ancho) { // placa y puerta iguales; la puerta queda con 1 tirador en el canto que abre
   const no = igualarRincon(m, col, ancho); if (no) return no;
