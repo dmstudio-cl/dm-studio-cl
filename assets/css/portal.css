@@ -293,6 +293,10 @@
 /* panel del estudio: borrador, luz y sombra, publicar (2026-12-09) */
 .pestudio { margin-top: 12px; padding: 12px; border: 1px dashed rgba(169, 125, 77, .7); border-radius: 10px; display: grid; gap: 8px; font-size: .84rem; }
 .pestudio .pe-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+/* soluciones de esquina que ve el cliente (2026-12-14) */
+.pestudio .pe-esq-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(236, 231, 221, .1); }
+.pestudio .pe-esq-fila .btn { padding: 4px 10px; font-size: .78rem; }
+.pestudio .pe-esq-mas { margin-top: 8px; }
 .pestudio details > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
 .pestudio .ed-perilla { display: grid; gap: 2px; margin: 8px 0; }
 .pestudio .ed-perilla span { display: flex; justify-content: space-between; }

@@ -5,6 +5,7 @@ import { iniciarLuz } from '../editor/luz.js';
 import { muros, metaMuro, espacioPortal, TONOS_LUZ, tapaSube, pistonDe } from '../editor/modelo.js';
 import { resumenPiston, DENSIDADES, CAMPOS_TAPA, ponerCampoTapa } from '../editor/pistones.js';
 import { aMelamina } from '../editor/colores.js';
+import { SOLUCIONES, ORDEN_SOLUCIONES } from '../editor/esquinero.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -51,6 +52,10 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       ${proyecto.modulos.some(tapaSube) ? `<details class="pe-luz" id="pe-pist"><summary>Cubierta con pistones</summary>
         <p class="small muted">Medidas reales del pistón a gas y de sus apoyos. Con ellas se calculan al instante las cotas, el peso de la cubierta y los newton que debe tener el pistón; si no calza, te lo advierte. Se guarda en el borrador.</p>
         <div id="pe-pist-cuerpo">${proyecto.modulos.filter(tapaSube).map(bloquePistones).join('')}</div></details>` : ''}
+      <details class="pe-luz" id="pe-esq"><summary>Soluciones de esquina para el cliente</summary>
+        <p class="small muted">Los tipos de esquinero que el cliente puede elegir en su portal. <b>Vale para todos los proyectos.</b> Quitar uno solo lo oculta: sus datos y su código no se borran, y el tipo que ya tiene un esquinero (o que el cliente ya eligió) se sigue viendo, así ningún precio cambia. En el editor siguen todos.</p>
+        <div id="pe-esq-cuerpo" class="small"><span class="muted">Se carga al abrir.</span></div>
+      </details>
       <details class="pe-luz" id="pe-panol"><summary>Pañol</summary>
         <p class="small muted">Lo que le falta al modelo en revisión para comprarse y fabricarse: precios, stock, tapacanto y gastos fijos.</p>
         <div id="pe-panol-cuerpo" class="small"><span class="muted">Se revisa al abrir.</span></div>
@@ -236,6 +241,47 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
     } catch (e) { msg(`No se pudo descartar: ${e.message}`); }
   }
 
+  // Soluciones de esquina que ve el cliente (dueño, 2026-12-14): `esquinas_cliente` en config/precios.json (sin el campo, todas).
+  // Es un ajuste general: se guarda directo en la configuración (no en el borrador) y el Worker lo aplica en ~1 min.
+  let esqVisibles = null, esqAgregar = false;
+  const nombreSol = (k) => `${SOLUCIONES[k]?.nombre || k}`;
+  function pintarEsquinas() {
+    const c = caja.querySelector('#pe-esq-cuerpo'); if (!c || !esqVisibles) return;
+    const ocultas = ORDEN_SOLUCIONES.filter((k) => !esqVisibles.includes(k));
+    c.innerHTML = `${esqVisibles.length ? esqVisibles.map((k) => `<div class="pe-esq-fila"><span>${esc(nombreSol(k))}</span><button type="button" class="btn" data-esq-quitar="${esc(k)}" title="${esqVisibles.length > 1 ? 'Ocultar al cliente (no se borra)' : 'Debe quedar al menos una'}"${esqVisibles.length > 1 ? '' : ' disabled'}>Quitar</button></div>`).join('')
+      : ''}
+      ${ocultas.length ? `<button type="button" class="btn pe-esq-mas" data-esq-mas aria-expanded="${esqAgregar}">+ Agregar solución</button>
+        ${esqAgregar ? `<div class="pe-esq-ocultas"><p class="muted" style="margin:6px 0 4px">Ocultas al cliente:</p>${ocultas.map((k) => `<div class="pe-esq-fila"><span>${esc(nombreSol(k))}</span><button type="button" class="btn" data-esq-poner="${esc(k)}">Mostrar al cliente</button></div>`).join('')}</div>` : ''}` : ''}`;
+  }
+  async function cargarEsquinas() {
+    const c = caja.querySelector('#pe-esq-cuerpo'); if (!c) return;
+    c.innerHTML = '<span class="muted">Cargando…</span>';
+    try {
+      const { cfg } = await E.leerPreciosSha();
+      esqVisibles = Array.isArray(cfg.esquinas_cliente) && cfg.esquinas_cliente.length ? ORDEN_SOLUCIONES.filter((k) => cfg.esquinas_cliente.includes(k)) : [...ORDEN_SOLUCIONES];
+      pintarEsquinas();
+    } catch (err) { c.textContent = `No se pudo leer la configuración de precios: ${err.message}`; }
+  }
+  async function cambiarEsquina(k, ver) {
+    const c = caja.querySelector('#pe-esq-cuerpo');
+    c?.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      const { cfg, sha } = await E.leerPreciosSha(); // se vuelve a leer: otro cambio (Decap) pudo llegar entremedio
+      const actual = Array.isArray(cfg.esquinas_cliente) && cfg.esquinas_cliente.length ? cfg.esquinas_cliente : [...ORDEN_SOLUCIONES];
+      const lista = ORDEN_SOLUCIONES.filter((x) => (x === k ? ver : actual.includes(x)));
+      if (!lista.length) throw new Error('debe quedar al menos una solución (vacío = todas).');
+      cfg.esquinas_cliente = lista;
+      await E.escribirPrecios(cfg, sha, `Precios: ${ver ? 'mostrar' : 'ocultar'} al cliente la esquina «${nombreSol(k)}»`);
+      esqVisibles = cfg.esquinas_cliente; if (ver && esqVisibles.length === ORDEN_SOLUCIONES.length) esqAgregar = false;
+      pintarEsquinas();
+      msg(`${ver ? 'Visible' : 'Oculta'} para el cliente: «${nombreSol(k)}». Los portales lo ven en cerca de un minuto.`);
+    } catch (err) { pintarEsquinas(); msg(`No se pudo guardar: ${err.message}`); }
+  }
+  caja.addEventListener('click', (e) => {
+    const q = e.target.closest('[data-esq-quitar]'), p = e.target.closest('[data-esq-poner]'), mas = e.target.closest('[data-esq-mas]');
+    if (q) cambiarEsquina(q.dataset.esqQuitar, false); else if (p) cambiarEsquina(p.dataset.esqPoner, true); else if (mas) { esqAgregar = !esqAgregar; pintarEsquinas(); }
+  });
+
   let her = null;
   const herr = async () => (her ||= (await import('./estudio-herramientas.js')).herramientasEstudio({ proyecto, cotizacion, mensaje: msg, guardar: (cambio, nota) => persistir(() => cambio, nota) }));
   // Historial de lo que el cliente cambió en su portal (dueño, 2026-12-11): los ids del Worker se muestran con su nombre
@@ -264,6 +310,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   }
   caja.addEventListener('toggle', async (e) => { // se revisa cada vez que se abre (el evento no sube: se escucha en captura, por si el panel se repinta)
     if (e.target.id === 'pe-hist' && e.target.open) { cargarHistorial(); return; }
+    if (e.target.id === 'pe-esq' && e.target.open) { cargarEsquinas(); return; }
     if (e.target.id !== 'pe-panol' || !e.target.open) return;
     const c = caja.querySelector('#pe-panol-cuerpo'); c.innerHTML = '<span class="muted">Revisando…</span>';
     try { c.innerHTML = await (await herr()).panol(); } catch (err) { c.textContent = `No se pudo revisar: ${err.message}`; }

@@ -71,6 +71,18 @@ export async function leerPrecios() {
   const f = await gh('contents/config/precios.json?ref=main');
   return JSON.parse(b64dec(f.content));
 }
+// Lo mismo con su sha, para cambiar un ajuste general desde el estudio (ej. las soluciones de esquina que ve el cliente)
+export async function leerPreciosSha() {
+  const f = await gh('contents/config/precios.json?ref=main');
+  return { cfg: JSON.parse(b64dec(f.content)), sha: f.sha };
+}
+export async function escribirPrecios(cfg, sha, mensaje) {
+  const r = await gh('contents/config/precios.json', {
+    method: 'PUT',
+    body: JSON.stringify({ message: mensaje, content: b64enc(JSON.stringify(cfg, null, 2) + '\n'), sha, branch: 'main' }),
+  });
+  return { sha: r.content.sha, commit: r.commit.sha.slice(0, 7) };
+}
 // Borrador del editor (dueño, 2026-12-09): el editor ya no publica; «Pasar al estudio» guarda lo suyo en `borrador` dentro del
 // mismo archivo. El cliente no lo ve: lo ve el estudio (Worker) y desde ahí se publica. Un valor null = esa clave se quita.
 export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'cubierta_fusiones', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
