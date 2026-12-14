@@ -33,13 +33,15 @@ function marcaVista(x, y, letra, dx, dy) {
 }
 const globo = (x, y, t) => circ(x, y, 3, '#f1eee7', ROJO, .35) + txt(x, y + .9, t, 2.4, { ancla: 'middle', peso: 700, color: ROJO });
 const tope = (x, y) => ln(x - .8, y + .8, x + .8, y - .8, .35, ROJO);
-function cotaH(x1, x2, y, t, ref = null, s = 2.4) {
+// f: dónde va la medida a lo largo de la línea (0,5 = al medio); mover: en el estudio, la medida se arrastra (dueño, 2026-12-14)
+const cotaMovil = (texto, mover, x1, y1, x2, y2, f = .5) => (mover ? `<g class="lam-cota-t" data-cota="${esc(mover)}" data-f="${f}" data-l="${n(x1)} ${n(y1)} ${n(x2)} ${n(y2)}">${texto}</g>` : texto);
+function cotaH(x1, x2, y, t, ref = null, s = 2.4, f = .5, mover = '') {
   return (ref != null ? ln(x1, ref, x1, y, .1, ROJO) + ln(x2, ref, x2, y, .1, ROJO) : '') + ln(x1, y, x2, y, .18, ROJO) + tope(x1, y) + tope(x2, y)
-    + txt((x1 + x2) / 2, y - .8, t, s, { ancla: 'middle', color: ROJO, mono: true });
+    + cotaMovil(txt(x1 + (x2 - x1) * f, y - .8, t, s, { ancla: 'middle', color: ROJO, mono: true }), mover, x1, y, x2, y, f);
 }
-function cotaV(y1, y2, x, t, ref = null, s = 2.4) {
+function cotaV(y1, y2, x, t, ref = null, s = 2.4, f = .5, mover = '') {
   return (ref != null ? ln(ref, y1, x, y1, .1, ROJO) + ln(ref, y2, x, y2, .1, ROJO) : '') + ln(x, y1, x, y2, .18, ROJO) + tope(x, y1) + tope(x, y2)
-    + txt(x - .8, (y1 + y2) / 2, t, s, { ancla: 'middle', color: ROJO, giro: -90, mono: true });
+    + cotaMovil(txt(x - .8, y1 + (y2 - y1) * f, t, s, { ancla: 'middle', color: ROJO, giro: -90, mono: true }), mover, x, y1, x, y2, f);
 }
 // cadena de cotas horizontales entre los cortes dados (en cm)
 const cadenaH = (cortes, X, y, ref) => cortes.slice(1).map((b, i) => (b - cortes[i] > 1.5 && X(b) - X(cortes[i]) > 4 ? cotaH(X(cortes[i]), X(b), y, cm(b - cortes[i]), ref) : '')).join('');
@@ -240,10 +242,13 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       const ox = 22 + (156 - (M.x1 - M.x0) * k) / 2 - M.x0 * k, oy = 42 + (118 - (M.y1 - M.y0) * k) / 2 - M.y0 * k;
       const P = pintar(abajo.filter((f) => /^muro\||^suelo/.test(f.ref)), V, k, ox, oy);
       let s = P.svg + svgPiezas(piezas, P.X, P.Y, { relleno: () => '#b6afa3', borde: TINTA, grosor: .25 }) + artefactosPlanta(P.X, P.Y);
+      // cada cota se reconoce por sus 2 puntas (cm del plano); su medida se puede correr a lo largo de la línea (cubierta_cotas)
+      const claveCota = (tipo, a, b) => `${tipo}:${[a, b].map((p) => p.map((v) => Math.round(v)).join(',')).sort().join('|')}`;
+      const posCota = (k_) => { const f = +(modelo.cubierta_cotas || {})[k_]; return f > 0 && f < 1 ? f : .5; };
       for (const p of piezas) for (const q of p.lados) { // largo de cada lado, por fuera del muro
         const r = { rot: q.rot, v: q.v - 18 - 4 / k, s0: q.s0, s1: q.s1, ancho: q.ancho }, [c0, c1] = esquinas(r), [r0, r1] = esquinas({ ...r, v: q.v });
-        const A = [P.X(c0[0]), P.Y(c0[1])], B = [P.X(c1[0]), P.Y(c1[1])];
-        s += Math.abs(A[1] - B[1]) < .1 ? cotaH(Math.min(A[0], B[0]), Math.max(A[0], B[0]), A[1], cm(q.largo), P.Y(r0[1])) : cotaV(Math.min(A[1], B[1]), Math.max(A[1], B[1]), A[0], cm(q.largo), P.X(r1[0]));
+        const A = [P.X(c0[0]), P.Y(c0[1])], B = [P.X(c1[0]), P.Y(c1[1])], k_ = claveCota('l', r0, r1);
+        s += Math.abs(A[1] - B[1]) < .1 ? cotaH(Math.min(A[0], B[0]), Math.max(A[0], B[0]), A[1], cm(q.largo), P.Y(r0[1]), 2.4, posCota(k_), interactivo && k_) : cotaV(Math.min(A[1], B[1]), Math.max(A[1], B[1]), A[0], cm(q.largo), P.X(r1[0]), 2.4, posCota(k_), interactivo && k_);
       }
       // todas las cotas de cada pieza (dueño, 2026-12-14): cada lado de su contorno, por fuera de la pieza; el lado del muro ya
       // va arriba (por fuera del muro) y un lado que es corte contra otra pieza no se acota (lo mide la pieza de al lado)
@@ -258,15 +263,16 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         const off = 6 / k, A = [P.X(a[0]), P.Y(a[1])], B = [P.X(b[0]), P.Y(b[1])];
         if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 3) continue;
         const A2 = [P.X(a[0] + nr[0] * off), P.Y(a[1] + nr[1] * off)], B2 = [P.X(b[0] + nr[0] * off), P.Y(b[1] + nr[1] * off)];
-        if (Math.abs(A2[1] - B2[1]) < .1) s += cotaH(Math.min(A2[0], B2[0]), Math.max(A2[0], B2[0]), A2[1], cm(largo), A[1]);
-        else if (Math.abs(A2[0] - B2[0]) < .1) s += cotaV(Math.min(A2[1], B2[1]), Math.max(A2[1], B2[1]), A2[0], cm(largo), A[0]);
-        else s += txt((A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2, cm(largo), 2.4, { ancla: 'middle', color: ROJO, mono: true, halo: true });
+        const k_ = claveCota('p', a, b), f = posCota(k_), mv = interactivo && k_;
+        if (Math.abs(A2[1] - B2[1]) < .1) s += cotaH(Math.min(A2[0], B2[0]), Math.max(A2[0], B2[0]), A2[1], cm(largo), A[1], 2.4, f, mv);
+        else if (Math.abs(A2[0] - B2[0]) < .1) s += cotaV(Math.min(A2[1], B2[1]), Math.max(A2[1], B2[1]), A2[0], cm(largo), A[0], 2.4, f, mv);
+        else { const [P1, P2] = A2[0] <= B2[0] ? [A2, B2] : [B2, A2]; s += cotaMovil(txt(P1[0] + (P2[0] - P1[0]) * f, P1[1] + (P2[1] - P1[1]) * f, cm(largo), 2.4, { ancla: 'middle', color: ROJO, mono: true, halo: true }), mv, P1[0], P1[1], P2[0], P2[1], f); }
       }
       for (const c of cortes) {
         const a = [P.X(c.p0[0]), P.Y(c.p0[1])], b = [P.X(c.p1[0]), P.Y(c.p1[1])];
         // en el estudio, cada corte se puede elegir (un trazo ancho e invisible facilita tocarlo)
         const toque = interactivo ? `<line class="lam-toque" x1="${n(a[0])}" y1="${n(a[1])}" x2="${n(b[0])}" y2="${n(b[1])}" stroke="transparent" stroke-width="4"/>` : '';
-        const abre = interactivo ? `<g class="lam-corte" data-corte="${esc(c.id)}" data-entre="${esc(c.entre.join(' '))}"${c.fijo ? ' data-fijo' : ''}${c.fusionado ? ' data-fus' : ''} data-desc="${esc(c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color' : 'Corte por el largo máximo del material')}">` : '';
+        const abre = interactivo ? `<g class="lam-corte" data-corte="${esc(c.id)}" data-entre="${esc(c.entre.join(' '))}"${c.fijo ? ' data-fijo' : ''}${c.fusionado ? ' data-fus' : ''} data-desc="${esc(c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color' : c.tipo === 'modulo' ? 'Unión entre 2 muebles' : 'Corte por el largo máximo del material')}">` : '';
         const cierra = interactivo ? `${toque}</g>` : '';
         if (c.fusionado) { s += abre + ln(a[0], a[1], b[0], b[1], .2, GRIS, '1 1') + (interactivo ? `<g class="no-print">${txt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 1.5, 'unido', 2.2, { ancla: 'middle', color: GRIS, halo: true })}</g>` : '') + cierra; continue; }
         const d_ = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = [b[0] + (b[0] - a[0]) / d_ * 4, b[1] + (b[1] - a[1]) / d_ * 4];
@@ -301,7 +307,12 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       // medidas de cada fila: con pocas filas, esferas más grandes
       const R = grupos.length <= 2 ? { r: 5.5, lineas: 2 } : grupos.length <= 4 ? { r: 4.5, lineas: 2 } : { r: 3.6, lineas: 1 };
       const dx = R.r * 2 + 6.5, porFila = Math.max(1, Math.floor((X1 - x0 + 2) / dx));
-      const altoFila = (g) => { const k = g.colores.length + (interactivo ? 1 : 0); return 6.2 + Math.max(1, Math.ceil(k / porFila)) * (R.r * 2 + 3.4 + R.lineas * 3); };
+      // nombre completo (dueño, 2026-12-14: «Granito Blanco …» salía 2 veces cortado): se parte en líneas bajo la esfera
+      const anchoLinea = Math.max(8, Math.floor(dx / 1.05));
+      const partir = (t) => String(t || '').split(/\s+/).filter(Boolean).reduce((ls, w) => { const u = ls[ls.length - 1]; if (u && (u + ' ' + w).length <= anchoLinea) ls[ls.length - 1] = u + ' ' + w; else ls.push(w); return ls; }, []);
+      const lineasDe = (c) => [...partir(c?.nombre).map((t) => [t, 1]), ...(R.lineas > 1 && datosColor(c) ? [[datosColor(c), 0]] : [])];
+      const altoTexto = (g) => Math.max(1, ...g.colores.map((c) => lineasDe(c).length)) * 2.8;
+      const altoFila = (g) => { const k = g.colores.length + (interactivo ? 1 : 0); return 6.2 + Math.max(1, Math.ceil(k / porFila)) * (R.r * 2 + 3.6 + altoTexto(g)); };
       const altoColores = 8 + grupos.reduce((t, g) => t + altoFila(g), 0) + (interactivo ? 8 : 0) + (!grupos.length && !interactivo ? 6 : 0);
       const yCol = Math.max(70, 181 - altoColores);
       s += rotulo(x0, 30, 'PIEZAS') + ln(x0, 33, X1, 33, .4);
@@ -311,7 +322,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       const enLista = piezas.slice(0, Math.max(1, Math.floor(libre / paso)));
       for (const p of enLista) {
         s += txt(x0, y, p.nombre, 2.6, { peso: 700 }) + txt(x0 + 9, y, `${p.medida} cm${p.enL ? ' (en L)' : ''}`, 2.4, { mono: true });
-        if (paso > 5) s += txt(x0 + 9, y + 3.6, String(p.color.color?.nombre || 'Color por elegir').slice(0, 52), 2.2, { color: GRIS });
+        if (paso > 5) s += txt(x0 + 9, y + 3.6, String(p.color.color?.nombre || 'Color por elegir'), 2.2, { color: GRIS });
         y += paso;
       }
       if (enLista.length < piezas.length) { s += txt(x0, y, `+ ${piezas.length - enLista.length} piezas más (ver pieza por pieza)`, 2.1, { color: GRIS }); y += 3.6; }
@@ -324,14 +335,15 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
           + ln(cx - m, cy, cx + m, cy, Math.max(.45, r * .12), '#f1eee7') + ln(cx, cy - m, cx, cy + m, Math.max(.45, r * .12), '#f1eee7') + '</g>'; };
       for (const g of grupos) {
         const titulo = g.mat ? `${g.mat.nombre}${g.mat.fabricante ? ` · ${g.mat.fabricante}` : ''}` : 'Otros';
-        s += txt(x0, yg, String(titulo).toUpperCase().slice(0, 40), 2.1, { peso: 700, color: TINTA, esp: .3 }) + txt(X1, yg, `${g.colores.length} color${g.colores.length === 1 ? '' : 'es'}`, 1.9, { ancla: 'end', color: GRIS });
+        const tTit = Math.min(2.1, (X1 - x0 - 13) / (String(titulo).length * .82)); // el nombre del material entero: se achica si es largo
+        s += txt(x0, yg, String(titulo).toUpperCase(), tTit, { peso: 700, color: TINTA, esp: tTit > 1.9 ? .3 : .1 }) + txt(X1, yg, `${g.colores.length} color${g.colores.length === 1 ? '' : 'es'}`, 1.9, { ancla: 'end', color: GRIS });
         if (interactivo && (categoriasEstudio || []).includes(g.mid) && !g.colores.some((c) => !delEstudio.includes(c) || favs.includes(c))) // categoría propia del estudio: se puede quitar
           s += `<g class="no-print lam-quitar" data-quitar-cat="${esc(g.mid)}" role="button" aria-label="Quitar la categoría ${esc(titulo)}">${txt(X1 - 14, yg, 'Quitar', 1.9, { ancla: 'end', color: ROJO, peso: 700 })}</g>`;
-        const lugar = (i) => [x0 + R.r + (i % porFila) * dx, yg + 3 + R.r + Math.floor(i / porFila) * (R.r * 2 + 3.4 + R.lineas * 3)];
+        const lugar = (i) => [x0 + R.r + (i % porFila) * dx, yg + 3 + R.r + Math.floor(i / porFila) * (R.r * 2 + 3.6 + altoTexto(g))];
         g.colores.forEach((c, i) => {
           const [cx, cy] = lugar(i);
           s += interactivo ? `<g data-color-id="${esc(slugCub(c.nombre))}">${esfera(cx, cy, R.r, c)}</g>` : esfera(cx, cy, R.r, c);
-          [c.nombre, datosColor(c)].filter(Boolean).slice(0, R.lineas).forEach((t, j) => { s += txt(cx, cy + R.r + 3.2 + j * 3, String(t).slice(0, Math.floor(dx / 1.05)), j ? 1.7 : 1.9, { ancla: 'middle', color: j ? GRIS : TINTA, peso: j ? 400 : 700 }); });
+          lineasDe(c).forEach(([t, esNombre], j) => { s += txt(cx, cy + R.r + 3.2 + j * 2.8, t, esNombre ? 1.9 : 1.7, { ancla: 'middle', color: esNombre ? TINTA : GRIS, peso: esNombre ? 700 : 400 }); });
           if (interactivo && delEstudio.includes(c) && !favs.includes(c)) { // el estudio puede quitar los que agregó
             const qx = cx + R.r * .75, qy = cy - R.r * .75;
             s += `<g class="no-print lam-quitar" data-quitar-color="${esc(slugCub(c.nombre))}" role="button" aria-label="Quitar ${esc(c.nombre)}">${circ(qx, qy, 1.6, '#f1eee7', ROJO, .3)}${txt(qx, qy + .8, '×', 2.4, { ancla: 'middle', color: ROJO, peso: 700 })}</g>`;
@@ -401,7 +413,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
           // ficha de la pieza
           const col = f.p.color.color, x = 222, partes = f.p.rects.map((r) => r.p);
           s += esfera(x + 8, arriba + 12, 7, col);
-          [[col?.nombre || 'Color por elegir', 2.5, 700], [datosColor(col), 2.1], [material(col)?.nombre, 2.1], [material(col)?.fabricante, 2.1]].filter(([t]) => t).forEach(([t, tam, peso], j) => { s += txt(x + 18, arriba + 8 + j * 3.6, String(t).slice(0, 30), tam, { peso: peso || 400, color: j ? GRIS : TINTA }); });
+          [[col?.nombre || 'Color por elegir', 2.5, 700], [datosColor(col), 2.1], [material(col)?.nombre, 2.1], [material(col)?.fabricante, 2.1]].filter(([t]) => t).forEach(([t, tam, peso], j) => { s += txt(x + 18, arriba + 8 + j * 3.6, String(t), Math.min(tam, 46 / (String(t).length * .55)), { peso: peso || 400, color: j ? GRIS : TINTA }); });
           let y = arriba + 28;
           const dato = (t, color = TINTA) => { s += txt(x, y, t, 2.3, { color }); y += 3.8; };
           dato(f.p.enL ? `Medida total: ${cm(f.w)} × ${cm(f.h)} cm (en L)` : `Medida: ${f.p.medida} cm`);
@@ -818,6 +830,7 @@ const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;backgr
   section.lam-editando [data-pieza]:hover{fill:#d9c3bd}
   .lam-corte,.lam-mas,.lam-quitar,section.lam-editando [data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
   [data-pieza].sel{fill:#cfa79f}
+  section[data-cub] .lam-cota-t text{pointer-events:auto;cursor:ew-resize}section[data-cub] .lam-cota-t:hover text,section[data-cub] .lam-cota-t.arrastre text{fill:#d1281f}
   section[data-cub] text,section[data-cub] circle{pointer-events:none}section[data-cub] .lam-mas circle,section[data-cub] .lam-mas text,section[data-cub] .lam-quitar circle,section[data-cub] .lam-quitar text{pointer-events:auto}
   .lam-dlg{width:min(94vw,620px);max-height:80vh;border:0;border-radius:10px;padding:16px;font:14px system-ui,sans-serif}
   .lam-dlg input{width:100%;box-sizing:border-box;padding:8px;margin:8px 0;font:inherit}

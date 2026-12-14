@@ -68,7 +68,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
   // soloCubiertas: solo las hojas que se mandan a la marmolería a cotizar.
   // En la planta de «Cubiertas» (dueño, 2026-12-14) se unen piezas con «Editar» → elegir → «Fusionar» y se agregan colores
   // a cotizar con la esfera «+»: se guarda en el borrador y solo se vuelven a dibujar las hojas de cubiertas.
-  let unidos = null, extras = null, cats = null; // lo de esta sesión; al abrir por primera vez manda lo guardado en el borrador
+  let unidos = null, extras = null, cats = null, cotas = null; // lo de esta sesión; al abrir por primera vez manda lo guardado en el borrador
   const guardarUnidos = (lista) => { unidos = lista; guardar({ cubierta_fusiones: JSON.stringify(lista) }, 'cortes de cubierta'); };
   async function plano({ soloCubiertas = false, fusiones = null } = {}) {
     const w = window.open('', '_blank'); if (!w) { mensaje('Permite las ventanas emergentes para imprimir.'); return; }
@@ -82,6 +82,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
         cats = (Array.isArray(v?.categorias) ? v.categorias : []).map(String);
       }
       modelo.cubierta_fusiones = unidos; // lo recién unido, aunque aún se esté guardando
+      cotas ||= { ...(modelo.cubierta_cotas || {}) }; modelo.cubierta_cotas = cotas; // medidas corridas a lo largo de su cota
       P.aplicarCliente(modelo, proyecto.seleccion); // con la melamina y los colores que eligió el cliente
       const cotizar = proyecto.aprobacion?.cubiertas_cotizar || proyecto.seleccion?.cubiertas_cotizar || [];
       const opciones = (parcial = false) => ({ titulo: proyecto.titulo, version: proyecto.version, cfg, soloCubiertas, interactivo: true, parcial, coloresEstudio: extras, categoriasEstudio: cats,
@@ -209,6 +210,30 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       else if (b.dataset.lam === 'todos') { guardarUnidos([]); elegidas = []; redibujar('Se pusieron todos los cortes. Se guardó en el borrador.'); }
       else if (b.dataset.lam === 'imprimir') w.print();
     });
+    // la medida de una cota se arrastra a lo largo de su línea (dueño, 2026-12-14); se guarda la posición (0 a 1) en el borrador
+    let arr = null;
+    const enSvg = (svg, e) => new w.DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    doc.addEventListener('pointerdown', (e) => {
+      const g = e.target.closest('.lam-cota-t'); if (!g || ocupado) return;
+      const [x1, y1, x2, y2] = g.dataset.l.split(' ').map(Number), largo = Math.hypot(x2 - x1, y2 - y1); if (largo < 1) return;
+      e.preventDefault(); g.setPointerCapture?.(e.pointerId); g.classList.add('arrastre');
+      const svg = g.ownerSVGElement, base = +g.dataset.f || .5, f0 = +(cotas[g.dataset.cota]) > 0 ? +cotas[g.dataset.cota] : .5;
+      arr = { g, svg, u: [(x2 - x1) / largo, (y2 - y1) / largo], largo, base, f0, f: f0, p0: enSvg(svg, e) };
+    });
+    doc.addEventListener('pointermove', (e) => {
+      if (!arr) return;
+      const p = enSvg(arr.svg, e), d = (p.x - arr.p0.x) * arr.u[0] + (p.y - arr.p0.y) * arr.u[1];
+      arr.f = Math.min(.95, Math.max(.05, arr.f0 + d / arr.largo));
+      const m = (arr.f - arr.base) * arr.largo; arr.g.setAttribute('transform', `translate(${(m * arr.u[0]).toFixed(2)} ${(m * arr.u[1]).toFixed(2)})`);
+    });
+    const soltar = () => {
+      if (!arr) return; const { g, f, f0 } = arr; arr = null; g.classList.remove('arrastre');
+      if (Math.abs(f - f0) < .005) return;
+      if (Math.abs(f - .5) < .01) delete cotas[g.dataset.cota]; else cotas[g.dataset.cota] = Math.round(f * 1000) / 1000;
+      modelo.cubierta_cotas = cotas; guardar({ cubierta_cotas: JSON.stringify(cotas) }, 'medidas de la lámina de cubiertas');
+      decir('Medida movida. Se guardó en el borrador.');
+    };
+    doc.addEventListener('pointerup', soltar); doc.addEventListener('pointercancel', soltar);
     doc.addEventListener('keydown', (e) => {
       if (e.target.closest('input, dialog')) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && editando) { e.preventDefault(); fusionar(); }
@@ -253,7 +278,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
           <button type="button" class="btn" data-cu="hoja">Hoja para la marmolería</button>
           <button type="button" class="btn" data-cu="cerrar">Cerrar</button>
         </div>
-        <p class="small" role="status">${c ? `${c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color: son 2 losas distintas, no se puede unir' : 'Corte por el largo máximo del material'}${c.fusionado ? ` · unido: ahora es la pieza ${c.entre[0]}.` : ` · entre ${c.entre.join(' y ')}.`}${c.aviso ? ` <span class="pe-cub-aviso">Ojo: queda ${c.aviso}.</span>` : ''}` : cortes.some((x) => x.aviso) ? '<span class="pe-cub-aviso">Hay un corte a menos de 15 cm de un calado: tócalo para verlo.</span>' : cortes.length ? 'Ningún corte elegido.' : 'Esta cubierta no lleva cortes.'}</p>
+        <p class="small" role="status">${c ? `${c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color: son 2 losas distintas, no se puede unir' : c.tipo === 'modulo' ? 'Unión entre 2 muebles' : 'Corte por el largo máximo del material'}${c.fusionado ? ` · unido: ahora es la pieza ${c.entre[0]}.` : ` · entre ${c.entre.join(' y ')}.`}${c.aviso ? ` <span class="pe-cub-aviso">Ojo: queda ${c.aviso}.</span>` : ''}` : cortes.some((x) => x.aviso) ? '<span class="pe-cub-aviso">Hay un corte a menos de 15 cm de un calado: tócalo para verlo.</span>' : cortes.length ? 'Ningún corte elegido.' : 'Esta cubierta no lleva cortes.'}</p>
         <table class="small pe-cub-tabla">${piezas.map((p) => `<tr><td><b>${p.nombre}</b></td><td>${p.medida} cm${p.enL ? ' (en L)' : ''}</td><td>${esc(nombre(p))}${p.aviso ? `<br><span class="pe-cub-aviso">${esc(p.aviso)}</span>` : ''}</td></tr>`).join('')}</table>`;
       (dlg.querySelector('[data-cu="unir"]:not([disabled])') || dlg.querySelector('[data-cu="cerrar"]')).focus({ preventScroll: true });
     }

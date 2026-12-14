@@ -75,7 +75,9 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
     const tramos = [];
     for (const p of partes) {
       const c = col(p.m), u = tramos[tramos.length - 1];
-      if (u && u.id === c.id) { u.b = Math.max(u.b, p.s1); u.partes.push(p); } else tramos.push({ id: c.id, c, a: u ? Math.max(u.b, p.s0) : p.s0, b: p.s1, partes: [p] });
+      // una cubierta por módulo (dueño, 2026-12-14): se unen solo a mano («Editar» → «Fusionar» en la lámina)
+      if (u && u.id === c.id && u.partes.every((q) => q.m === p.m)) { u.b = Math.max(u.b, p.s1); u.partes.push(p); }
+      else tramos.push({ id: c.id, c, a: u ? Math.max(u.b, p.s0) : p.s0, b: p.s1, partes: [p], color: !!u && u.id !== c.id, antes: u?.partes[0].m });
     }
     let anterior = null;
     tramos.forEach((tr) => {
@@ -100,8 +102,8 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
         const pieza = { rects, color: tr.c };
         base.push(pieza);
         if (anterior) {
-          const esColor = k === 0, ancho = Math.max(...rects.map((r) => r.ancho));
-          cortes.push({ id: `${esColor ? 'color' : 'largo'}:${tr.partes[0].m}:${k}`, tipo: esColor ? 'material' : 'largo', grados: '90', fijo: esColor,
+          const esColor = k === 0 && tr.color, esModulo = k === 0 && !tr.color, ancho = Math.max(...rects.map((r) => r.ancho));
+          cortes.push({ id: esModulo ? `modulo:${tr.antes}|${tr.partes[0].m}` : `${esColor ? 'color' : 'largo'}:${tr.partes[0].m}:${k}`, tipo: esColor ? 'material' : esModulo ? 'modulo' : 'largo', grados: '90', fijo: esColor,
             p0: punto(rot, desde, v), p1: punto(rot, desde, v + ancho), a: anterior, b: pieza });
         }
         anterior = pieza;
