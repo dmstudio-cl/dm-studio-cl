@@ -61,7 +61,9 @@ function hoja(cuerpo, p, num, total, datos, grano) {
   for (const [x, k, v, t] of cols) s += ln(x, y, x, 203, .25) + txt(x + 2, y + 5, k, 2, { color: GRIS, esp: .4 }) + txt(x + 2, y + 12.5, v, t, { peso: 600 });
   s += ln(232, y, 232, 203, .25) + `<image href="${datos.logo}" x="236" y="188" width="13" height="13"/>` + txt(252, 194, 'DM Studio', 3.8, { peso: 700, color: ROJO }) + txt(252, 199, datos.pie || 'Uso interno de taller', 2.3, { color: GRIS });
   s += txt(12, 15, p.titulo.toUpperCase(), 4.2, { peso: 700, color: ROJO, esp: .6 }) + (p.subt ? txt(12, 20.5, p.subt, 2.6, { color: GRIS }) : '');
-  return `<section${p.cubierta ? ' data-cub' : ''}><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210" width="297mm" height="210mm" font-family="Segoe UI, Arial, sans-serif">${s}${cuerpo}<image href="${grano}" width="297" height="210" preserveAspectRatio="none" pointer-events="none"/></svg></section>`;
+  // planta de cubiertas en el estudio (dueño, 2026-12-14): «Editar» arriba de la hoja → elegir cubiertas → «Fusionar»
+  const editar = p.editar ? `<div class="lam-edit no-print"><button type="button" data-lam="editar" aria-pressed="false">Editar</button><span data-lam-solo-edit hidden><button type="button" class="lam-rojo" data-lam="fusionar" disabled>Fusionar (Supr)</button><button type="button" data-lam="separar" disabled>Separar</button><button type="button" data-lam="todos">Poner todos los cortes</button></span></div>` : '';
+  return `<section${p.cubierta ? ' data-cub' : ''}>${editar}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210" width="297mm" height="210mm" font-family="Segoe UI, Arial, sans-serif">${s}${cuerpo}<image href="${grano}" width="297" height="210" preserveAspectRatio="none" pointer-events="none"/></svg></section>`;
 }
 
 function granoPapel() {
@@ -343,7 +345,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       }
       if (!grupos.length && !interactivo) s += txt(x0, yCol + 7, 'Color por elegir', 2.4, { color: GRIS });
       s += txt(14, 182, 'Medidas del modelo: cada tira se pide con 1 cm de más en cada extremo. Rectificar en terreno.', 2.2, { color: GRIS });
-      paginas.push({ titulo: 'Cubiertas', escala: `1:${cm(e)}`, subt: 'En rojo, los cortes', cuerpo: s, cubierta: true });
+      paginas.push({ titulo: 'Cubiertas', escala: `1:${cm(e)}`, subt: 'En rojo, los cortes', cuerpo: s, cubierta: true, editar: interactivo });
 
       // cada pieza aparte, vista desde arriba, con el muro arriba: todos sus lados, los cortes y los calados
       const formas = piezas.map((p) => {
@@ -809,7 +811,12 @@ const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;backgr
   .lam-barra button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #6b6660;background:#2a2826;color:#ece7dd;cursor:pointer}
   .lam-barra button[disabled]{opacity:.4;cursor:default}.lam-barra button.lam-rojo{background:#5a0101;border-color:#b4322e}
   .lam-barra [role=status]{flex:1 1 260px;color:#cfc9bc}
-  .lam-corte,.lam-mas,.lam-quitar,[data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
+  section[data-cub]{position:relative}.lam-edit{position:absolute;top:8mm;right:9mm;z-index:2;display:flex;gap:6px;font:12px system-ui,sans-serif}
+  .lam-edit span{display:flex;gap:6px}.lam-edit span[hidden]{display:none}
+  .lam-edit button{font:inherit;padding:5px 11px;border-radius:6px;border:1px solid #6b6660;background:#2a2826;color:#ece7dd;cursor:pointer}
+  .lam-edit button[disabled]{opacity:.4;cursor:default}.lam-edit button.lam-rojo{background:#5a0101;border-color:#b4322e}.lam-edit button[aria-pressed=true]{background:#ece7dd;color:#141414}
+  section.lam-editando [data-pieza]:hover{fill:#d9c3bd}
+  .lam-corte,.lam-mas,.lam-quitar,section.lam-editando [data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
   [data-pieza].sel{fill:#cfa79f}
   section[data-cub] text,section[data-cub] circle{pointer-events:none}section[data-cub] .lam-mas circle,section[data-cub] .lam-mas text,section[data-cub] .lam-quitar circle,section[data-cub] .lam-quitar text{pointer-events:auto}
   .lam-dlg{width:min(94vw,620px);max-height:80vh;border:0;border-radius:10px;padding:16px;font:14px system-ui,sans-serif}
@@ -817,9 +824,8 @@ const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;backgr
   .lam-dlg .lista{max-height:55vh;overflow:auto}.lam-dlg h4{margin:12px 0 4px;font-size:13px;color:#5a0101}
   .lam-dlg .op{display:inline-flex;align-items:center;gap:6px;width:calc(50% - 6px);margin:3px;padding:4px;border:1px solid #ddd;border-radius:6px;background:#fff;cursor:pointer;text-align:left;font:12px system-ui,sans-serif}
   .lam-dlg .op i{flex:0 0 26px;height:26px;border-radius:50%;background-size:cover;background-position:center;box-shadow:inset -3px -3px 6px rgba(0,0,0,.35)}`;
-const BARRA = `<div class="lam-barra no-print"><b>Cubiertas</b><span role="status" data-lam-estado>Toca una línea de corte (o 2 piezas seguidas) y aprieta «Unir». La esfera «+» agrega colores a cotizar.</span>
-  <button type="button" class="lam-rojo" data-lam="unir" disabled>Unir (Supr)</button><button type="button" data-lam="cortar" disabled>Volver a cortar</button>
-  <button type="button" data-lam="todos">Poner todos los cortes</button><button type="button" data-lam="imprimir">Imprimir / PDF</button></div>`;
+const BARRA = `<div class="lam-barra no-print"><b>Cubiertas</b><span role="status" data-lam-estado>Para unir cubiertas, aprieta «Editar» arriba de la planta. La esfera «+» agrega colores a cotizar.</span>
+  <button type="button" data-lam="imprimir">Imprimir / PDF</button></div>`;
 function documento(titulo, hojas, interactivo) {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${CSS}</style></head><body>${interactivo ? BARRA : ''}${hojas}</body></html>`;
 }
