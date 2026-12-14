@@ -274,7 +274,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         const toque = interactivo ? `<line class="lam-toque" x1="${n(a[0])}" y1="${n(a[1])}" x2="${n(b[0])}" y2="${n(b[1])}" stroke="transparent" stroke-width="4"/>` : '';
         const abre = interactivo ? `<g class="lam-corte" data-corte="${esc(c.id)}" data-entre="${esc(c.entre.join(' '))}"${c.fijo ? ' data-fijo' : ''}${c.fusionado ? ' data-fus' : ''} data-desc="${esc(c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color' : c.tipo === 'modulo' ? 'Unión entre 2 muebles' : 'Corte por el largo máximo del material')}">` : '';
         const cierra = interactivo ? `${toque}</g>` : '';
-        if (c.fusionado) { s += abre + ln(a[0], a[1], b[0], b[1], .2, GRIS, '1 1') + (interactivo ? `<g class="no-print">${txt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 1.5, 'unido', 2.2, { ancla: 'middle', color: GRIS, halo: true })}</g>` : '') + cierra; continue; }
+        if (c.fusionado) continue; // fusionadas son una sola cubierta: el corte antiguo no se dibuja
         const d_ = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = [b[0] + (b[0] - a[0]) / d_ * 4, b[1] + (b[1] - a[1]) / d_ * 4];
         const en = c.tipo === 'rincon' ? [(a[0] + b[0]) / 2 - 3, (a[1] + b[1]) / 2 + 4] : t; // el del rincón, bajo la diagonal
         s += abre + ln(a[0], a[1], b[0], b[1], .7, ROJO) + txt(en[0], en[1] + 1, `${c.grados}°`, 2.8, { ancla: 'middle', color: ROJO, peso: 700 }) + cierra;
