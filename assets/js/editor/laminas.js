@@ -7,7 +7,7 @@ import { girarPunto } from './pistones.js';
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
 import { matsColores, fondoCub } from './colores.js';
 import { despiece } from './despiece.js';
-import { cortesCubierta, svgPiezas, esquinas, centroDe, slugCub, contorno } from './cubierta-cortes.js';
+import { cortesCubierta, svgPiezas, esquinas, centroDe, slugCub, contorno, dentro } from './cubierta-cortes.js';
 import { revisarRecorrido } from './recorrido.js';
 import { rincones, LISTON, CANTO_CORREDERA, BAJO_CARRO } from './rincon.js';
 import { svgCubierta } from './plano.js';
@@ -61,7 +61,7 @@ function hoja(cuerpo, p, num, total, datos, grano) {
   for (const [x, k, v, t] of cols) s += ln(x, y, x, 203, .25) + txt(x + 2, y + 5, k, 2, { color: GRIS, esp: .4 }) + txt(x + 2, y + 12.5, v, t, { peso: 600 });
   s += ln(232, y, 232, 203, .25) + `<image href="${datos.logo}" x="236" y="188" width="13" height="13"/>` + txt(252, 194, 'DM Studio', 3.8, { peso: 700, color: ROJO }) + txt(252, 199, datos.pie || 'Uso interno de taller', 2.3, { color: GRIS });
   s += txt(12, 15, p.titulo.toUpperCase(), 4.2, { peso: 700, color: ROJO, esp: .6 }) + (p.subt ? txt(12, 20.5, p.subt, 2.6, { color: GRIS }) : '');
-  return `<section><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210" width="297mm" height="210mm" font-family="Segoe UI, Arial, sans-serif">${s}${cuerpo}<image href="${grano}" width="297" height="210" preserveAspectRatio="none"/></svg></section>`;
+  return `<section${p.cubierta ? ' data-cub' : ''}><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210" width="297mm" height="210mm" font-family="Segoe UI, Arial, sans-serif">${s}${cuerpo}<image href="${grano}" width="297" height="210" preserveAspectRatio="none" pointer-events="none"/></svg></section>`;
 }
 
 function granoPapel() {
@@ -110,7 +110,10 @@ function grupos(modelo, W, codigo) {
   return out.sort((a, b) => b.mods.length - a.mods.length).map((g, i) => ({ ...g, nombre: g.muro?.etiqueta || String.fromCharCode(65 + i), titulo: g.isla ? 'isla' : `muro ${g.muro?.etiqueta || String.fromCharCode(65 + i)}`, mods: g.mods.sort((a, b) => codigo(a) - codigo(b)) }));
 }
 
-export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', cfg = null, seleccion = null, soloCubiertas = false } = {}) {
+// interactivo (estudio, dueño 2026-12-14): en la planta de «Cubiertas» se eligen los cortes para unir piezas y se agregan
+// colores a cotizar (esfera «+»); los botones no salen al imprimir. parcial: devuelve solo las hojas de cubiertas, para
+// volver a dibujarlas sin rehacer el resto. coloresEstudio: colores que agrega el estudio, además de los del cliente.
+export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', cfg = null, seleccion = null, soloCubiertas = false, interactivo = false, parcial = false, coloresEstudio = [] } = {}) {
   usarLamina(modelo.espacio?.lamina);
   const logo = await fetch(`${window.DM.base}/assets/img/marca/logo-192.webp`).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }) : '')).catch(() => '');
   const datos = { titulo, pie: soloCubiertas ? 'Cotización de cubiertas' : '', rev: String.fromCharCode(64 + Math.min(26, Math.max(1, +version || 1))), fecha: new Date().toLocaleDateString('es-CL'), logo };
@@ -239,19 +242,41 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         const A = [P.X(c0[0]), P.Y(c0[1])], B = [P.X(c1[0]), P.Y(c1[1])];
         s += Math.abs(A[1] - B[1]) < .1 ? cotaH(Math.min(A[0], B[0]), Math.max(A[0], B[0]), A[1], cm(q.largo), P.Y(r0[1])) : cotaV(Math.min(A[1], B[1]), Math.max(A[1], B[1]), A[0], cm(q.largo), P.X(r1[0]));
       }
+      // todas las cotas de cada pieza (dueño, 2026-12-14): cada lado de su contorno, por fuera de la pieza; el lado del muro ya
+      // va arriba (por fuera del muro) y un lado que es corte contra otra pieza no se acota (lo mide la pieza de al lado)
+      const enPieza = (q, p) => p.poligonos.some((pol) => dentro(q, pol));
+      for (const p of piezas) for (const [a, b] of contorno(p.poligonos)) {
+        const largo = Math.hypot(b[0] - a[0], b[1] - a[1]); if (largo < 1) continue;
+        if (p.lados.some((q) => [a, b].every(([x, z]) => Math.abs(girar(x, z, -q.rot)[1] - q.v) < .8))) continue; // contra el muro
+        const t = [(b[0] - a[0]) / largo, (b[1] - a[1]) / largo], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        let nr = [-t[1], t[0]];
+        if (enPieza([m[0] + nr[0] * 1.5, m[1] + nr[1] * 1.5], p)) nr = [-nr[0], -nr[1]]; // hacia afuera de la pieza
+        if (piezas.some((o) => o !== p && enPieza([m[0] + nr[0] * 1.5, m[1] + nr[1] * 1.5], o))) continue; // corte contra otra pieza
+        const off = 6 / k, A = [P.X(a[0]), P.Y(a[1])], B = [P.X(b[0]), P.Y(b[1])];
+        if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 3) continue;
+        const A2 = [P.X(a[0] + nr[0] * off), P.Y(a[1] + nr[1] * off)], B2 = [P.X(b[0] + nr[0] * off), P.Y(b[1] + nr[1] * off)];
+        if (Math.abs(A2[1] - B2[1]) < .1) s += cotaH(Math.min(A2[0], B2[0]), Math.max(A2[0], B2[0]), A2[1], cm(largo), A[1]);
+        else if (Math.abs(A2[0] - B2[0]) < .1) s += cotaV(Math.min(A2[1], B2[1]), Math.max(A2[1], B2[1]), A2[0], cm(largo), A[0]);
+        else s += txt((A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2, cm(largo), 2.4, { ancla: 'middle', color: ROJO, mono: true, halo: true });
+      }
       for (const c of cortes) {
         const a = [P.X(c.p0[0]), P.Y(c.p0[1])], b = [P.X(c.p1[0]), P.Y(c.p1[1])];
-        if (c.fusionado) { s += ln(a[0], a[1], b[0], b[1], .2, GRIS, '1 1'); continue; }
+        // en el estudio, cada corte se puede elegir (un trazo ancho e invisible facilita tocarlo)
+        const toque = interactivo ? `<line class="lam-toque" x1="${n(a[0])}" y1="${n(a[1])}" x2="${n(b[0])}" y2="${n(b[1])}" stroke="transparent" stroke-width="4"/>` : '';
+        const abre = interactivo ? `<g class="lam-corte" data-corte="${esc(c.id)}" data-entre="${esc(c.entre.join(' '))}"${c.fijo ? ' data-fijo' : ''}${c.fusionado ? ' data-fus' : ''} data-desc="${esc(c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color' : 'Corte por el largo máximo del material')}">` : '';
+        const cierra = interactivo ? `${toque}</g>` : '';
+        if (c.fusionado) { s += abre + ln(a[0], a[1], b[0], b[1], .2, GRIS, '1 1') + (interactivo ? `<g class="no-print">${txt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 1.5, 'unido', 2.2, { ancla: 'middle', color: GRIS, halo: true })}</g>` : '') + cierra; continue; }
         const d_ = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = [b[0] + (b[0] - a[0]) / d_ * 4, b[1] + (b[1] - a[1]) / d_ * 4];
         const en = c.tipo === 'rincon' ? [(a[0] + b[0]) / 2 - 3, (a[1] + b[1]) / 2 + 4] : t; // el del rincón, bajo la diagonal
-        s += ln(a[0], a[1], b[0], b[1], .7, ROJO) + txt(en[0], en[1] + 1, `${c.grados}°`, 2.8, { ancla: 'middle', color: ROJO, peso: 700 });
+        s += abre + ln(a[0], a[1], b[0], b[1], .7, ROJO) + txt(en[0], en[1] + 1, `${c.grados}°`, 2.8, { ancla: 'middle', color: ROJO, peso: 700 }) + cierra;
       }
       for (const p of piezas) { const [x, z] = centroDe(p); s += globo(P.X(x), P.Y(z), p.nombre); }
 
       // los colores a cotizar, como esferas (la marmolería los ve); sin favoritos, los que lleva el modelo
       const lista = cfg?.cubiertas || [], porId = (id) => lista.find((c) => slugCub(c.nombre) === id);
       const favs = (seleccion?.cubiertas_cotizar || []).map(porId).filter(Boolean).slice(0, 3);
-      const colores = favs.length ? favs : [...new Set(piezas.map((p) => p.color.color).filter(Boolean))].slice(0, 3);
+      const delEstudio = (coloresEstudio || []).map(porId).filter(Boolean); // los que agrega el estudio (sin límite)
+      const colores = [...new Set([...(favs.length ? favs : [...new Set(piezas.map((p) => p.color.color).filter(Boolean))].slice(0, 3)), ...delEstudio])];
       const material = (c) => (cfg?.cubiertas_materiales || []).find((x) => x.id === c?.material);
       const fotos = new Map(await Promise.all([...new Set([...colores, ...piezas.map((p) => p.color.color)].filter((c) => c?.imagen))].map(async (c) => [c,
         await fetch(`${window.DM.base}/${String(c.imagen).replace(/^\//, '')}`).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }) : '')).catch(() => '')])));
@@ -274,12 +299,30 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       const rinc = cortes.filter((c) => c.tipo === 'rincon' && !c.fusionado);
       if (rinc.length) s += txt(x0, 124, `Rincón en ${[...new Set(rinc.map((c) => `${c.grados}°`))].join(' y ')}`, 2.4, { peso: 700 });
       s += rotulo(x0, 133, 'COLORES A COTIZAR');
-      colores.forEach((c, i) => {
-        const cx = x0 + 12 + i * 31;
-        s += esfera(cx, 145, 8, c);
-        [c.nombre, datosColor(c), material(c)?.nombre, material(c)?.fabricante].filter(Boolean).forEach((t, j) => { s += txt(cx, 157.5 + j * 3.4, String(t).slice(0, 24), j ? 1.9 : 2.2, { ancla: 'middle', color: j ? GRIS : TINTA, peso: j ? 400 : 700 }); });
+      // hasta 3, como siempre; con más, esferas más chicas en filas (dueño, 2026-12-14: se pueden agregar más de 3)
+      const total = colores.length + (interactivo ? 1 : 0);
+      const G = total <= 3 ? { cols: 3, dx: 31, r: 8, fila: 0, y: 145, lineas: 4, largo: 24 }
+        : total <= 8 ? { cols: 4, dx: 23.5, r: 5.5, fila: 24, y: 141, lineas: 3, largo: 17 }
+          : { cols: 5, dx: 18.8, r: 4.2, fila: 15.5, y: 141, lineas: 2, largo: 13 };
+      const caben = G.cols * (total <= 8 ? 2 : 3), visibles = colores.slice(0, caben - (interactivo ? 1 : 0));
+      const lugar = (i) => [x0 + G.dx / 2 - 3.5 + (i % G.cols) * G.dx, G.y + Math.floor(i / G.cols) * G.fila];
+      visibles.forEach((c, i) => {
+        const [cx, cy] = lugar(i);
+        s += interactivo ? `<g data-color-id="${esc(slugCub(c.nombre))}">${esfera(cx, cy, G.r, c)}</g>` : esfera(cx, cy, G.r, c);
+        [c.nombre, datosColor(c), material(c)?.nombre, material(c)?.fabricante].filter(Boolean).slice(0, G.lineas).forEach((t, j) => { s += txt(cx, cy + G.r + 4.5 + j * 3.2, String(t).slice(0, G.largo), j ? 1.8 : 2.1, { ancla: 'middle', color: j ? GRIS : TINTA, peso: j ? 400 : 700 }); });
+        if (interactivo && delEstudio.includes(c) && !favs.includes(c)) { // el estudio puede quitar los que agregó
+          const qx = cx + G.r * .75, qy = cy - G.r * .75;
+          s += `<g class="no-print lam-quitar" data-quitar-color="${esc(slugCub(c.nombre))}" role="button" aria-label="Quitar ${esc(c.nombre)}">${circ(qx, qy, 1.9, '#f1eee7', ROJO, .3)}${txt(qx, qy + .9, '×', 2.8, { ancla: 'middle', color: ROJO, peso: 700 })}</g>`;
+        }
       });
-      if (!colores.length) s += txt(x0, 140, 'Color por elegir', 2.4, { color: GRIS });
+      if (colores.length > visibles.length) s += txt(286, 181, `+ ${colores.length - visibles.length} más`, 2.1, { ancla: 'end', color: GRIS });
+      if (interactivo) { // la esfera semigris con «+»: abre la lista de colores
+        const [cx, cy] = lugar(visibles.length), r = G.r, mas = Math.max(1.6, r * .38);
+        s += `<g class="no-print lam-mas" data-mas-color role="button" aria-label="Agregar color a cotizar">${circ(cx, cy, r, '#a7a39b', GRIS, .2)}<circle cx="${n(cx - r * .3)}" cy="${n(cy - r * .35)}" r="${n(r * .55)}" fill="#fff" opacity=".25"/>`
+          + ln(cx - mas, cy, cx + mas, cy, Math.max(.5, r * .12), '#f1eee7') + ln(cx, cy - mas, cx, cy + mas, Math.max(.5, r * .12), '#f1eee7')
+          + txt(cx, cy + r + 4.5, 'Agregar color', 2, { ancla: 'middle', color: GRIS }) + '</g>';
+      }
+      if (!colores.length && !interactivo) s += txt(x0, 140, 'Color por elegir', 2.4, { color: GRIS });
       s += txt(14, 182, 'Medidas del modelo: cada tira se pide con 1 cm de más en cada extremo. Rectificar en terreno.', 2.2, { color: GRIS });
       paginas.push({ titulo: 'Cubiertas', escala: `1:${cm(e)}`, subt: 'En rojo, los cortes', cuerpo: s, cubierta: true });
 
@@ -351,6 +394,11 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         paginas.push({ titulo: `Cubiertas · pieza por pieza${hojas.length > 1 ? ` (${nh + 1} de ${hojas.length})` : ''}`, escala: new Set(escalas).size === 1 ? `1:${cm(escalas[0])}` : 'Indicada', subt: 'En rojo, los cortes', cuerpo: s, cubierta: true });
       });
     }
+  }
+  // solo las hojas de cubiertas: no hace falta dibujar lo que sigue (isométrica, fichas, piezas)
+  if (soloCubiertas || parcial) {
+    const ps = paginas.filter((p) => p.cubierta), hojas = ps.map((p, i) => hoja(p.cuerpo, p, i + 1, ps.length, datos, grano)).join('');
+    return parcial ? hojas : documento(`Cubiertas · ${titulo}`, hojas, interactivo);
   }
   // hacia dónde se mira la isométrica: entre los frentes de los 2 muros principales
   const hacia = (() => {
@@ -731,9 +779,28 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
     return hojas;
   }
 
-  const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;background:#bbb;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    section{width:297mm;height:210mm;overflow:hidden;page-break-after:always;margin:0 auto}@media screen{section{margin:8px auto}}svg{display:block}
-    .plano-svg .pieza{fill:none;stroke:${TINTA};stroke-width:.6}.plano-svg .et{font:4px system-ui,sans-serif;fill:${TINTA}}.plano-svg .cota line{stroke:${ROJO};stroke-width:.4}.plano-svg .cota text{font:700 3.8px system-ui,sans-serif;fill:${ROJO}}`;
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(`${soloCubiertas ? 'Cubiertas' : 'Láminas de taller'} · ${titulo}`)}</title><style>${CSS}</style></head><body>${
-    paginas.filter((p) => !soloCubiertas || p.cubierta).map((p, i, l) => hoja(p.cuerpo, p, i + 1, l.length, datos, grano)).join('')}</body></html>`;
+  return documento(`Láminas de taller · ${titulo}`, paginas.map((p, i, l) => hoja(p.cuerpo, p, i + 1, l.length, datos, grano)).join(''), interactivo);
+}
+
+const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;background:#bbb;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  section{width:297mm;height:210mm;overflow:hidden;page-break-after:always;margin:0 auto}@media screen{section{margin:8px auto}}svg{display:block}
+  .plano-svg .pieza{fill:none;stroke:${TINTA};stroke-width:.6}.plano-svg .et{font:4px system-ui,sans-serif;fill:${TINTA}}.plano-svg .cota line{stroke:${ROJO};stroke-width:.4}.plano-svg .cota text{font:700 3.8px system-ui,sans-serif;fill:${ROJO}}
+  @media print{.no-print{display:none!important}}
+  .lam-barra{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;background:#141414;color:#ece7dd;font:13px system-ui,sans-serif}
+  .lam-barra button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #6b6660;background:#2a2826;color:#ece7dd;cursor:pointer}
+  .lam-barra button[disabled]{opacity:.4;cursor:default}.lam-barra button.lam-rojo{background:#5a0101;border-color:#b4322e}
+  .lam-barra [role=status]{flex:1 1 260px;color:#cfc9bc}
+  .lam-corte,.lam-mas,.lam-quitar,[data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
+  [data-pieza].sel{fill:#cfa79f}
+  section[data-cub] text,section[data-cub] circle{pointer-events:none}section[data-cub] .lam-mas circle,section[data-cub] .lam-quitar circle{pointer-events:auto}
+  .lam-dlg{width:min(94vw,620px);max-height:80vh;border:0;border-radius:10px;padding:16px;font:14px system-ui,sans-serif}
+  .lam-dlg input{width:100%;box-sizing:border-box;padding:8px;margin:8px 0;font:inherit}
+  .lam-dlg .lista{max-height:55vh;overflow:auto}.lam-dlg h4{margin:12px 0 4px;font-size:13px;color:#5a0101}
+  .lam-dlg .op{display:inline-flex;align-items:center;gap:6px;width:calc(50% - 6px);margin:3px;padding:4px;border:1px solid #ddd;border-radius:6px;background:#fff;cursor:pointer;text-align:left;font:12px system-ui,sans-serif}
+  .lam-dlg .op i{flex:0 0 26px;height:26px;border-radius:50%;background-size:cover;background-position:center;box-shadow:inset -3px -3px 6px rgba(0,0,0,.35)}`;
+const BARRA = `<div class="lam-barra no-print"><b>Cubiertas</b><span role="status" data-lam-estado>Toca una línea de corte (o 2 piezas seguidas) y aprieta «Unir». La esfera «+» agrega colores a cotizar.</span>
+  <button type="button" class="lam-rojo" data-lam="unir" disabled>Unir (Supr)</button><button type="button" data-lam="cortar" disabled>Volver a cortar</button>
+  <button type="button" data-lam="todos">Poner todos los cortes</button><button type="button" data-lam="imprimir">Imprimir / PDF</button></div>`;
+function documento(titulo, hojas, interactivo) {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${CSS}</style></head><body>${interactivo ? BARRA : ''}${hojas}</body></html>`;
 }

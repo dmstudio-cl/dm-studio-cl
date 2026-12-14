@@ -85,7 +85,7 @@ export async function escribirPrecios(cfg, sha, mensaje) {
 }
 // Borrador del editor (dueño, 2026-12-09): el editor ya no publica; «Pasar al estudio» guarda lo suyo en `borrador` dentro del
 // mismo archivo. El cliente no lo ve: lo ve el estudio (Worker) y desde ahí se publica. Un valor null = esa clave se quita.
-export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'cubierta_fusiones', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
+export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'cubierta_fusiones', 'cubiertas_cotizar_estudio', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
 export function conBorrador(raw) {
   const { borrador, ...r } = raw || {};
   for (const k of CLAVES_BORRADOR) { if (!borrador || !(k in borrador)) continue; if (borrador[k] === null) delete r[k]; else r[k] = borrador[k]; }

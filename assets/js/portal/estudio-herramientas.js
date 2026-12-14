@@ -8,7 +8,7 @@ import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos,
 import { gastosQueFaltan } from '../editor/insumos.js';
 import { cantosPorColor } from '../editor/despiece.js';
 import { laminasHTML } from '../editor/laminas.js';
-import { cortesCubierta, svgPiezas, centroDe, esquinas } from '../editor/cubierta-cortes.js';
+import { cortesCubierta, svgPiezas, centroDe, esquinas, slugCub } from '../editor/cubierta-cortes.js';
 import { muros, espacioPortal } from '../editor/modelo.js';
 import { uid } from '../editor/modelo.js';
 import { aplicarRepisas } from '../editor/repisas.js';
@@ -65,22 +65,116 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
   }
 
   // Láminas de taller (dueño, 2026-12-10): la ventana se abre al toque (si no, el navegador la bloquea) y se llena después
-  // soloCubiertas: solo las hojas que se mandan a la marmolería a cotizar
+  // soloCubiertas: solo las hojas que se mandan a la marmolería a cotizar.
+  // En la planta de «Cubiertas» (dueño, 2026-12-14) se unen piezas tocando un corte (o 2 piezas) y se agregan colores
+  // a cotizar con la esfera «+»: se guarda en el borrador y solo se vuelven a dibujar las hojas de cubiertas.
+  let unidos = null, extras = null; // lo de esta sesión; al abrir por primera vez manda lo guardado en el borrador
+  const guardarUnidos = (lista) => { unidos = lista; guardar({ cubierta_fusiones: JSON.stringify(lista) }, 'cortes de cubierta'); };
   async function plano({ soloCubiertas = false, fusiones = null } = {}) {
     const w = window.open('', '_blank'); if (!w) { mensaje('Permite las ventanas emergentes para imprimir.'); return; }
     w.document.write('<!doctype html><meta charset="utf-8"><title>Láminas de taller</title><p style="font:15px system-ui;margin:24px">Dibujando las láminas… puede tardar unos segundos.</p>');
     try {
-      const { modelo, cfg } = await cargar(), P = await modulos();
-      if (fusiones) modelo.cubierta_fusiones = fusiones; // lo recién unido, aunque aún se esté guardando
+      const { raw, modelo, cfg } = await cargar(), P = await modulos();
+      unidos = fusiones ? [...fusiones] : unidos || [...(modelo.cubierta_fusiones || [])];
+      if (!extras) { let v = raw.cubiertas_cotizar_estudio; try { if (typeof v === 'string') v = JSON.parse(v); } catch { v = []; } extras = Array.isArray(v) ? v.map(String) : []; }
+      modelo.cubierta_fusiones = unidos; // lo recién unido, aunque aún se esté guardando
       P.aplicarCliente(modelo, proyecto.seleccion); // con la melamina y los colores que eligió el cliente
-      const html = await laminasHTML(modelo, { titulo: proyecto.titulo, version: proyecto.version, cfg, soloCubiertas,
-        seleccion: { ...proyecto.seleccion, cubiertas_cotizar: proyecto.aprobacion?.cubiertas_cotizar || proyecto.seleccion?.cubiertas_cotizar } });
-      w.document.open(); w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 800);
+      const cotizar = proyecto.aprobacion?.cubiertas_cotizar || proyecto.seleccion?.cubiertas_cotizar || [];
+      const opciones = (parcial = false) => ({ titulo: proyecto.titulo, version: proyecto.version, cfg, soloCubiertas, interactivo: true, parcial, coloresEstudio: extras,
+        seleccion: { ...proyecto.seleccion, cubiertas_cotizar: cotizar } });
+      const html = await laminasHTML(modelo, opciones());
+      w.document.open(); w.document.write(html); w.document.close(); w.focus();
+      activarLamina(w, { modelo, cfg, cotizar, opciones });
     } catch (err) { w.close(); throw err; }
   }
 
+  function activarLamina(w, { modelo, cfg, cotizar, opciones }) {
+    const doc = w.document, estado = doc.querySelector('[data-lam-estado]');
+    let elegido = null, pieza = null, ocupado = false;
+    const decir = (t) => { if (estado) estado.textContent = t; };
+    const corte = () => elegido && doc.querySelector(`[data-corte="${CSS.escape(elegido)}"]`);
+    function marcar() {
+      doc.querySelectorAll('.lam-corte.sel, [data-pieza].sel').forEach((e) => e.classList.remove('sel'));
+      const c = corte(); if (!c) elegido = null; else c.classList.add('sel');
+      if (pieza) doc.querySelectorAll(`[data-pieza="${CSS.escape(pieza)}"]`).forEach((e) => e.classList.add('sel'));
+      doc.querySelector('[data-lam="unir"]').disabled = !c || c.hasAttribute('data-fus') || c.hasAttribute('data-fijo');
+      doc.querySelector('[data-lam="cortar"]').disabled = !c?.hasAttribute('data-fus');
+      doc.querySelector('[data-lam="todos"]').disabled = !unidos.length;
+    }
+    function describir() {
+      const c = corte(); if (!c) return;
+      const entre = c.dataset.entre.split(' ').filter(Boolean);
+      decir(`${c.dataset.desc}${c.hasAttribute('data-fus') ? ` · unido: ahora es la pieza ${entre[0]}.` : ` · entre ${entre.join(' y ')}.`}${c.hasAttribute('data-fijo') ? ' Son 2 losas de distinto color: no se pueden unir.' : ''}`);
+    }
+    // vuelve a dibujar solo las hojas de cubiertas, en su lugar, y numera de nuevo todas las hojas
+    async function redibujar(aviso) {
+      if (ocupado) return; ocupado = true; decir('Dibujando…');
+      try {
+        modelo.cubierta_fusiones = unidos;
+        const nuevas = await laminasHTML(modelo, opciones(true)), viejas = [...doc.querySelectorAll('section[data-cub]')];
+        const t = doc.createElement('template'); t.innerHTML = nuevas;
+        viejas[0]?.before(...doc.importNode(t.content, true).childNodes); viejas.forEach((e) => e.remove());
+        const secs = [...doc.querySelectorAll('section')];
+        secs.forEach((sec, i) => sec.querySelectorAll('text').forEach((tx) => { if (/^\d+ \/ \d+$/.test(tx.textContent)) tx.textContent = `${i + 1} / ${secs.length}`; }));
+        marcar(); decir(aviso);
+      } catch (err) { decir(`No se pudo dibujar: ${err.message}`); } finally { ocupado = false; }
+    }
+    const unir = () => {
+      const c = corte(); if (!c || c.hasAttribute('data-fus') || c.hasAttribute('data-fijo')) return;
+      const entre = c.dataset.entre.split(' '); guardarUnidos([...unidos, elegido]); elegido = null; pieza = null;
+      redibujar(`Unidas ${entre.join(' y ')}. Se guardó en el borrador.`);
+    };
+    function elegirPieza(nombre) {
+      if (pieza && pieza !== nombre) { // 2 piezas seguidas: el corte que hay entre ellas
+        const c = [...doc.querySelectorAll('[data-corte]')].find((g) => { const e = g.dataset.entre.split(' '); return !g.hasAttribute('data-fus') && e.includes(pieza) && e.includes(nombre); });
+        const antes = pieza; pieza = null;
+        if (c) { elegido = c.dataset.corte; marcar(); describir(); return; }
+        marcar(); decir(`${antes} y ${nombre} no comparten un corte: solo se unen piezas que se tocan.`); return;
+      }
+      pieza = pieza === nombre ? null : nombre; elegido = null; marcar();
+      decir(pieza ? `Elegida ${pieza}. Toca la pieza con la que quieres unirla.` : 'Ninguna pieza elegida.');
+    }
+    // lista de colores de cubierta para agregar a cotizar, agrupados por material
+    function elegirColor() {
+      const ya = new Set([...cotizar, ...extras, ...[...doc.querySelectorAll('[data-color-id]')].map((e) => e.dataset.colorId)]), mats = cfg?.cubiertas_materiales || [];
+      const url = (img) => new URL(`${window.DM.base}/${String(img).replace(/^\//, '')}`, window.location.href).href;
+      const lista = (cfg?.cubiertas || []).filter((c) => c?.nombre && !ya.has(slugCub(c.nombre)));
+      const dlg = doc.createElement('dialog'); dlg.className = 'lam-dlg no-print';
+      dlg.innerHTML = `<b>Agregar color a cotizar</b><input type="search" placeholder="Buscar por nombre, código o material" aria-label="Buscar color"><div class="lista"></div><p><button type="button" data-x>Cerrar</button></p>`;
+      const pintarLista = (q = '') => {
+        const f = slugCub(q), por = new Map();
+        for (const c of lista) { const m = mats.find((x) => x.id === c.material); if (f && ![c.nombre, c.codigo, m?.nombre].some((t) => slugCub(t).includes(f))) continue; const k = m ? `${m.nombre}${m.fabricante ? ` · ${m.fabricante}` : ''}` : 'Otros'; (por.get(k) || por.set(k, []).get(k)).push(c); }
+        dlg.querySelector('.lista').innerHTML = [...por].map(([k, cs]) => `<h4>${esc(k)}</h4>${cs.map((c) => `<button type="button" class="op" data-color="${esc(slugCub(c.nombre))}"><i style="background-color:${esc(c.color || '#cfc9bc')}${c.imagen ? `;background-image:url('${esc(url(c.imagen))}')` : ''}"></i><span>${esc(c.nombre)}${c.codigo ? `<br><small>${esc(c.codigo)}</small>` : ''}${c.oculta ? ' <small>(oculta al cliente)</small>' : ''}</span></button>`).join('')}`).join('') || '<p>No hay colores con ese nombre.</p>';
+      };
+      dlg.addEventListener('input', (e) => pintarLista(e.target.value));
+      dlg.addEventListener('click', (e) => {
+        if (e.target.closest('[data-x]')) return dlg.close();
+        const b = e.target.closest('[data-color]'); if (!b) return;
+        extras = [...extras, b.dataset.color]; dlg.close();
+        guardar({ cubiertas_cotizar_estudio: JSON.stringify(extras) }, 'colores de cubierta a cotizar');
+        redibujar('Color agregado. Se guardó en el borrador.');
+      });
+      dlg.addEventListener('close', () => dlg.remove());
+      doc.body.append(dlg); pintarLista(); dlg.showModal(); dlg.querySelector('input').focus();
+    }
+    doc.addEventListener('click', (e) => {
+      if (ocupado) return;
+      const g = e.target.closest('[data-corte]'); if (g) { elegido = g.dataset.corte; pieza = null; marcar(); describir(); return; }
+      const p = e.target.closest('[data-pieza]'); if (p && p.closest('section[data-cub]')) { elegirPieza(p.dataset.pieza); return; }
+      if (e.target.closest('[data-mas-color]')) { elegirColor(); return; }
+      const q = e.target.closest('[data-quitar-color]');
+      if (q) { extras = extras.filter((x) => x !== q.dataset.quitarColor); guardar({ cubiertas_cotizar_estudio: JSON.stringify(extras) }, 'colores de cubierta a cotizar'); redibujar('Color quitado. Se guardó en el borrador.'); return; }
+      const b = e.target.closest('[data-lam]'); if (!b || b.disabled) return;
+      if (b.dataset.lam === 'unir') unir();
+      else if (b.dataset.lam === 'cortar') { guardarUnidos(unidos.filter((x) => x !== elegido)); redibujar('Corte repuesto. Se guardó en el borrador.'); }
+      else if (b.dataset.lam === 'todos') { guardarUnidos([]); elegido = null; redibujar('Se pusieron todos los cortes. Se guardó en el borrador.'); }
+      else if (b.dataset.lam === 'imprimir') w.print();
+    });
+    doc.addEventListener('keydown', (e) => { if ((e.key === 'Delete' || e.key === 'Backspace') && !e.target.closest('input, dialog')) { e.preventDefault(); unir(); } });
+    marcar();
+  }
+
   // Cortes de la cubierta (dueño, 2026-12-10): se elige un corte y con Supr las 2 piezas quedan como una
-  let unidos = null; // lo unido en esta sesión; al abrir por primera vez manda lo guardado en el borrador
   async function cubiertas() {
     const { modelo, d, cfg } = await cargar();
     unidos ||= [...(modelo.cubierta_fusiones || [])];
@@ -120,7 +214,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
         <table class="small pe-cub-tabla">${piezas.map((p) => `<tr><td><b>${p.nombre}</b></td><td>${p.medida} cm${p.enL ? ' (en L)' : ''}</td><td>${esc(nombre(p))}${p.aviso ? `<br><span class="pe-cub-aviso">${esc(p.aviso)}</span>` : ''}</td></tr>`).join('')}</table>`;
       (dlg.querySelector('[data-cu="unir"]:not([disabled])') || dlg.querySelector('[data-cu="cerrar"]')).focus({ preventScroll: true });
     }
-    const cambiar = (lista) => { unidos = lista; pintar(); guardar({ cubierta_fusiones: JSON.stringify(lista) }, 'cortes de cubierta'); };
+    const cambiar = (lista) => { guardarUnidos(lista); pintar(); };
     const unir = () => { const c = ver().cortes.find((x) => x.id === elegido); if (c && !c.fusionado && !c.fijo) cambiar([...unidos, c.id]); };
     dlg.addEventListener('click', (e) => {
       const g = e.target.closest('[data-corte]'); if (g) { elegido = g.dataset.corte; pintar(); return; }

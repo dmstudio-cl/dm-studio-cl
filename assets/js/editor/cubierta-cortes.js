@@ -136,7 +136,7 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
 }
 
 // El contorno real de cada pieza (con el inglete de 45° recortado) y los calados que caen en ella
-const dentro = ([x, z], pol) => pol.reduce((si, [ax, az], i) => { const [bx, bz] = pol[(i + 1) % pol.length]; return (az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az) ? !si : si; }, false);
+export const dentro = ([x, z], pol) => pol.reduce((si, [ax, az], i) => { const [bx, bz] = pol[(i + 1) % pol.length]; return (az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az) ? !si : si; }, false);
 const medio = (pts) => pts.reduce((m, q) => [m[0] + q[0] / pts.length, m[1] + q[1] / pts.length], [0, 0]);
 const lejos = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function formaDe(pieza, piezas, cortes, huecos) {
