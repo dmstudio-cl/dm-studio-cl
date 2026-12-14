@@ -346,6 +346,7 @@ collections:
       - { label: Gastos fijos ya agregados (lo marca el editor), name: gastos_fijos, widget: hidden, required: false }
       - { label: Paso y aperturas (lo llena el editor), name: recorrido, widget: hidden, required: false }
       - { label: Cortes de cubierta unidos (lo llena el estudio), name: cubierta_fusiones, widget: hidden, required: false }
+      - { label: Posición de las medidas en la lámina de cubiertas (lo llena el estudio), name: cubierta_cotas, widget: hidden, required: false }
       - { label: Colores de cubierta a cotizar que agrega el estudio (lo llena el estudio), name: cubiertas_cotizar_estudio, widget: hidden, required: false }
       - { label: Terceros de cubierta de este proyecto (opcional), name: terceros_cubierta, widget: number, value_type: float, required: false, hint: "0.1 = 10 % sobre el costo de la cubierta que instala un tercero. Vacío = el general de Precios." }
       - { label: Condiciones (opcional), name: condiciones, widget: text, required: false, hint: "Si está vacío se usan las condiciones generales." }

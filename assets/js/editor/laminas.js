@@ -33,13 +33,15 @@ function marcaVista(x, y, letra, dx, dy) {
 }
 const globo = (x, y, t) => circ(x, y, 3, '#f1eee7', ROJO, .35) + txt(x, y + .9, t, 2.4, { ancla: 'middle', peso: 700, color: ROJO });
 const tope = (x, y) => ln(x - .8, y + .8, x + .8, y - .8, .35, ROJO);
-function cotaH(x1, x2, y, t, ref = null, s = 2.4) {
+// f: dónde va la medida a lo largo de la línea (0,5 = al medio); mover: en el estudio, la medida se arrastra (dueño, 2026-12-14)
+const cotaMovil = (texto, mover, x1, y1, x2, y2, f = .5) => (mover ? `<g class="lam-cota-t" data-cota="${esc(mover)}" data-f="${f}" data-l="${n(x1)} ${n(y1)} ${n(x2)} ${n(y2)}">${texto}</g>` : texto);
+function cotaH(x1, x2, y, t, ref = null, s = 2.4, f = .5, mover = '') {
   return (ref != null ? ln(x1, ref, x1, y, .1, ROJO) + ln(x2, ref, x2, y, .1, ROJO) : '') + ln(x1, y, x2, y, .18, ROJO) + tope(x1, y) + tope(x2, y)
-    + txt((x1 + x2) / 2, y - .8, t, s, { ancla: 'middle', color: ROJO, mono: true });
+    + cotaMovil(txt(x1 + (x2 - x1) * f, y - .8, t, s, { ancla: 'middle', color: ROJO, mono: true }), mover, x1, y, x2, y, f);
 }
-function cotaV(y1, y2, x, t, ref = null, s = 2.4) {
+function cotaV(y1, y2, x, t, ref = null, s = 2.4, f = .5, mover = '') {
   return (ref != null ? ln(ref, y1, x, y1, .1, ROJO) + ln(ref, y2, x, y2, .1, ROJO) : '') + ln(x, y1, x, y2, .18, ROJO) + tope(x, y1) + tope(x, y2)
-    + txt(x - .8, (y1 + y2) / 2, t, s, { ancla: 'middle', color: ROJO, giro: -90, mono: true });
+    + cotaMovil(txt(x - .8, y1 + (y2 - y1) * f, t, s, { ancla: 'middle', color: ROJO, giro: -90, mono: true }), mover, x, y1, x, y2, f);
 }
 // cadena de cotas horizontales entre los cortes dados (en cm)
 const cadenaH = (cortes, X, y, ref) => cortes.slice(1).map((b, i) => (b - cortes[i] > 1.5 && X(b) - X(cortes[i]) > 4 ? cotaH(X(cortes[i]), X(b), y, cm(b - cortes[i]), ref) : '')).join('');
@@ -240,10 +242,13 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       const ox = 22 + (156 - (M.x1 - M.x0) * k) / 2 - M.x0 * k, oy = 42 + (118 - (M.y1 - M.y0) * k) / 2 - M.y0 * k;
       const P = pintar(abajo.filter((f) => /^muro\||^suelo/.test(f.ref)), V, k, ox, oy);
       let s = P.svg + svgPiezas(piezas, P.X, P.Y, { relleno: () => '#b6afa3', borde: TINTA, grosor: .25 }) + artefactosPlanta(P.X, P.Y);
+      // cada cota se reconoce por sus 2 puntas (cm del plano); su medida se puede correr a lo largo de la línea (cubierta_cotas)
+      const claveCota = (tipo, a, b) => `${tipo}:${[a, b].map((p) => p.map((v) => Math.round(v)).join(',')).sort().join('|')}`;
+      const posCota = (k_) => { const f = +(modelo.cubierta_cotas || {})[k_]; return f > 0 && f < 1 ? f : .5; };
       for (const p of piezas) for (const q of p.lados) { // largo de cada lado, por fuera del muro
         const r = { rot: q.rot, v: q.v - 18 - 4 / k, s0: q.s0, s1: q.s1, ancho: q.ancho }, [c0, c1] = esquinas(r), [r0, r1] = esquinas({ ...r, v: q.v });
-        const A = [P.X(c0[0]), P.Y(c0[1])], B = [P.X(c1[0]), P.Y(c1[1])];
-        s += Math.abs(A[1] - B[1]) < .1 ? cotaH(Math.min(A[0], B[0]), Math.max(A[0], B[0]), A[1], cm(q.largo), P.Y(r0[1])) : cotaV(Math.min(A[1], B[1]), Math.max(A[1], B[1]), A[0], cm(q.largo), P.X(r1[0]));
+        const A = [P.X(c0[0]), P.Y(c0[1])], B = [P.X(c1[0]), P.Y(c1[1])], k_ = claveCota('l', r0, r1);
+        s += Math.abs(A[1] - B[1]) < .1 ? cotaH(Math.min(A[0], B[0]), Math.max(A[0], B[0]), A[1], cm(q.largo), P.Y(r0[1]), 2.4, posCota(k_), interactivo && k_) : cotaV(Math.min(A[1], B[1]), Math.max(A[1], B[1]), A[0], cm(q.largo), P.X(r1[0]), 2.4, posCota(k_), interactivo && k_);
       }
       // todas las cotas de cada pieza (dueño, 2026-12-14): cada lado de su contorno, por fuera de la pieza; el lado del muro ya
       // va arriba (por fuera del muro) y un lado que es corte contra otra pieza no se acota (lo mide la pieza de al lado)
@@ -258,9 +263,10 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         const off = 6 / k, A = [P.X(a[0]), P.Y(a[1])], B = [P.X(b[0]), P.Y(b[1])];
         if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 3) continue;
         const A2 = [P.X(a[0] + nr[0] * off), P.Y(a[1] + nr[1] * off)], B2 = [P.X(b[0] + nr[0] * off), P.Y(b[1] + nr[1] * off)];
-        if (Math.abs(A2[1] - B2[1]) < .1) s += cotaH(Math.min(A2[0], B2[0]), Math.max(A2[0], B2[0]), A2[1], cm(largo), A[1]);
-        else if (Math.abs(A2[0] - B2[0]) < .1) s += cotaV(Math.min(A2[1], B2[1]), Math.max(A2[1], B2[1]), A2[0], cm(largo), A[0]);
-        else s += txt((A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2, cm(largo), 2.4, { ancla: 'middle', color: ROJO, mono: true, halo: true });
+        const k_ = claveCota('p', a, b), f = posCota(k_), mv = interactivo && k_;
+        if (Math.abs(A2[1] - B2[1]) < .1) s += cotaH(Math.min(A2[0], B2[0]), Math.max(A2[0], B2[0]), A2[1], cm(largo), A[1], 2.4, f, mv);
+        else if (Math.abs(A2[0] - B2[0]) < .1) s += cotaV(Math.min(A2[1], B2[1]), Math.max(A2[1], B2[1]), A2[0], cm(largo), A[0], 2.4, f, mv);
+        else { const [P1, P2] = A2[0] <= B2[0] ? [A2, B2] : [B2, A2]; s += cotaMovil(txt(P1[0] + (P2[0] - P1[0]) * f, P1[1] + (P2[1] - P1[1]) * f, cm(largo), 2.4, { ancla: 'middle', color: ROJO, mono: true, halo: true }), mv, P1[0], P1[1], P2[0], P2[1], f); }
       }
       for (const c of cortes) {
         const a = [P.X(c.p0[0]), P.Y(c.p0[1])], b = [P.X(c.p1[0]), P.Y(c.p1[1])];
@@ -824,6 +830,7 @@ const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;backgr
   section.lam-editando [data-pieza]:hover{fill:#d9c3bd}
   .lam-corte,.lam-mas,.lam-quitar,section.lam-editando [data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
   [data-pieza].sel{fill:#cfa79f}
+  section[data-cub] .lam-cota-t text{pointer-events:auto;cursor:ew-resize}section[data-cub] .lam-cota-t:hover text,section[data-cub] .lam-cota-t.arrastre text{fill:#d1281f}
   section[data-cub] text,section[data-cub] circle{pointer-events:none}section[data-cub] .lam-mas circle,section[data-cub] .lam-mas text,section[data-cub] .lam-quitar circle,section[data-cub] .lam-quitar text{pointer-events:auto}
   .lam-dlg{width:min(94vw,620px);max-height:80vh;border:0;border-radius:10px;padding:16px;font:14px system-ui,sans-serif}
   .lam-dlg input{width:100%;box-sizing:border-box;padding:8px;margin:8px 0;font:inherit}
