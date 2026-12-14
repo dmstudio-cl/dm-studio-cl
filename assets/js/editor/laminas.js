@@ -112,8 +112,9 @@ function grupos(modelo, W, codigo) {
 
 // interactivo (estudio, dueño 2026-12-14): en la planta de «Cubiertas» se eligen los cortes para unir piezas y se agregan
 // colores a cotizar (esfera «+»); los botones no salen al imprimir. parcial: devuelve solo las hojas de cubiertas, para
-// volver a dibujarlas sin rehacer el resto. coloresEstudio: colores que agrega el estudio, además de los del cliente.
-export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', cfg = null, seleccion = null, soloCubiertas = false, interactivo = false, parcial = false, coloresEstudio = [] } = {}) {
+// volver a dibujarlas sin rehacer el resto. coloresEstudio: colores que agrega el estudio, además de los del cliente;
+// categoriasEstudio: materiales (granito, mármol…) que el estudio quiere cotizar, aunque aún no tengan colores.
+export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', cfg = null, seleccion = null, soloCubiertas = false, interactivo = false, parcial = false, coloresEstudio = [], categoriasEstudio = [] } = {}) {
   usarLamina(modelo.espacio?.lamina);
   const logo = await fetch(`${window.DM.base}/assets/img/marca/logo-192.webp`).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }) : '')).catch(() => '');
   const datos = { titulo, pie: soloCubiertas ? 'Cotización de cubiertas' : '', rev: String.fromCharCode(64 + Math.min(26, Math.max(1, +version || 1))), fecha: new Date().toLocaleDateString('es-CL'), logo };
@@ -288,41 +289,59 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       };
       const datosColor = (c) => [c?.codigo, c?.terminacion].filter(Boolean).join(' · ');
 
-      const x0 = 192; s += rotulo(x0, 30, 'PIEZAS') + ln(x0, 33, 286, 33, .4);
+      // Colores a cotizar por categoría (dueño, 2026-12-14): cada material (granito, mármol…) es una fila con sus colores, en el
+      // lado derecho; el estudio agrega categorías («+ Agregar categoría») y colores dentro de cada una (la esfera «+»)
+      const x0 = 192, X1 = 286, idMat = (c) => c?.material || '';
+      const grupos = [];
+      const grupo = (mid) => grupos.find((g) => g.mid === mid) || (grupos.push({ mid, mat: (cfg?.cubiertas_materiales || []).find((x) => x.id === mid) || null, colores: [] }), grupos[grupos.length - 1]);
+      for (const c of colores) grupo(idMat(c)).colores.push(c);
+      for (const mid of categoriasEstudio || []) if (mid) grupo(String(mid));
+      // medidas de cada fila: con pocas filas, esferas más grandes
+      const R = grupos.length <= 2 ? { r: 5.5, lineas: 2 } : grupos.length <= 4 ? { r: 4.5, lineas: 2 } : { r: 3.6, lineas: 1 };
+      const dx = R.r * 2 + 6.5, porFila = Math.max(1, Math.floor((X1 - x0 + 2) / dx));
+      const altoFila = (g) => { const k = g.colores.length + (interactivo ? 1 : 0); return 6.2 + Math.max(1, Math.ceil(k / porFila)) * (R.r * 2 + 3.4 + R.lineas * 3); };
+      const altoColores = 8 + grupos.reduce((t, g) => t + altoFila(g), 0) + (interactivo ? 8 : 0) + (!grupos.length && !interactivo ? 6 : 0);
+      const yCol = Math.max(70, 181 - altoColores);
+      s += rotulo(x0, 30, 'PIEZAS') + ln(x0, 33, X1, 33, .4);
       let y = 39;
-      for (const p of piezas.slice(0, 8)) {
+      const avisos = cortes.filter((x) => x.aviso).slice(0, 3), rinc = cortes.filter((c) => c.tipo === 'rincon' && !c.fusionado);
+      const libre = yCol - 9 - y - avisos.length * 3.4 - (rinc.length ? 5 : 0), paso = libre >= piezas.length * 8.4 ? 8.4 : 4.4;
+      const enLista = piezas.slice(0, Math.max(1, Math.floor(libre / paso)));
+      for (const p of enLista) {
         s += txt(x0, y, p.nombre, 2.6, { peso: 700 }) + txt(x0 + 9, y, `${p.medida} cm${p.enL ? ' (en L)' : ''}`, 2.4, { mono: true });
-        s += txt(x0 + 9, y + 3.6, String(p.color.color?.nombre || 'Color por elegir').slice(0, 52), 2.2, { color: GRIS });
-        y += 8.4;
+        if (paso > 5) s += txt(x0 + 9, y + 3.6, String(p.color.color?.nombre || 'Color por elegir').slice(0, 52), 2.2, { color: GRIS });
+        y += paso;
       }
-      for (const c of cortes.filter((x) => x.aviso).slice(0, 3)) { s += txt(x0, y, `Corte ${c.entre.join(' / ')}: ${c.aviso}`, 2.2, { color: ROJO }); y += 3.4; }
-      const rinc = cortes.filter((c) => c.tipo === 'rincon' && !c.fusionado);
-      if (rinc.length) s += txt(x0, 124, `Rincón en ${[...new Set(rinc.map((c) => `${c.grados}°`))].join(' y ')}`, 2.4, { peso: 700 });
-      s += rotulo(x0, 133, 'COLORES A COTIZAR');
-      // hasta 3, como siempre; con más, esferas más chicas en filas (dueño, 2026-12-14: se pueden agregar más de 3)
-      const total = colores.length + (interactivo ? 1 : 0);
-      const G = total <= 3 ? { cols: 3, dx: 31, r: 8, fila: 0, y: 145, lineas: 4, largo: 24 }
-        : total <= 8 ? { cols: 4, dx: 23.5, r: 5.5, fila: 24, y: 141, lineas: 3, largo: 17 }
-          : { cols: 5, dx: 18.8, r: 4.2, fila: 15.5, y: 141, lineas: 2, largo: 13 };
-      const caben = G.cols * (total <= 8 ? 2 : 3), visibles = colores.slice(0, caben - (interactivo ? 1 : 0));
-      const lugar = (i) => [x0 + G.dx / 2 - 3.5 + (i % G.cols) * G.dx, G.y + Math.floor(i / G.cols) * G.fila];
-      visibles.forEach((c, i) => {
-        const [cx, cy] = lugar(i);
-        s += interactivo ? `<g data-color-id="${esc(slugCub(c.nombre))}">${esfera(cx, cy, G.r, c)}</g>` : esfera(cx, cy, G.r, c);
-        [c.nombre, datosColor(c), material(c)?.nombre, material(c)?.fabricante].filter(Boolean).slice(0, G.lineas).forEach((t, j) => { s += txt(cx, cy + G.r + 4.5 + j * 3.2, String(t).slice(0, G.largo), j ? 1.8 : 2.1, { ancla: 'middle', color: j ? GRIS : TINTA, peso: j ? 400 : 700 }); });
-        if (interactivo && delEstudio.includes(c) && !favs.includes(c)) { // el estudio puede quitar los que agregó
-          const qx = cx + G.r * .75, qy = cy - G.r * .75;
-          s += `<g class="no-print lam-quitar" data-quitar-color="${esc(slugCub(c.nombre))}" role="button" aria-label="Quitar ${esc(c.nombre)}">${circ(qx, qy, 1.9, '#f1eee7', ROJO, .3)}${txt(qx, qy + .9, '×', 2.8, { ancla: 'middle', color: ROJO, peso: 700 })}</g>`;
-        }
-      });
-      if (colores.length > visibles.length) s += txt(286, 181, `+ ${colores.length - visibles.length} más`, 2.1, { ancla: 'end', color: GRIS });
-      if (interactivo) { // la esfera semigris con «+»: abre la lista de colores
-        const [cx, cy] = lugar(visibles.length), r = G.r, mas = Math.max(1.6, r * .38);
-        s += `<g class="no-print lam-mas" data-mas-color role="button" aria-label="Agregar color a cotizar">${circ(cx, cy, r, '#a7a39b', GRIS, .2)}<circle cx="${n(cx - r * .3)}" cy="${n(cy - r * .35)}" r="${n(r * .55)}" fill="#fff" opacity=".25"/>`
-          + ln(cx - mas, cy, cx + mas, cy, Math.max(.5, r * .12), '#f1eee7') + ln(cx, cy - mas, cx, cy + mas, Math.max(.5, r * .12), '#f1eee7')
-          + txt(cx, cy + r + 4.5, 'Agregar color', 2, { ancla: 'middle', color: GRIS }) + '</g>';
+      if (enLista.length < piezas.length) { s += txt(x0, y, `+ ${piezas.length - enLista.length} piezas más (ver pieza por pieza)`, 2.1, { color: GRIS }); y += 3.6; }
+      for (const c of avisos) { s += txt(x0, y, `Corte ${c.entre.join(' / ')}: ${c.aviso}`, 2.2, { color: ROJO }); y += 3.4; }
+      if (rinc.length) s += txt(x0, Math.max(y + 1, yCol - 6), `Rincón en ${[...new Set(rinc.map((c) => `${c.grados}°`))].join(' y ')}`, 2.4, { peso: 700 });
+      s += rotulo(x0, yCol, 'COLORES A COTIZAR') + ln(x0, yCol + 2, X1, yCol + 2, .25, GRIS);
+      let yg = yCol + 7;
+      const mas = (cx, cy, r, attrs, etiqueta) => { const m = Math.max(1.4, r * .38);
+        return `<g class="no-print lam-mas" ${attrs} role="button" aria-label="${esc(etiqueta)}">${circ(cx, cy, r, '#a7a39b', GRIS, .2)}<circle cx="${n(cx - r * .3)}" cy="${n(cy - r * .35)}" r="${n(r * .55)}" fill="#fff" opacity=".25"/>`
+          + ln(cx - m, cy, cx + m, cy, Math.max(.45, r * .12), '#f1eee7') + ln(cx, cy - m, cx, cy + m, Math.max(.45, r * .12), '#f1eee7') + '</g>'; };
+      for (const g of grupos) {
+        const titulo = g.mat ? `${g.mat.nombre}${g.mat.fabricante ? ` · ${g.mat.fabricante}` : ''}` : 'Otros';
+        s += txt(x0, yg, String(titulo).toUpperCase().slice(0, 40), 2.1, { peso: 700, color: TINTA, esp: .3 }) + txt(X1, yg, `${g.colores.length} color${g.colores.length === 1 ? '' : 'es'}`, 1.9, { ancla: 'end', color: GRIS });
+        if (interactivo && (categoriasEstudio || []).includes(g.mid) && !g.colores.some((c) => !delEstudio.includes(c) || favs.includes(c))) // categoría propia del estudio: se puede quitar
+          s += `<g class="no-print lam-quitar" data-quitar-cat="${esc(g.mid)}" role="button" aria-label="Quitar la categoría ${esc(titulo)}">${txt(X1 - 14, yg, 'Quitar', 1.9, { ancla: 'end', color: ROJO, peso: 700 })}</g>`;
+        const lugar = (i) => [x0 + R.r + (i % porFila) * dx, yg + 3 + R.r + Math.floor(i / porFila) * (R.r * 2 + 3.4 + R.lineas * 3)];
+        g.colores.forEach((c, i) => {
+          const [cx, cy] = lugar(i);
+          s += interactivo ? `<g data-color-id="${esc(slugCub(c.nombre))}">${esfera(cx, cy, R.r, c)}</g>` : esfera(cx, cy, R.r, c);
+          [c.nombre, datosColor(c)].filter(Boolean).slice(0, R.lineas).forEach((t, j) => { s += txt(cx, cy + R.r + 3.2 + j * 3, String(t).slice(0, Math.floor(dx / 1.05)), j ? 1.7 : 1.9, { ancla: 'middle', color: j ? GRIS : TINTA, peso: j ? 400 : 700 }); });
+          if (interactivo && delEstudio.includes(c) && !favs.includes(c)) { // el estudio puede quitar los que agregó
+            const qx = cx + R.r * .75, qy = cy - R.r * .75;
+            s += `<g class="no-print lam-quitar" data-quitar-color="${esc(slugCub(c.nombre))}" role="button" aria-label="Quitar ${esc(c.nombre)}">${circ(qx, qy, 1.6, '#f1eee7', ROJO, .3)}${txt(qx, qy + .8, '×', 2.4, { ancla: 'middle', color: ROJO, peso: 700 })}</g>`;
+          }
+        });
+        if (interactivo) { const [cx, cy] = lugar(g.colores.length); s += mas(cx, cy, R.r, `data-mas-color data-material="${esc(g.mid)}"`, `Agregar color de ${titulo}`) + `<g class="no-print">${txt(cx, cy + R.r + 3.2, 'Agregar', 1.8, { ancla: 'middle', color: GRIS })}</g>`; }
+        yg += altoFila(g);
       }
-      if (!colores.length && !interactivo) s += txt(x0, 140, 'Color por elegir', 2.4, { color: GRIS });
+      if (interactivo) { // nueva categoría (material) para cotizar
+        s += `<g class="no-print lam-mas" data-mas-categoria role="button" aria-label="Agregar categoría de cubierta"><rect x="${x0}" y="${n(yg - 3)}" width="44" height="6" rx="3" fill="#a7a39b"/>${txt(x0 + 22, yg + 1, '+ Agregar categoría', 2.2, { ancla: 'middle', color: '#f1eee7', peso: 700 })}</g>`;
+      }
+      if (!grupos.length && !interactivo) s += txt(x0, yCol + 7, 'Color por elegir', 2.4, { color: GRIS });
       s += txt(14, 182, 'Medidas del modelo: cada tira se pide con 1 cm de más en cada extremo. Rectificar en terreno.', 2.2, { color: GRIS });
       paginas.push({ titulo: 'Cubiertas', escala: `1:${cm(e)}`, subt: 'En rojo, los cortes', cuerpo: s, cubierta: true });
 
@@ -792,7 +811,7 @@ const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;backgr
   .lam-barra [role=status]{flex:1 1 260px;color:#cfc9bc}
   .lam-corte,.lam-mas,.lam-quitar,[data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
   [data-pieza].sel{fill:#cfa79f}
-  section[data-cub] text,section[data-cub] circle{pointer-events:none}section[data-cub] .lam-mas circle,section[data-cub] .lam-quitar circle{pointer-events:auto}
+  section[data-cub] text,section[data-cub] circle{pointer-events:none}section[data-cub] .lam-mas circle,section[data-cub] .lam-mas text,section[data-cub] .lam-quitar circle,section[data-cub] .lam-quitar text{pointer-events:auto}
   .lam-dlg{width:min(94vw,620px);max-height:80vh;border:0;border-radius:10px;padding:16px;font:14px system-ui,sans-serif}
   .lam-dlg input{width:100%;box-sizing:border-box;padding:8px;margin:8px 0;font:inherit}
   .lam-dlg .lista{max-height:55vh;overflow:auto}.lam-dlg h4{margin:12px 0 4px;font-size:13px;color:#5a0101}
