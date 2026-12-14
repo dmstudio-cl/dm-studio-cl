@@ -1,6 +1,6 @@
 // Cortes de la cubierta (dueño, 2026-12-10): de las tiras del despiece salen las piezas y los cortes entre ellas
 // (unión del rincón en 90° o 45°, largo sobre el máximo del material y cambio de color). En el estudio se elige un
-// corte y se borra (Supr): las dos piezas quedan como una. Lo usan el estudio y la lámina «Cubiertas».
+// corte y se borra (Supr): las dos piezas quedan como una; o se eligen piezas seguidas y se fusionan (fusionarPiezas). Lo usan el estudio y la lámina «Cubiertas».
 // Solo dibuja y mide: no cambia el precio.
 import { girar, artefactosDe } from './modelo.js';
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
@@ -42,6 +42,26 @@ const normal = (rot) => { const a = rot * Math.PI / 180; return [Math.sin(a), Ma
 function cruce(ra, va, rb, vb) {
   const [a, b] = normal(ra), [c, d] = normal(rb), det = a * d - b * c;
   return Math.abs(det) < 1e-6 ? null : [(va * d - b * vb) / det, (a * vb - va * c) / det];
+}
+
+// Piezas «seguidas» (dueño, 2026-12-14): a menos de 5 cm una de otra se pueden fusionar en una sola losa
+export const JUNTO = 5;
+const aSegmento = ([x, z], [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)) : 0; return Math.hypot(x - ax - t * dx, z - az - t * dz); };
+function separacionPol(A, B) {
+  if (A.some((q) => dentro(q, B)) || B.some((q) => dentro(q, A))) return 0;
+  let min = Infinity;
+  for (const [P, Q] of [[A, B], [B, A]]) for (const q of P) Q.forEach((a, i) => { min = Math.min(min, aSegmento(q, a, Q[(i + 1) % Q.length])); });
+  return min;
+}
+// distancia entre 2 grupos de rectángulos (o polígonos) de cubierta
+export const separacion = (ra, rb) => { const pol = (r) => (Array.isArray(r) ? r : esquinas(r)); let min = Infinity; for (const a of ra) for (const b of rb) min = Math.min(min, separacionPol(pol(a), pol(b))); return min; };
+// 2 tramos de la misma línea con un espacio entre ellos: la losa fusionada lo cubre (es una sola pieza)
+function puente(ra, rb) {
+  for (const a of ra) for (const b of rb) {
+    if (a.rot !== b.rot || Math.abs(a.v - b.v) > .5) continue;
+    const [i, d] = a.s1 <= b.s0 + .01 ? [a, b] : b.s1 <= a.s0 + .01 ? [b, a] : [];
+    if (i && d.s0 - i.s1 > .01 && d.s0 - i.s1 < JUNTO) i.s1 = d.s0;
+  }
 }
 
 export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusiones = modelo.cubierta_fusiones || [] } = {}) {
@@ -102,17 +122,27 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
         p0: afuera || punto(rb.rot, u, rb.v), p1: adentro || punto(rb.rot, u, rb.v + rb.ancho) });
     }
   }
+  // clave de cada pieza de partida: el mueble donde empieza y su orden (así una fusión guardada sigue valiendo)
+  const vistos = new Map();
+  for (const p of base) { const m = p.rects[0]?.m, k = vistos.get(m) || 0; vistos.set(m, k + 1); p.clave = `${m}:${k}`; }
   // piezas finales: las que ya no tienen corte entre sí se juntan
   const padre = new Map(base.map((p) => [p, p])), raiz = (p) => { while (padre.get(p) !== p) p = padre.get(p); return p; };
   for (const c of cortes) { c.fusionado = !c.fijo && quitados.has(c.id); if (c.fusionado) padre.set(raiz(c.b), raiz(c.a)); }
+  // fusiones de 2 piezas seguidas sin corte entre ellas (dueño, 2026-12-14): tiras distintas a menos de 5 cm, del mismo color
+  for (const f of quitados) {
+    if (!String(f).startsWith('par:')) continue;
+    const [ka, kb] = String(f).slice(4).split('|'), a = base.find((p) => p.clave === ka), b = base.find((p) => p.clave === kb);
+    if (!a || !b || a === b || a.color.id !== b.color.id || separacion(a.rects, b.rects) >= JUNTO) continue; // el modelo cambió: ya no vale
+    puente(a.rects, b.rects); padre.set(raiz(b), raiz(a));
+  }
   const grupos = new Map();
-  for (const p of base) { const k = raiz(p); (grupos.get(k) || grupos.set(k, { rects: [], color: k.color }).get(k)).rects.push(...p.rects); }
+  for (const p of base) { const k = raiz(p); const g = grupos.get(k) || grupos.set(k, { rects: [], color: k.color, claves: [] }).get(k); g.rects.push(...p.rects); g.claves.push(p.clave); }
   const piezas = [...grupos.values()].map((g, i) => {
     const porGiro = new Map();
     for (const r of g.rects) { const q = porGiro.get(r.rot) || { rot: r.rot, v: r.v, s0: r.s0, s1: r.s1, ancho: r.ancho }; q.s0 = Math.min(q.s0, r.s0); q.s1 = Math.max(q.s1, r.s1); q.ancho = Math.max(q.ancho, r.ancho); porGiro.set(r.rot, q); }
     const lados = [...porGiro.values()].map((q) => ({ ...q, largo: r1(q.s1 - q.s0) })).sort((a, b) => b.largo - a.largo);
     const lmax = +g.color.material?.largo_max_sin_union || 0;
-    return { nombre: `C${i + 1}`, rects: g.rects, lados, color: g.color, enL: lados.length > 1,
+    return { nombre: `C${i + 1}`, rects: g.rects, claves: g.claves, lados, color: g.color, enL: lados.length > 1,
       medida: lados.map((q) => `${cmCub(q.largo)} × ${cmCub(q.ancho)}`).join(' + '),
       calados: [...new Set(g.rects.map((r) => r.p))].flatMap((p) => p.calados || []),
       aviso: lmax && lados.some((q) => q.largo + 2 > lmax) ? `pasa el máximo sin unión (${cmCub(lmax)} cm)` : '' };
@@ -133,6 +163,52 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
     p.aviso = lmax && q.largo > lmax ? `pasa el máximo sin unión (${cmCub(lmax)} cm)` : '';
   }
   return { piezas, cortes };
+}
+
+// Fusionar varias piezas elegidas en la planta (dueño, 2026-12-14): deben ser del mismo color y estar seguidas (cada una a
+// menos de 5 cm de otra de las elegidas). Entre 2 piezas con corte se quita el corte (también el del rincón en 45°: son
+// 2 piezas, una hacia cada lado); sin corte entre ellas (tiras distintas) se guarda el par «par:<clave>|<clave>».
+// Devuelve la lista nueva de fusiones o { error }.
+export function fusionarPiezas(modelo, d, nombres, opciones = {}) {
+  const fusiones = [...(opciones.fusiones || modelo.cubierta_fusiones || [])].map(String);
+  const { piezas, cortes } = cortesCubierta(modelo, d, { ...opciones, fusiones });
+  const sel = [...new Set(nombres)].map((n) => piezas.find((p) => p.nombre === n)).filter(Boolean);
+  if (sel.length < 2) return { error: 'Elige 2 o más cubiertas para fusionarlas.' };
+  const distintas = sel.find((p) => p.color.id !== sel[0].color.id);
+  if (distintas) return { error: `${sel[0].nombre} y ${distintas.nombre} son de distinto color: no pueden ser una sola losa.` };
+  // une las elegidas en cadena (cada una con la más cercana ya unida) y revisa que todas queden seguidas
+  const unidas = [sel[0]], pares = [];
+  while (unidas.length < sel.length) {
+    let mejor = null;
+    for (const a of unidas) for (const b of sel) if (!unidas.includes(b)) { const sep = separacion(a.rects, b.rects); if (!mejor || sep < mejor.sep) mejor = { a, b, sep }; }
+    if (mejor.sep >= JUNTO) return { error: `${mejor.b.nombre} no está seguida de ${unidas.map((p) => p.nombre).join(', ')}: hay ${cmCub(mejor.sep)} cm entre ellas (máximo ${JUNTO} cm).` };
+    unidas.push(mejor.b); pares.push(mejor);
+  }
+  for (const { a, b } of pares) {
+    const c = cortes.find((x) => !x.fusionado && x.entre.includes(a.nombre) && x.entre.includes(b.nombre));
+    if (c?.fijo) return { error: `Entre ${a.nombre} y ${b.nombre} cambia el color: no se pueden fusionar.` };
+    if (c) { fusiones.push(c.id); continue; }
+    // sin corte: las 2 piezas de partida más cercanas, una de cada lado
+    const ba = porClave(modelo, d, opciones, a.claves), bb = porClave(modelo, d, opciones, b.claves);
+    let mejor = null;
+    for (const x of ba) for (const y of bb) { const sep = separacion(x.rects, y.rects); if (!mejor || sep < mejor.sep) mejor = { x, y, sep }; }
+    fusiones.push(`par:${mejor.x.clave}|${mejor.y.clave}`);
+  }
+  return { fusiones: [...new Set(fusiones)] };
+}
+// las piezas de partida (sin ninguna fusión) con esas claves
+function porClave(modelo, d, opciones, claves) {
+  const { piezas } = cortesCubierta(modelo, d, { ...opciones, fusiones: [] });
+  return piezas.filter((p) => claves.includes(p.claves[0])).map((p) => ({ clave: p.claves[0], rects: p.rects }));
+}
+// Separar una pieza fusionada: vuelve a sus piezas de partida (quita sus cortes unidos y sus pares)
+export function separarPieza(modelo, d, nombre, opciones = {}) {
+  const fusiones = [...(opciones.fusiones || modelo.cubierta_fusiones || [])].map(String);
+  const { piezas, cortes } = cortesCubierta(modelo, d, { ...opciones, fusiones });
+  const p = piezas.find((x) => x.nombre === nombre);
+  if (!p || p.claves.length < 2) return { error: `${nombre} no está fusionada.` };
+  const suyos = new Set(cortes.filter((c) => c.fusionado && c.entre.includes(nombre)).map((c) => c.id));
+  return { fusiones: fusiones.filter((f) => !suyos.has(f) && !(f.startsWith('par:') && f.slice(4).split('|').some((k) => p.claves.includes(k)))) };
 }
 
 // El contorno real de cada pieza (con el inglete de 45° recortado) y los calados que caen en ella
@@ -193,6 +269,8 @@ export const centroDe = (pieza) => { const r = pieza.rects.reduce((m, q) => (q.s
 // Dibuja las piezas (solo su borde de afuera: dos pasadas) con X, Y que pasan de cm a la hoja
 export function svgPiezas(piezas, X, Y, { relleno = () => '#948d83', borde = '#141414', grosor = .5 } = {}) {
   const n = (v) => Math.round(v * 100) / 100, pts = (r) => esquinas(r).map(([x, z]) => `${n(X(x))},${n(Y(z))}`).join(' ');
-  return piezas.map((p) => p.rects.map((r) => `<polygon points="${pts(r)}" fill="none" stroke="${borde}" stroke-width="${grosor * 2}" stroke-linejoin="miter"/>`).join('')
-    + p.rects.map((r) => `<polygon points="${pts(r)}" fill="${relleno(p)}" stroke="${relleno(p)}" stroke-width="${grosor * .6}" data-pieza="${p.nombre}"/>`).join('')).join('');
+  // con el inglete de 45° recortado (poligonos): así cada pieza llega solo hasta la diagonal del rincón
+  const formas = (p) => p.poligonos?.length ? p.poligonos.map((pol) => pol.map(([x, z]) => `${n(X(x))},${n(Y(z))}`).join(' ')) : p.rects.map(pts);
+  return piezas.map((p) => formas(p).map((f) => `<polygon points="${f}" fill="none" stroke="${borde}" stroke-width="${grosor * 2}" stroke-linejoin="miter"/>`).join('')
+    + formas(p).map((f) => `<polygon points="${f}" fill="${relleno(p)}" stroke="${relleno(p)}" stroke-width="${grosor * .6}" data-pieza="${p.nombre}"/>`).join('')).join('');
 }
