@@ -33,43 +33,47 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       <p class="small" id="pe-estado">${b
     ? `<b>Borrador del editor</b> (${esc(fecha(b.fecha))}). <b>El cliente todavía ve la versión ${proyecto.version}</b>, sin estos cambios.${b.nota ? `<br><span class="muted">Nota: ${esc(b.nota)}</span>` : ''}`
     : `Sin borrador: lo que ves es lo publicado (versión ${proyecto.version}). Los ajustes de luz de abajo quedan como borrador hasta que publiques.`}</p>
-      <details class="pe-luz" open><summary>Luz y sombra</summary>
+      <details class="pe-luz" data-modo="luz" open><summary>Luz y sombra</summary>
         <p class="small muted">Se guarda en el borrador de este proyecto. La luz entra por el muro que elijas y se ve en el modelo de al lado.</p>
         <div id="luz"></div></details>
-      ${materiales ? `<details class="pe-luz"><summary>Materiales del proyecto</summary>
+      ${materiales ? `<details class="pe-luz" data-modo="proyecto"><summary>Materiales del proyecto</summary>
         <p class="small muted">Con lo que parte el cliente (él puede cambiarlo dentro de lo permitido). Se guarda en el borrador.</p>
         <label class="ed-campo">Melamina de frentes<select class="ed-input" data-mat="melamina">${materiales.melaminas.map((m) => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('')}</select></label>
         <label class="ed-campo">Cubierta inicial<select class="ed-input" data-mat="cubierta"><option value="">Sin elegir (la primera disponible)</option>${materiales.cubiertas.map((c) => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')}</select></label>
         <p class="small muted" style="margin-top:8px">Colores por pieza: en «Personalizar» toca una pieza y un color (igual que el cliente). Con este botón pasan a ser la base del proyecto.</p>
         <button type="button" class="btn" data-pe="piezas">Adoptar los colores por pieza de esta vista como base</button>
       </details>` : ''}
-      <details class="pe-luz"><summary>Iluminación por módulo</summary>
+      <details class="pe-luz" data-modo="luz"><summary>Iluminación por módulo</summary>
         <p class="small muted">Tono e intensidad de las luces LED de cada mueble. Se guarda en el borrador.</p>
         ${proyecto.modulos.filter((m) => m.luces?.length).map((m) => { const L = m.luces[0]; return `<div class="ed-campo" data-lm="${esc(m.id)}"><b>${esc(m.nombre || m.id)}</b> <small class="muted">${m.luces.length} luz${m.luces.length > 1 ? 'ces' : ''}</small>
           <select class="ed-input" data-lt>${Object.entries(TONOS_LUZ).map(([k, v]) => `<option value="${k}"${(L.tono || 'calida') === k ? ' selected' : ''}>${esc(v[0])}</option>`).join('')}</select>
           <input type="range" min="15" max="100" value="${Math.round((L.intensidad ?? .8) * 100)}" data-li title="Intensidad"></div>`; }).join('') || '<p class="small muted">Ningún mueble tiene luces.</p>'}
       </details>
-      ${proyecto.modulos.some(tapaSube) ? `<details class="pe-luz" id="pe-pist"><summary>Cubierta con pistones</summary>
+      ${proyecto.modulos.some(tapaSube) ? `<details class="pe-luz" id="pe-pist" data-modo="cubiertas"><summary>Cubierta con pistones</summary>
         <p class="small muted">Medidas reales del pistón a gas y de sus apoyos. Con ellas se calculan al instante las cotas, el peso de la cubierta y los newton que debe tener el pistón; si no calza, te lo advierte. Se guarda en el borrador.</p>
         <div id="pe-pist-cuerpo">${proyecto.modulos.filter(tapaSube).map(bloquePistones).join('')}</div></details>` : ''}
-      <details class="pe-luz" id="pe-esq"><summary>Soluciones de esquina para el cliente</summary>
+      <details class="pe-luz" id="pe-esq" data-modo="proyecto"><summary>Soluciones de esquina para el cliente</summary>
         <p class="small muted">Los tipos de esquinero que el cliente puede elegir en su portal. <b>Vale para todos los proyectos.</b> Quitar uno solo lo oculta: sus datos y su código no se borran, y el tipo que ya tiene un esquinero (o que el cliente ya eligió) se sigue viendo, así ningún precio cambia. En el editor siguen todos.</p>
         <div id="pe-esq-cuerpo" class="small"><span class="muted">Se carga al abrir.</span></div>
       </details>
-      <details class="pe-luz" id="pe-panol"><summary>Pañol</summary>
+      <details class="pe-luz" id="pe-panol" data-modo="panol"><summary>Pañol</summary>
         <p class="small muted">Lo que le falta al modelo en revisión para comprarse y fabricarse: precios, stock, tapacanto y gastos fijos.</p>
         <div id="pe-panol-cuerpo" class="small"><span class="muted">Se revisa al abrir.</span></div>
       </details>
-      <details class="pe-luz" id="pe-hist"><summary>Cambios del cliente</summary>
+      <details class="pe-luz" id="pe-hist" data-modo="versiones"><summary>Cambios del cliente</summary>
         <p class="small muted">Lo que el cliente fue cambiando en su portal, por sesión: los cambios seguidos se juntan y lo que dejó como estaba no aparece.</p>
         <div id="pe-hist-cuerpo" class="small"><span class="muted">Se carga al abrir.</span></div>
       </details>
-      <p class="eyebrow" style="margin:6px 0 0">Herramientas</p>
-      <div class="pe-botones">
+      <p class="eyebrow" style="margin:6px 0 0" data-modo="panol cubiertas versiones">Herramientas</p>
+      <div class="pe-botones" data-modo="panol">
         <button type="button" class="btn" data-her="pdf" title="Desglose de materiales para imprimir o guardar como PDF">PDF de materiales</button>
         <button type="button" class="btn" data-her="imperial" title="Excel de cortes para el optimizador de Imperial">Cortes para Imperial</button>
-        <button type="button" class="btn" data-her="cubiertas" title="Ver los cortes de la cubierta y unir piezas">Cortes de cubierta</button>
         <button type="button" class="btn" data-her="plano" title="Láminas de taller: planta, isométrica, recorrido, fichas y piezas">Láminas de taller</button>
+      </div>
+      <div class="pe-botones" data-modo="cubiertas">
+        <button type="button" class="btn" data-her="cubiertas" title="Ver los cortes de la cubierta y unir piezas">Cortes de cubierta</button>
+      </div>
+      <div class="pe-botones" data-modo="versiones">
         <button type="button" class="btn" data-her="tiempo" title="Cambios del proyecto en el tiempo">Línea de tiempo</button>
       </div>
       <div class="pe-botones">

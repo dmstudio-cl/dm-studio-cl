@@ -121,6 +121,12 @@ export async function startApp(api, cargador = {}) {
   avanza(80);
   // Estudio (dueño, 2026-12-09): borrador del editor, luz y sombra y publicación; solo con la sesión del estudio
   if (isOwner) import('./panel-ancho.js').then((m) => m.iniciarAnchoPanel($('#papp'))); // el estudio agranda o achica el panel
+  // Línea de versiones (dueño, 2026-12-15): la misma escena cambia al modelo de un cambio anterior; solo lectura, sin precio
+  if (isOwner && api.mode === 'owner') import('./estudio-versiones.js').then((m) => m.iniciarVersiones({ proyecto, escena: document.querySelector('.papp-stage'), barra: document.querySelector('.ptools'),
+    mostrar: (k) => scene.setProject({ ...proyecto, ...k }, resolved(), catalogo), restaurar: () => scene.setProject(proyecto, resolved(), catalogo), aviso: (t) => status(t, true) })).catch(() => {});
+  // Estudio al estilo de Google Earth (dueño, 2026-12-15): cabecera única, riel de modos y árbol «Contenido del proyecto»
+  if (isOwner && api.mode === 'owner') import('./estudio-earth.js').then((m) => m.iniciarEstudioEarth({ papp: $('#papp'), side: document.querySelector('.papp-side'), proyecto,
+    enfocar: (mid) => { scene.enfocar(mid); mostrarFoco(); }, desenfocar: () => { scene.desenfocar(); mostrarFoco(); }, foco: () => scene.foco })).catch((e) => console.warn('Estudio Earth', e));
   if (isOwner) import('./estudio-panel.js').then((m) => m.iniciarPanelEstudio({ api, proyecto, refrescar: () => scene.setProject(proyecto, resolved(), catalogo), caja: $('#pestudio'), cotizacion: () => lastQuote,
     piezas: () => sel.materiales,
     insumosCaja: $('#pinsumos'), foco: () => scene.foco, recotizar: () => schedule(),
@@ -438,6 +444,7 @@ export async function startApp(api, cargador = {}) {
       lastQuote = await api.cotizar(sel, { ...(esq ? { esquina: esq } : {}), ...ins });
       ['#ptotalhdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.total); });
       ['#panticipohdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.anticipo); });
+      if (typeof paintPasos === 'function') paintPasos(); // el anticipo de «qué pasa después» sigue al total
       pintarMuebles(lastQuote);
       pintarCostos(lastQuote);
       mostrarFoco(); // precio del mueble enfocado al día (ej. al cambiar el tipo de esquina)
@@ -1037,7 +1044,25 @@ export async function startApp(api, cargador = {}) {
     status(msg);
     setTimeout(() => { if ($('#pstatus').textContent === msg) status(''); }, 9000);
   }
+  // Etapas que ve el cliente (dueño, 2026-12-15): Propuesta · Tu aprobación · Aprobado · En fabricación.
+  // «Borrador» y «En estudio» son internas y no se muestran. «En fabricación» solo si el estudio lo marca en el proyecto.
+  const PASOS = ['Propuesta', 'Tu aprobación', 'Aprobado', 'En fabricación'];
+  function paintPasos() {
+    const ol = $('#ppasos'); if (!ol) return;
+    const est = proyecto.estado || '';
+    const actual = est === 'entregado' ? 4 : est === 'fabricacion' ? 3 : (est === 'aprobado' || proyecto.aprobacion) ? 2 : 1;
+    ol.hidden = false;
+    ol.innerHTML = PASOS.map((t, i) => `<li class="${i < actual ? 'hecho' : i === actual ? 'actual' : ''}"${i === actual ? ' aria-current="step"' : ''}><span class="paso-n">${esc(t)}</span>${i === actual ? '' : `<span class="sr-only">${esc(t)}</span>`}</li>`).join('');
+    const cur = ol.querySelector('.actual .paso-n'); if (cur) cur.textContent = est === 'cambios' ? 'Cambios pedidos' : PASOS[actual];
+    const sig = $('#ppasosig'); if (!sig) return;
+    const ap = proyecto.aprobacion;
+    sig.hidden = false;
+    sig.textContent = actual === 1 ? `Al aprobar, pagas el anticipo del 50 %${lastQuote?.anticipo ? ` (${clp(lastQuote.anticipo)})` : ''} y pasamos a fabricación.`
+      : actual === 2 ? `Aprobado${ap?.fecha ? ` el ${new Date(ap.fecha).toLocaleDateString('es-CL')}` : ''}. Te avisamos cuando empiece la fabricación.`
+      : actual === 3 ? 'Tu proyecto está en fabricación.' : 'Tu proyecto fue entregado.';
+  }
   function paintApproval() {
+    paintPasos();
     const ap = proyecto.aprobacion;
     $('#papprove').hidden = !!ap || isOwner;
     $('#pchanges').hidden = !!ap || isOwner;
