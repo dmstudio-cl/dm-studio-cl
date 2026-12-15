@@ -8,7 +8,7 @@ import { frenteDe, nombreFila } from '../editor/secciones.js';
 import { SOLUCIONES } from '../editor/esquinero.js';
 import { repisasEditables } from '../editor/repisas.js';
 import { evaluarCocina } from '../editor/reglas-cocina.js';
-import { RETIRADAS, fondoCub } from '../editor/colores.js';
+import { BLANCA, RETIRADAS, fondoCub } from '../editor/colores.js';
 import { melaminasDelPortal } from './catalogo.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -546,11 +546,14 @@ export async function startApp(api, cargador = {}) {
   quote();
 
   // ¿Es blanco este material? (lo blanco se queda blanco al tocar un color; se cambia solo arrastrando sobre la pieza)
+  // Solo las melaminas blancas (Blanca Clásica y las retiradas). Antes también contaban las claras por su tono o por
+  // «blanco» en el nombre (Castaño Blanco, Laricina, Gris, Enigma): al elegir una, todas las piezas quedaban «blancas»
+  // y los colores siguientes ya no las cambiaban (dueño, 2026-12-14).
   function esBlanco(mid) {
     const id = String(mid || '').replace(/^liston:/, '');
     let hex = '';
     if (id.startsWith('color:')) hex = id.slice(6);
-    else { const x = catalogo.find((k) => k.id === id); if (!x) return false; if (/blanco/i.test(x.nombre)) return true; hex = x.hex || ''; }
+    else { const x = catalogo.find((k) => k.id === id); return !!x && (x.id === BLANCA || RETIRADAS.has(x.id) || /^blanc[oa]\b/i.test(x.nombre)); }
     const m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return false;
     const n = parseInt(m[1], 16), lum = (.299 * (n >> 16 & 255) + .587 * (n >> 8 & 255) + .114 * (n & 255)) / 255;
     return lum > .86;
@@ -560,11 +563,15 @@ export async function startApp(api, cargador = {}) {
   // las del estudio y las que eligió el cliente; los listones conservan su ranurado.
   function recolorear(id) {
     const nuevos = { ...sel.materiales };
+    const antes = sel.melamina; // lo que el cliente ya había pintado con el color general sigue al nuevo, aunque fuera blanco
     // el pino pintado o teñido no pasa a melamina al cambiar el color general
     const pinoPintado = (k, v) => String(v).startsWith('color:') && /\|(zocalo|soporte_atras|soporte_anclaje)$/.test(k);
     const cambiar = (k, v) => { if (v && !pinoPintado(k, v) && !esBlanco(v) && !esCholguanZocalo(v)) nuevos[k] = String(v).startsWith('liston:') ? `liston:${id}` : id; }; // una placa de cholguán del zócalo se queda
     (proyecto.modulos || []).forEach((m, i) => { const mid = m.id || `m${i}`; for (const [k, v] of Object.entries(leerJSON(m.materiales))) if (!(`${mid}|${k}` in sel.materiales)) cambiar(`${mid}|${k}`, v); });
-    for (const [k, v] of Object.entries(sel.materiales)) cambiar(k, v);
+    for (const [k, v] of Object.entries(sel.materiales)) {
+      if (antes && String(v).replace(/^liston:/, '') === antes && !pinoPintado(k, v)) nuevos[k] = String(v).startsWith('liston:') ? `liston:${id}` : id;
+      else cambiar(k, v);
+    }
     sel.materiales = nuevos;
   }
   // Alcance del color de cubierta: con una cubierta tocada en el modelo vale solo para ese mueble; sin ella, para todas
