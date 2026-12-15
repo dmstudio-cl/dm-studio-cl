@@ -1,18 +1,26 @@
-// Vista del estudio: lista de proyectos con mensajes sin responder. Requiere sesión de Decap (GitHub).
+// Vista del estudio: lista de proyectos con etapa y mensajes sin responder (como la lista de proyectos de Google Earth).
+// Requiere sesión de Decap (GitHub).
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// La etapa que ve el cliente (mismas palabras que su stepper); borrador y archivado son internas del estudio
+const ETAPAS = { borrador: ['Borrador', 0], propuesta: ['Propuesta', 1], cambios: ['Cambios pedidos', 1], aprobado: ['Aprobado', 2], fabricacion: ['En fabricación', 3], entregado: ['Entregado', 4], archivado: ['Archivado', -1] };
+const etapaDe = (p) => (p.aprobado && (p.estado === 'propuesta' || p.estado === 'cambios') ? ETAPAS.aprobado : ETAPAS[p.estado] || [p.estado || '—', 0]);
 
 export async function listar(api) {
   const gate = document.querySelector('.gate-card');
-  gate.innerHTML = '<p class="eyebrow">Vista del estudio</p><h1 style="font-size:2rem">Proyectos de clientes</h1><p class="muted">Cargando…</p>';
+  const cab = '<p class="eyebrow">Vista del estudio</p><h1 style="font-size:2rem">Proyectos de clientes</h1>';
+  gate.classList.add('gate-lista');
+  gate.innerHTML = `${cab}<p class="muted">Cargando…</p>`;
   try {
     const { proyectos } = await api.listar();
-    gate.innerHTML = `<p class="eyebrow">Vista del estudio</p><h1 style="font-size:2rem">Proyectos de clientes</h1>
-      <div class="optlist" style="text-align:left;margin-top:20px">${proyectos.map((p) => `
-        <a class="opt" href="#estudio/${encodeURIComponent(p.id)}">
-          <i class="mono">${p.pendientes ? p.pendientes : '·'}</i>
-          <span><b>${esc(p.titulo)}</b><br><small class="muted">${esc(p.cliente)} · ${esc(p.estado)} · v${p.version}${p.aprobado ? ' · aprobado' : ''}</small></span>
-        </a>`).join('') || '<p class="muted">No hay proyectos.</p>'}</div>
-      <p class="small muted" style="margin-top:16px">El número indica mensajes del cliente sin respuesta.</p>`;
+    gate.innerHTML = `${cab}
+      <table class="est-tabla"><thead><tr><th>Proyecto</th><th>Cliente</th><th>Etapa</th><th>Versión</th><th><span class="sr-only">Mensajes sin responder</span><span aria-hidden="true">Msj.</span></th></tr></thead>
+      <tbody>${proyectos.map((p) => { const [et, n] = etapaDe(p); return `<tr>
+        <td><a href="#estudio/${encodeURIComponent(p.id)}">${esc(p.titulo)}</a></td>
+        <td>${esc(p.cliente)}</td>
+        <td><span class="est-etapa" data-n="${n}">${esc(et)}</span></td>
+        <td class="mono">v${esc(p.version)}</td>
+        <td class="mono">${p.pendientes ? `<b class="est-pend" title="Mensajes del cliente sin responder">${p.pendientes}</b>` : '·'}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No hay proyectos.</td></tr>'}</tbody></table>
+      <p class="small muted" style="margin-top:16px">«Msj.» cuenta los mensajes del cliente sin responder.</p>`;
   } catch (e) {
     gate.innerHTML = `<p class="eyebrow">Vista del estudio</p><p class="form-status" data-state="error">${esc(e.message)}</p>`;
   }
