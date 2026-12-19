@@ -1046,8 +1046,8 @@ export async function startApp(api, cargador = {}) {
   }
   // Etapas que ve el cliente (dueño, 2026-12-15): Propuesta · Tu aprobación · Aprobado · En fabricación.
   // «Borrador» y «En estudio» son internas y no se muestran. «En fabricación» solo si el estudio lo marca en el proyecto.
-  const PASOS = ['Propuesta', 'Tu aprobación', 'Aprobado', 'En fabricación'];
   function paintPasos() {
+    const PASOS = ['Propuesta', 'Tu aprobación', 'Aprobado', 'En fabricación']; // dentro de la función: quote() la llama antes de que se lea esta parte del archivo
     const ol = $('#ppasos'); if (!ol) return;
     const est = proyecto.estado || '';
     const actual = est === 'entregado' ? 4 : est === 'fabricacion' ? 3 : (est === 'aprobado' || proyecto.aprobacion) ? 2 : 1;
