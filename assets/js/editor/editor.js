@@ -5498,3 +5498,10 @@ async function revisarVersion() {
 }
 setInterval(revisarVersion, 3 * 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarVersion(); });
+
+// El plano 2D es el editor principal (dueño, 2026-12-20): se abre en Planta (muros y ubicación de los muebles) y el 3D queda en su botón para ver
+// el modelo y sus funciones. «?vista=3d» o «?vista=frente» en la dirección abre en esa vista. Un proyecto vacío sigue abriendo en Frente para dibujar.
+{
+  const v0 = (location.search.match(/[?&]vista=(3d|frente|planta)/) || [])[1] || 'planta';
+  if (vista !== v0 && !(modelo.modulos.length === 0 && vista === 'frente')) setVista(v0);
+}
