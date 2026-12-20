@@ -752,39 +752,6 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed .ed-gizmo .ed-grupo button { padding: 6px 8px; background: rgba(22, 21, 24, .9); }
 .ed .ed-gizmo .ed-grupo button[aria-pressed="true"] { background: var(--bone); color: var(--ink); }
 
-/* ---------- terreno: plomo y rectitud de los muros + lámina imprimible (dueño, 2026-12-20) ---------- */
-section.ed-lec { min-width: 0; max-width: 100%; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
-.ed-lec-tit { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
-.ed-lec-tol { display: flex; align-items: center; gap: 6px; margin: 8px 0; font-size: .74rem; color: var(--muted); }
-.ed-lec-tol button { min-width: 44px; }
-.ed-lec-est { display: block; flex-basis: 100%; margin: 4px 0 0; font: 400 .72rem var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); white-space: normal; }
-.ed-lec-est.ok, .ed-lec-res.ok { color: #8fd0a5; } .ed-lec-est.fuera, .ed-lec-res.fuera, .ed-lec-d.fuera { color: #e08a7a; }
-.ed-lec-serie { margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
-.ed-lec-serie .ed-lec-st { margin: 0 0 4px; font: 600 .85rem var(--sans); color: var(--bone); }
-.ed-lec-fila { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
-.ed-lec-cab { display: flex; align-items: center; gap: 8px; } .ed-lec-cab .ed-lec-d { margin-left: auto; }
-.ed-lec-pos { display: flex; align-items: center; gap: 4px; font-size: .72rem; color: var(--muted); } .ed .ed-lec-pos input { width: 64px; flex: 0 0 64px; padding-left: 4px; padding-right: 4px; text-align: center; }
-.ed-lec-val { display: flex; gap: 4px; min-width: 0; } .ed .ed-lec-val input { width: auto; flex: 1 1 0; min-width: 0; text-align: center; font-weight: 600; font-size: 1.05rem; padding-left: 2px; padding-right: 2px; }
-.ed .ed-lec-val button { flex: 0 0 52px; padding-left: 6px; padding-right: 6px; } .ed .ed-lec-x { min-width: 44px; padding-left: 6px; padding-right: 6px; } .ed-lec-d { font: .7rem var(--mono); color: var(--muted); min-width: 44px; }
-.ed-lec-add { width: 100%; border-style: dashed; } .ed-lec-res { margin: 6px 0 0; font: .72rem var(--mono); color: var(--muted); }
-.terr-doc { color: #111; background: #fff; padding: 16px; font: 12px/1.4 system-ui, sans-serif; }
-.terr-cab { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 6px; } .terr-cab b { letter-spacing: .3em; }
-.terr-doc h3 { margin: 14px 0 6px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
-.terr-doc h4 { margin: 10px 0 4px; font-size: 13px; } .terr-doc h4 small { font-weight: 400; color: #666; }
-.terr-doc table { border-collapse: collapse; width: 100%; } .terr-doc th, .terr-doc td { border-bottom: 1px solid #ddd; padding: 3px 6px; text-align: left; font-size: 11px; }
-.terr-doc th { color: #666; font-size: 9px; text-transform: uppercase; } .terr-doc .n { text-align: right; font-family: ui-monospace, monospace; }
-.terr-doc .fuera { color: #b3261e; font-weight: 700; } .terr-doc .ok { color: #1b7a43; }
-.terr-muro { break-inside: avoid; margin-bottom: 10px; } .terr-series { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.terr-series p { margin: 2px 0; font: 10px ui-monospace, monospace; } .terr-pie { margin-top: 14px; font-size: 10px; color: #888; }
-@media print {
-  body.ed-imp-terr { display: block; height: auto; overflow: visible; background: #fff; }
-  body.ed-imp-terr > *:not(#dlg-terreno) { display: none !important; }
-  body.ed-imp-terr #dlg-terreno { position: static; display: block; width: auto; max-width: none; border: 0; background: #fff; color: #111; overflow: visible; }
-  body.ed-imp-terr #dlg-terreno .ed-dlg-cab { display: none; }
-  body.ed-imp-terr #dlg-terreno .ed-dlg-cuerpo { overflow: visible; max-height: none; padding: 0; }
-  .terr-doc { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-}
-
 /* ---------- tablet (puntero táctil): objetivos de 44 px, texto de 16 px (no hace zoom en iOS) y paneles que se desplazan solos ---------- */
 @media (pointer: coarse) {
   .ed button { min-height: 44px; padding: 10px 14px; font-size: .84rem; }
