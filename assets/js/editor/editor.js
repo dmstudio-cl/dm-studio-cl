@@ -40,6 +40,7 @@ import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos,
 import { bloqueElemento, nombreElemento, aplicarElemento } from './elemento.js';
 import { cantoGeneral, claveCantoPrecio, textoMm } from './herrajes.js';
 import { planoHTML } from './plano.js';
+import { bloqueLecturas, aplicarLectura, laminaTerrenoHTML } from './murallas.js';
 import { vistaZocaloEsq, extremosZocaloEsq, frentesEsquinero, vuelosEsquinero, puntaLibre } from './esquinero.js';
 import { materialCaraZocalo, fijarCaraZocalo, pinturaZocalo, esCholguanZocalo, CARAS_ZOCALO, CARAS_ZOCALO_L, NOMBRES_ZOCALO } from './zocalo.js';
 import { SOLUCIONES, ORDEN_SOLUCIONES, ORDEN_AEREO, geoEsquinero, nuevoEsquinero, medidasSugeridas, luzRincon, cajonSpaceCorner, hojasEditables, bandejaGiratoria, holgurasBandeja, partesInterior, repisasL, repisasTrap, PASA_BANDEJA, tapasFijas } from './esquinero.js';
@@ -3587,6 +3588,7 @@ function props() {
       ${w.tramo != null ? '<p class="ed-ayuda">Muro suelto: arrastra sus puntas en Planta; si acercas una a la punta de otro muro, se pegan (y si es el extremo del contorno, se une a él).</p>' : ''}
       ${w.oculto ? '<p class="ed-ayuda">Muro eliminado: no se dibuja ni lo ve el cliente. Queda punteado en Planta para poder restaurarlo.</p>' : ''}
       <p class="ed-ayuda">Cambiar el largo corre los muros que siguen y mantiene la escuadra. El cliente ve los muros, pero no las etiquetas.</p>
+      ${w.oculto ? '' : bloqueLecturas(w, metaMuroLeer(modelo.espacio, w.i))}
       ${w.oculto ? '' : bloqueZonasMuro(w)}</div>`;
     return;
   }
@@ -4333,6 +4335,11 @@ function aplicarCampo(m, k, v, s = {}) {
 }
 
 function alCambiarPanel(e) {
+  if (sel?.tipo === 'muro' && (e.target.dataset?.lecP !== undefined || e.target.dataset?.lecV !== undefined)) { // plomo y rectitud (murallas.js)
+    const i = sel.i, p = e.target.dataset.lecP !== undefined;
+    cambiar((d) => aplicarLectura(metaMuro(d.espacio, i), murosDe(d.espacio)[i] || {}, { campo: p ? 'p' : 'v', clave: p ? e.target.dataset.lecP : e.target.dataset.lecV, valor: e.target.value }));
+    return;
+  }
   const pk = e.target.dataset?.pk;
   if (pk && sel) {
     const pl = leerPlantilla(modulo(sel.m)); if (!pl) return;
@@ -4420,6 +4427,14 @@ function alCambiarPanel(e) {
 
 // Botones del panel
 function alClicPanel(e) {
+  const lec = e.target.closest('[data-lec]'); // plomo y rectitud (murallas.js)
+  if (lec && sel?.tipo === 'muro') {
+    const i = sel.i;
+    if (lec.dataset.lec === 'lamina') { abrirTerreno(); return; }
+    if (lec.dataset.lec === 'borrar' && !confirm('¿Borrar las lecturas de este muro?')) return;
+    cambiar((d) => aplicarLectura(metaMuro(d.espacio, i), murosDe(d.espacio)[i] || {}, { clic: lec.dataset.lec }));
+    return;
+  }
   const canto = e.target.closest('[data-elc]'); // color de un canto, desde la sección «Elemento»
   if (canto && sel?.m) { elegirMaterialPieza(e, modulo(sel.m), canto.dataset.elc); return; }
   const b = e.target.closest('[data-a]'); if (!b || !sel) return;
@@ -4833,6 +4848,8 @@ $('#der-ancho').addEventListener('keydown', (e) => {
 try { const w = +localStorage.getItem('dm-editor-der'); if (w) ponerAnchoDer(w); } catch (e) {}
 // Columnas plegables (dueño, 2026-12-09): el ancho del panel es la suma de sus columnas (abiertas 260, cerradas 38) y las
 // columnas se reordenan arrastrando su título; el orden queda en este navegador («↺» vuelve al de partida)
+// Tablet (dueño, 2026-12-20): el dibujo manda; las columnas de la izquierda parten cerradas salvo Capas y el panel se limita al 36 % de la pantalla
+const TABLET = matchMedia('(pointer: coarse)').matches && innerWidth <= 1500; // tablet: puntero táctil y pantalla de hasta 1500 px
 const izqEl = $('.ed-izq'), secciones = () => [...izqEl.querySelectorAll(':scope > .ed-sec')], ORDEN_PARTIDA = secciones().map((d) => d.dataset.sec);
 let izqTimer = 0;
 const ANCHO_SEC = 260, anchoSec = (d) => Math.round(+d.dataset.w || ANCHO_SEC);
@@ -4844,7 +4861,7 @@ function ponerAnchoSec(d, px, guardar = false) {
 function anchoIzq() {
   const main = $('.ed-main'); if (main.classList.contains('izq-cerrado')) return;
   const w = 34 + secciones().filter((d) => !d.hidden).reduce((t, d) => t + (d.open ? anchoSec(d) + 6 : 38), 0);
-  main.style.setProperty('--izq', `${Math.min(w, Math.round(innerWidth * .65))}px`);
+  main.style.setProperty('--izq', `${Math.min(w, Math.round(innerWidth * (TABLET ? .36 : .65)))}px`);
   clearTimeout(izqTimer); izqTimer = setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 260); // el dibujo toma el espacio nuevo
 }
 function ponerOrden(lista) {
@@ -4856,7 +4873,7 @@ const guardarOrden = () => { try { localStorage.setItem('dm-editor-izq-orden', J
 let arrastrada = null;
 const limpiarDestino = () => secciones().forEach((d) => d.classList.remove('destino-antes', 'destino-despues'));
 for (const d of secciones()) {
-  try { const v = localStorage.getItem(`dm-editor-sec:${d.dataset.sec}`); if (v) d.open = v === '1'; const w = +localStorage.getItem(`dm-editor-secw:${d.dataset.sec}`); if (w) { d.dataset.w = String(w); d.style.setProperty('--w', `${w}px`); } } catch (e) {}
+  try { const v = localStorage.getItem(`dm-editor-sec:${d.dataset.sec}`); if (v) d.open = v === '1'; else if (TABLET && !['capas', 'elemento'].includes(d.dataset.sec)) d.open = false; const w = +localStorage.getItem(`dm-editor-secw:${d.dataset.sec}`); if (w) { d.dataset.w = String(w); d.style.setProperty('--w', `${w}px`); } } catch (e) {}
   const asa = document.createElement('span'); asa.className = 'ed-sec-asa'; asa.tabIndex = 0; asa.setAttribute('role', 'separator'); asa.setAttribute('aria-orientation', 'vertical');
   asa.title = 'Arrastra para ensanchar o angostar esta columna · doble clic: ancho de partida'; d.after(asa); d.asa = asa;
   asa.addEventListener('pointerdown', (e) => {
@@ -4906,6 +4923,7 @@ $('.ed-acciones').addEventListener('click', (e) => {
   if (a === 'respaldos') abrirRespaldos();
   if (a === 'despiece') abrirDespiece();
   if (a === 'plano') abrirPlano();
+  if (a === 'terreno') abrirTerreno();
   if (a === 'nuevo' && confirm('¿Empezar un modelo vacío? El actual se puede recuperar con Deshacer o en «Respaldos».') && (respaldar(proyActual?.id, JSON.parse(JSON.stringify(modelo)), 'antes de «Nuevo»'), true)) { cambiar((d) => { d.modulos = []; d.nombre = 'Nuevo modelo'; }); sel = null; setVista('frente'); setHerr('dibujar'); }
   if (a === 'exportar') exportar();
   if (a === 'importar') $('#archivo').click();
@@ -4940,6 +4958,25 @@ function imprimirPlano() {
     .plano-svg .cota line { stroke: #b4322e; stroke-width: .4; } .plano-svg .cota text { font: 3.6px system-ui, sans-serif; fill: #b4322e; }
   </style></head><body>${doc}</body></html>`);
   w.document.close(); w.focus(); setTimeout(() => w.print(), 400);
+}
+// Ventana «Lámina de terreno»: medidas de muebles y muros con las lecturas de plomo y rectitud, para guardar como PDF
+function abrirTerreno() {
+  let dlg = $('#dlg-terreno');
+  if (!dlg) {
+    dlg = document.createElement('dialog'); dlg.className = 'ed-dlg ed-dlg-ancho'; dlg.id = 'dlg-terreno';
+    dlg.innerHTML = '<div class="ed-dlg-cab"><h2>Lámina de terreno</h2><div class="ed-dlg-acc"><button class="ed-primario" data-terreno-print>Imprimir / guardar PDF</button><button data-cerrar aria-label="Cerrar">✕</button></div></div><div class="ed-dlg-cuerpo"></div>';
+    dlg.addEventListener('click', (e) => {
+      if (e.target.closest('[data-cerrar]')) dlg.close();
+      if (e.target.closest('[data-terreno-print]')) {
+        document.body.classList.add('ed-imp-terr');
+        const fin = () => { document.body.classList.remove('ed-imp-terr'); window.removeEventListener('afterprint', fin); };
+        window.addEventListener('afterprint', fin); window.print();
+      }
+    });
+    document.body.append(dlg);
+  }
+  dlg.querySelector('.ed-dlg-cuerpo').innerHTML = laminaTerrenoHTML(modelo, murosDe(modelo.espacio), (i) => metaMuroLeer(modelo.espacio, i), { titulo: proyActual?.raw?.titulo ? `Lámina de terreno · ${proyActual.raw.titulo}` : 'Lámina de terreno' });
+  dlg.showModal();
 }
 // Ventana «Lista de materiales»: lo que se publica con el proyecto y con lo que el Worker calcula el precio
 function abrirDespiece() {
