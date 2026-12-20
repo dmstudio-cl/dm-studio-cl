@@ -450,6 +450,7 @@ export function crearPlanta(ctx) {
     inp.className = 'ed-cota-input' + (k === 'etiqueta' ? ' texto' : '');
     inp.value = valor;
     inp.placeholder = k === 'etiqueta' ? 'Ej: Tabique, Ladrillo princesa' : '';
+    if (k !== 'etiqueta') { inp.inputMode = 'decimal'; inp.enterKeyHint = 'done'; } // teclado numérico en la tablet
     const r = t.getBoundingClientRect(), L = ctx.lienzo.getBoundingClientRect();
     inp.style.left = `${r.left - L.left + r.width / 2}px`; inp.style.top = `${r.top - L.top + r.height / 2}px`;
     ctx.lienzo.append(inp); inp.focus(); inp.select();

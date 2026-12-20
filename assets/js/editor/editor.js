@@ -2702,6 +2702,7 @@ function editarCota(t) {
   inp.className = 'ed-cota-input';
   inp.value = k === 'cel' ? `${cm(c.w)} × ${cm(c.h)}` : cm(valor);
   inp.setAttribute('aria-label', 'Medida en cm');
+  inp.inputMode = 'decimal'; inp.enterKeyHint = 'done'; // teclado numérico en la tablet
   const r = t.getBoundingClientRect(), L = lienzo.getBoundingClientRect();
   inp.style.left = `${r.left - L.left + r.width / 2}px`; inp.style.top = `${r.top - L.top + r.height / 2}px`;
   lienzo.append(inp);

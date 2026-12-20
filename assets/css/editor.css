@@ -768,3 +768,11 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 /* Pellizco: el navegador no debe hacer zoom ni scroll sobre el dibujo (lo maneja editor.js); abajo de 1000 px el dibujo va arriba de un panel que sí se desplaza */
 @media (pointer: coarse) and (min-width: 1001px) { .ed-lienzo, .ed-lienzo .c3, .ed-lienzo .ed-escena { touch-action: none; } }
 @media (pointer: coarse) and (max-width: 1000px) { .ed-lienzo, .ed-lienzo .c3 { touch-action: pan-y; } .ed-lienzo .ed-plano { touch-action: none; } }
+
+/* Cotas editables con el dedo (dueño, 2026-12-20): el texto mide ~14 px; un trazo transparente ancho agranda el área que responde al toque */
+@media (pointer: coarse) {
+  .ed-plano [data-cota], .ed-plano [data-pcota] { stroke: transparent; stroke-width: 26px; stroke-linejoin: round; paint-order: stroke; cursor: pointer; }
+  .ed-plano .cota text.editable:hover { stroke: transparent; text-decoration: none; } /* en táctil :hover queda pegado tras el toque */
+  .ed-plano [data-pcota="etiqueta"] { stroke-width: 20px; }
+  .ed-cota-input { font-size: 16px; min-height: 44px; min-width: 96px; }
+}
