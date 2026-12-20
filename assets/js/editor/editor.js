@@ -2702,7 +2702,6 @@ function editarCota(t) {
   inp.className = 'ed-cota-input';
   inp.value = k === 'cel' ? `${cm(c.w)} × ${cm(c.h)}` : cm(valor);
   inp.setAttribute('aria-label', 'Medida en cm');
-  inp.inputMode = 'decimal'; inp.enterKeyHint = 'done'; // teclado numérico en la tablet
   const r = t.getBoundingClientRect(), L = lienzo.getBoundingClientRect();
   inp.style.left = `${r.left - L.left + r.width / 2}px`; inp.style.top = `${r.top - L.top + r.height / 2}px`;
   lienzo.append(inp);
@@ -4834,8 +4833,6 @@ $('#der-ancho').addEventListener('keydown', (e) => {
 try { const w = +localStorage.getItem('dm-editor-der'); if (w) ponerAnchoDer(w); } catch (e) {}
 // Columnas plegables (dueño, 2026-12-09): el ancho del panel es la suma de sus columnas (abiertas 260, cerradas 38) y las
 // columnas se reordenan arrastrando su título; el orden queda en este navegador («↺» vuelve al de partida)
-// Tablet (dueño, 2026-12-20): el dibujo manda; las columnas de la izquierda parten cerradas salvo Capas y el panel se limita al 36 % de la pantalla
-const TABLET = matchMedia('(pointer: coarse)').matches && innerWidth <= 1500; // tablet: puntero táctil y pantalla de hasta 1500 px
 const izqEl = $('.ed-izq'), secciones = () => [...izqEl.querySelectorAll(':scope > .ed-sec')], ORDEN_PARTIDA = secciones().map((d) => d.dataset.sec);
 let izqTimer = 0;
 const ANCHO_SEC = 260, anchoSec = (d) => Math.round(+d.dataset.w || ANCHO_SEC);
@@ -4847,7 +4844,7 @@ function ponerAnchoSec(d, px, guardar = false) {
 function anchoIzq() {
   const main = $('.ed-main'); if (main.classList.contains('izq-cerrado')) return;
   const w = 34 + secciones().filter((d) => !d.hidden).reduce((t, d) => t + (d.open ? anchoSec(d) + 6 : 38), 0);
-  main.style.setProperty('--izq', `${Math.min(w, Math.round(innerWidth * (TABLET ? .36 : .65)))}px`);
+  main.style.setProperty('--izq', `${Math.min(w, Math.round(innerWidth * .65))}px`);
   clearTimeout(izqTimer); izqTimer = setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 260); // el dibujo toma el espacio nuevo
 }
 function ponerOrden(lista) {
@@ -4859,7 +4856,7 @@ const guardarOrden = () => { try { localStorage.setItem('dm-editor-izq-orden', J
 let arrastrada = null;
 const limpiarDestino = () => secciones().forEach((d) => d.classList.remove('destino-antes', 'destino-despues'));
 for (const d of secciones()) {
-  try { const v = localStorage.getItem(`dm-editor-sec:${d.dataset.sec}`); if (v) d.open = v === '1'; else if (TABLET && !['capas', 'elemento'].includes(d.dataset.sec)) d.open = false; const w = +localStorage.getItem(`dm-editor-secw:${d.dataset.sec}`); if (w) { d.dataset.w = String(w); d.style.setProperty('--w', `${w}px`); } } catch (e) {}
+  try { const v = localStorage.getItem(`dm-editor-sec:${d.dataset.sec}`); if (v) d.open = v === '1'; const w = +localStorage.getItem(`dm-editor-secw:${d.dataset.sec}`); if (w) { d.dataset.w = String(w); d.style.setProperty('--w', `${w}px`); } } catch (e) {}
   const asa = document.createElement('span'); asa.className = 'ed-sec-asa'; asa.tabIndex = 0; asa.setAttribute('role', 'separator'); asa.setAttribute('aria-orientation', 'vertical');
   asa.title = 'Arrastra para ensanchar o angostar esta columna · doble clic: ancho de partida'; d.after(asa); d.asa = asa;
   asa.addEventListener('pointerdown', (e) => {
@@ -5196,47 +5193,6 @@ lienzo.addEventListener('wheel', (e) => {
   if (antes) { const d = mundo2d(px, py), pv = pan2d[vista]; pv[0] += antes[0] - d[0]; pv[1] += antes[1] - d[1]; encuadrar(true); } // el punto bajo el cursor queda quieto
   dibujarPlano();
 }, { passive: false });
-// Pellizco con 2 dedos (dueño, 2026-12-20; en la tablet no había zoom táctil): acerca y aleja en 3D, Planta, Frente y Abajo, y en los planos 2D
-// además mueve la vista con el centro de los dedos. Si el primer dedo ya había empezado a mover o dibujar algo, se deshace ese gesto: era el pellizco.
-const toques = new Map(); let pellizco = null, pellizcoRaf = 0, snapToque = null;
-const ignorarToques = new Set(); // dedos de un pellizco ya hecho: sus eventos no llegan a los planos hasta que se sueltan
-const centroToques = () => { const t = [...toques.values()].slice(0, 2), r = lienzo.getBoundingClientRect(); return { x: (t[0].x + t[1].x) / 2 - r.left, y: (t[0].y + t[1].y) / 2 - r.top, d: Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) || 1 }; };
-function deshacerGestoTactil() {
-  if (snapToque !== null && JSON.stringify(modelo) !== snapToque) { modelo = JSON.parse(snapToque); validarSel(); }
-  planta.cancelar(); gesto = null; gInf = null; // el medio dibujado (huincha) también se suelta
-}
-function pintarPellizco() {
-  pellizcoRaf = 0; if (!pellizco || toques.size < 2) return;
-  const c = centroToques(), ve = vista;
-  zoom = Math.max(.3, Math.min(6, pellizco.zoom0 * c.d / pellizco.d0));
-  encuadrar(true);
-  if (pellizco.antes && pan2d[ve]) { const d = mundo2d(c.x, c.y), pv = pan2d[ve]; pv[0] += pellizco.antes[0] - d[0]; pv[1] += pellizco.antes[1] - d[1]; encuadrar(true); } // el punto entre los dedos los sigue
-  dibujarPlano();
-}
-lienzo.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'touch') return;
-  if (ignorarToques.has(e.pointerId)) { e.stopPropagation(); return; }
-  toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (toques.size === 1) { snapToque = (vista !== '3d' && !e.target.closest?.('button, input, select, textarea, [data-cota]')) ? JSON.stringify(modelo) : null; return; }
-  if (toques.size !== 2 || e.target.closest?.('button, input, select, textarea')) return;
-  const c = centroToques();
-  if (vista !== '3d') { deshacerGestoTactil(); for (const id of toques.keys()) ignorarToques.add(id); e.stopPropagation(); render({ panel: false }); }
-  pellizco = { d0: c.d, zoom0: zoom, antes: pan2d[vista] ? mundo2d(c.x, c.y) : null };
-}, true);
-lienzo.addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'touch') return;
-  if (toques.has(e.pointerId)) toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (vista !== '3d' && ignorarToques.has(e.pointerId)) e.stopPropagation(); // en 2D los planos no ven los dedos del pellizco
-  if (pellizco && toques.size >= 2 && !pellizcoRaf) pellizcoRaf = requestAnimationFrame(pintarPellizco);
-}, true);
-const soltarToque = (e) => {
-  if (e.pointerType !== 'touch') return;
-  toques.delete(e.pointerId);
-  if (ignorarToques.has(e.pointerId)) { e.stopPropagation(); ignorarToques.delete(e.pointerId); }
-  if (toques.size < 2) pellizco = null;
-  if (!toques.size) snapToque = null;
-};
-lienzo.addEventListener('pointerup', soltarToque, true); lienzo.addEventListener('pointercancel', soltarToque, true);
 // ===================== mover la vista en Planta y Frente (dueño, 2026-11-27) =====================
 // Clic derecho (o la rueda apretada) y arrastrar, o Espacio + arrastrar, desplaza la vista; las flechas en pantalla
 // hacen lo mismo (para quien no usa atajos) y ● vuelve a encuadrar. La rueda acerca hacia el cursor.
@@ -5540,10 +5496,3 @@ async function revisarVersion() {
 }
 setInterval(revisarVersion, 3 * 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarVersion(); });
-
-// El plano 2D es el editor principal (dueño, 2026-12-20): se abre en Planta (muros y ubicación de los muebles) y el 3D queda en su botón para ver
-// el modelo y sus funciones. «?vista=3d» o «?vista=frente» en la dirección abre en esa vista. Un proyecto vacío sigue abriendo en Frente para dibujar.
-{
-  const v0 = (location.search.match(/[?&]vista=(3d|frente|planta)/) || [])[1] || 'planta';
-  if (vista !== v0 && !(modelo.modulos.length === 0 && vista === 'frente')) setVista(v0);
-}

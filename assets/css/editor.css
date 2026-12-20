@@ -751,28 +751,3 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-gizmo .ed-grupo { flex-direction: column; width: 100%; }
 .ed .ed-gizmo .ed-grupo button { padding: 6px 8px; background: rgba(22, 21, 24, .9); }
 .ed .ed-gizmo .ed-grupo button[aria-pressed="true"] { background: var(--bone); color: var(--ink); }
-
-/* ---------- tablet (puntero táctil): objetivos de 44 px, texto de 16 px (no hace zoom en iOS) y paneles que se desplazan solos ---------- */
-@media (pointer: coarse) {
-  .ed button { min-height: 44px; padding: 10px 14px; font-size: .84rem; }
-  .ed input[type="number"], .ed input[type="text"], .ed select { min-height: 44px; font-size: 16px; }
-  .ed input[type="checkbox"] { width: 22px; height: 22px; }
-  .ed-top { gap: 8px; } .ed-grupo { flex-wrap: wrap; }
-  .ed-campos { gap: 10px; }
-  .ed-tabs button { min-height: 46px; }
-  .ed-panel { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-  .ed-sec > summary { min-height: 44px; display: flex; align-items: center; }
-}
-@media (pointer: coarse) and (min-width: 1001px) and (max-width: 1500px) { .ed-main { --izq: 230px; --der: 340px; } }
-
-/* Pellizco: el navegador no debe hacer zoom ni scroll sobre el dibujo (lo maneja editor.js); abajo de 1000 px el dibujo va arriba de un panel que sí se desplaza */
-@media (pointer: coarse) and (min-width: 1001px) { .ed-lienzo, .ed-lienzo .c3, .ed-lienzo .ed-escena { touch-action: none; } }
-@media (pointer: coarse) and (max-width: 1000px) { .ed-lienzo, .ed-lienzo .c3 { touch-action: pan-y; } .ed-lienzo .ed-plano { touch-action: none; } }
-
-/* Cotas editables con el dedo (dueño, 2026-12-20): el texto mide ~14 px; un trazo transparente ancho agranda el área que responde al toque */
-@media (pointer: coarse) {
-  .ed-plano [data-cota], .ed-plano [data-pcota] { stroke: transparent; stroke-width: 26px; stroke-linejoin: round; paint-order: stroke; cursor: pointer; }
-  .ed-plano .cota text.editable:hover { stroke: transparent; text-decoration: none; } /* en táctil :hover queda pegado tras el toque */
-  .ed-plano [data-pcota="etiqueta"] { stroke-width: 20px; }
-  .ed-cota-input { font-size: 16px; min-height: 44px; min-width: 96px; }
-}

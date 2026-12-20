@@ -425,7 +425,3 @@ Ver `contexto/decisiones.md` («Flujo editor → estudio → cliente»): el edit
 - Melamina 15-18 mm: como un costado, **sobre la base y por dentro de los costados** (en aéreos y torres, entre base y techo). Base, techo y costados llegan hasta el muro. **Sin tapacanto** de partida. Vale para todos los muebles (`traseraDentro` en `modelo.js`).
 - Esquinero con un lado de cholguán y otro de melamina: la melamina llega al borde de la base para que el cholguán se apoye en ella. Con melamina en los 2 lados, la del lado 1 llega al rincón y la del lado 2 topa contra ella.
 - Sin cambios: la isla (trasera a la vista) y los costados alargados hacia atrás. Una trasera que «baja» hasta el piso tapa la base por detrás (base 1,5 cm menos).
-
-## Editor en tablet (dueño, 2026-12-20)
-- **Tablet** (puntero táctil y pantalla de hasta 1500 px, `TABLET` en `editor.js`): columnas de la izquierda cerradas salvo Capas (si el usuario no guardó otra cosa), panel izquierdo de hasta el 36 % del ancho, objetivos táctiles de 44 px y texto de campos de 16 px (`@media (pointer: coarse)` en `editor.css`).
-- La lámina de terreno (plomo y rectitud de muros, PDF) se probó y el dueño pidió quitarla el mismo día.
