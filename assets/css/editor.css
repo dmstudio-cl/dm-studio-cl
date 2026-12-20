@@ -764,3 +764,7 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
   .ed-sec > summary { min-height: 44px; display: flex; align-items: center; }
 }
 @media (pointer: coarse) and (min-width: 1001px) and (max-width: 1500px) { .ed-main { --izq: 230px; --der: 340px; } }
+
+/* Pellizco: el navegador no debe hacer zoom ni scroll sobre el dibujo (lo maneja editor.js); abajo de 1000 px el dibujo va arriba de un panel que sí se desplaza */
+@media (pointer: coarse) and (min-width: 1001px) { .ed-lienzo, .ed-lienzo .c3, .ed-lienzo .ed-escena { touch-action: none; } }
+@media (pointer: coarse) and (max-width: 1000px) { .ed-lienzo, .ed-lienzo .c3 { touch-action: pan-y; } .ed-lienzo .ed-plano { touch-action: none; } }

@@ -5195,6 +5195,47 @@ lienzo.addEventListener('wheel', (e) => {
   if (antes) { const d = mundo2d(px, py), pv = pan2d[vista]; pv[0] += antes[0] - d[0]; pv[1] += antes[1] - d[1]; encuadrar(true); } // el punto bajo el cursor queda quieto
   dibujarPlano();
 }, { passive: false });
+// Pellizco con 2 dedos (dueño, 2026-12-20; en la tablet no había zoom táctil): acerca y aleja en 3D, Planta, Frente y Abajo, y en los planos 2D
+// además mueve la vista con el centro de los dedos. Si el primer dedo ya había empezado a mover o dibujar algo, se deshace ese gesto: era el pellizco.
+const toques = new Map(); let pellizco = null, pellizcoRaf = 0, snapToque = null;
+const ignorarToques = new Set(); // dedos de un pellizco ya hecho: sus eventos no llegan a los planos hasta que se sueltan
+const centroToques = () => { const t = [...toques.values()].slice(0, 2), r = lienzo.getBoundingClientRect(); return { x: (t[0].x + t[1].x) / 2 - r.left, y: (t[0].y + t[1].y) / 2 - r.top, d: Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) || 1 }; };
+function deshacerGestoTactil() {
+  if (snapToque !== null && JSON.stringify(modelo) !== snapToque) { modelo = JSON.parse(snapToque); validarSel(); }
+  planta.cancelar(); gesto = null; gInf = null; // el medio dibujado (huincha) también se suelta
+}
+function pintarPellizco() {
+  pellizcoRaf = 0; if (!pellizco || toques.size < 2) return;
+  const c = centroToques(), ve = vista;
+  zoom = Math.max(.3, Math.min(6, pellizco.zoom0 * c.d / pellizco.d0));
+  encuadrar(true);
+  if (pellizco.antes && pan2d[ve]) { const d = mundo2d(c.x, c.y), pv = pan2d[ve]; pv[0] += pellizco.antes[0] - d[0]; pv[1] += pellizco.antes[1] - d[1]; encuadrar(true); } // el punto entre los dedos los sigue
+  dibujarPlano();
+}
+lienzo.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  if (ignorarToques.has(e.pointerId)) { e.stopPropagation(); return; }
+  toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (toques.size === 1) { snapToque = (vista !== '3d' && !e.target.closest?.('button, input, select, textarea, [data-cota]')) ? JSON.stringify(modelo) : null; return; }
+  if (toques.size !== 2 || e.target.closest?.('button, input, select, textarea')) return;
+  const c = centroToques();
+  if (vista !== '3d') { deshacerGestoTactil(); for (const id of toques.keys()) ignorarToques.add(id); e.stopPropagation(); render({ panel: false }); }
+  pellizco = { d0: c.d, zoom0: zoom, antes: pan2d[vista] ? mundo2d(c.x, c.y) : null };
+}, true);
+lienzo.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'touch') return;
+  if (toques.has(e.pointerId)) toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (vista !== '3d' && ignorarToques.has(e.pointerId)) e.stopPropagation(); // en 2D los planos no ven los dedos del pellizco
+  if (pellizco && toques.size >= 2 && !pellizcoRaf) pellizcoRaf = requestAnimationFrame(pintarPellizco);
+}, true);
+const soltarToque = (e) => {
+  if (e.pointerType !== 'touch') return;
+  toques.delete(e.pointerId);
+  if (ignorarToques.has(e.pointerId)) { e.stopPropagation(); ignorarToques.delete(e.pointerId); }
+  if (toques.size < 2) pellizco = null;
+  if (!toques.size) snapToque = null;
+};
+lienzo.addEventListener('pointerup', soltarToque, true); lienzo.addEventListener('pointercancel', soltarToque, true);
 // ===================== mover la vista en Planta y Frente (dueño, 2026-11-27) =====================
 // Clic derecho (o la rueda apretada) y arrastrar, o Espacio + arrastrar, desplaza la vista; las flechas en pantalla
 // hacen lo mismo (para quien no usa atajos) y ● vuelve a encuadrar. La rueda acerca hacia el cursor.
