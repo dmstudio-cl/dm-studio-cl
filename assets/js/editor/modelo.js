@@ -1039,6 +1039,61 @@ export function vanosDe(w) {
   });
 }
 
+// Huecos que parten el muro a ras de piso: una ventana que va encima de una puerta (u otro hueco) no lo parte otra vez,
+// queda «sobre» el de abajo y lo acompaña al moverlo. Primero mandan las puertas y después el hueco más bajo.
+const SOLAPE = 2; // cm: hasta ahí son dos huecos vecinos; más, uno está encima del otro
+function huecosDelMuro(w) {
+  const V = vanosDe(w), base = [], encima = [], puerta = (v) => (VANOS[v.tipo].puerta ? 0 : 1);
+  for (const v of [...V].sort((a, b) => puerta(a) - puerta(b) || a.antepecho - b.antepecho || b.ancho - a.ancho)) {
+    const bajo = base.find((o) => Math.min(o.desde + o.ancho, v.desde + v.ancho) - Math.max(o.desde, v.desde) > SOLAPE);
+    if (bajo) encima.push({ v, bajo: bajo.id }); else base.push(v);
+  }
+  return { base: base.sort((a, b) => a.desde - b.desde), encima };
+}
+// Paños de un muro entre sus puertas, ventanas y vanos: [{ d0, d1, vano, id }] medidos desde el extremo izquierdo (mirado
+// desde adentro); vano = '' donde hay muro, o el tipo de hueco que ocupa ese paño.
+export function tramosMuro(w) {
+  const out = []; let x = 0;
+  for (const v of huecosDelMuro(w).base) {
+    const d0 = v.desde - x >= .5 ? v.desde : x, d1 = v.desde + v.ancho;
+    if (d0 > x) out.push({ d0: x, d1: d0, vano: '', id: '' });
+    out.push({ d0, d1, vano: VANOS[v.tipo].puerta ? 'puerta' : v.tipo === 'vano' ? 'vano' : 'ventana', id: v.id });
+    x = d1;
+  }
+  if (w.largo - x >= .5) out.push({ d0: x, d1: w.largo, vano: '', id: '' });
+  return out;
+}
+
+// Escribir la medida del paño j del muro i (dueño, 2026-12-21). El largo del muro no cambia: si el paño es un hueco,
+// cambia su ancho (parte en el mismo lugar); si es muro, se corre el hueco que viene después (en el último paño, el de
+// antes). Lo que va encima de ese hueco se mueve con él. Devuelve '' si quedó hecho, o por qué no se puede.
+export function cambiarTramo(esp, i, j, valor) {
+  const w = muros(esp).find((x) => x.i === i), T = w ? tramosMuro(w) : [], t = T[j]; if (!t) return 'Ese paño ya no existe.';
+  const { base, encima } = huecosDelMuro(w), L = w.largo, r = (v) => Math.round(v * 10) / 10, de = (q) => q && base.find((x) => x.id === q.id);
+  let v, desde, ancho;
+  if (t.vano) {
+    v = de(t); desde = v.desde; ancho = valor;
+    if (ancho < 10) return 'Una puerta, ventana o vano mide al menos 10 cm.';
+  } else {
+    if (valor < 0) return 'La medida no puede ser negativa.';
+    v = de(T[j + 1]);
+    if (v) { desde = t.d0 + valor; ancho = v.ancho; }
+    else { v = de(T[j - 1]); if (!v) return 'Este muro no tiene huecos: cambia su largo total.'; ancho = v.ancho; desde = L - valor - ancho; }
+  }
+  if (desde < -.05 || desde + ancho > L + .05) return `No cabe: el muro mide ${r(L)} cm.`;
+  const pisa = (o, a, b) => a < o.desde + o.ancho - .05 && b > o.desde + .05;
+  if (base.some((o) => o.id !== v.id && pisa(o, desde, desde + ancho) && !pisa(o, v.desde, v.desde + v.ancho))) return 'No cabe: se montaría sobre otra puerta o ventana de este muro.';
+  const lista = metaMuro(esp, i).vanos || [], raw = (id) => lista.find((x) => x && (x.id || '') === id);
+  if (!raw(v.id)) return 'No encontré ese hueco.';
+  Object.assign(raw(v.id), { desde: r(Math.max(0, desde)), ancho: r(ancho) });
+  for (const e of encima.filter((x) => x.bajo === v.id)) {
+    const q = raw(e.v.id); if (!q) continue;
+    const an = Math.abs(e.v.ancho - v.ancho) <= SOLAPE ? ancho : e.v.ancho; // del mismo ancho: sigue igual de ancho
+    Object.assign(q, { desde: r(Math.max(0, Math.min(L - an, e.v.desde + desde - v.desde))), ancho: r(an) });
+  }
+  return '';
+}
+
 // Distancia desde el punto p, en la dirección dir, hasta la cara interior del muro más cercano.
 export function distanciaAMuro(esp, p, dir) {
   let best = Infinity;

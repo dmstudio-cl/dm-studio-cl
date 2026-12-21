@@ -751,3 +751,15 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-gizmo .ed-grupo { flex-direction: column; width: 100%; }
 .ed .ed-gizmo .ed-grupo button { padding: 6px 8px; background: rgba(22, 21, 24, .9); }
 .ed .ed-gizmo .ed-grupo button[aria-pressed="true"] { background: var(--bone); color: var(--ink); }
+
+/* Cotas de los paños de muro, por fuera y a ras de piso (cotas-muros.js) */
+.ed-cotas-muros { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; z-index: 4; }
+.ed-cotas-muros line { stroke: #ece7dd; stroke-width: 1.2; }
+.ed-cotas-muros line.guia { opacity: .4; stroke-width: 1; }
+.ed-cotas-muros line.total { opacity: .6; }
+.ed-cotas-muros circle { fill: #ece7dd; }
+.ed-cotas-muros text { font: 500 10px var(--mono, ui-monospace, monospace); fill: #ece7dd; paint-order: stroke; stroke: rgba(11, 11, 13, .9); stroke-width: 3px; }
+.ed-cotas-muros text.total { opacity: .7; }
+.ed-cotas-muros text { pointer-events: auto; cursor: text; }
+.ed-cotas-muros text:hover { fill: #fff; stroke: var(--red, #5a0101); opacity: 1; }
+.ed-plano .cota text.pano, #plano .cota text.pano { font-size: 10px; }
