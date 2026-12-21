@@ -15,6 +15,7 @@ import { crearCubo } from './cubo.js';
 import { CAMPOS_TAPA, ponerCampoTapa, resumenPiston } from './pistones.js';
 import { huella, centro, girar, metaMuro, murosContorno, partesCostado, bordesCostado, rectParte, repisaFija, divisionesH, zonasMuro, metaMuroLeer, grosorCostado, traseraMelamina, traseraMelaminaEn, colorCholguan, unionesL, zocaloL, claveDePieza, claveCanto, LADO_CARA, cuerpoDe, nombrePlaca, PLACA, BORDES_CARA, admiteRecorte, margenPieza, recorteDe } from './modelo.js';
 import { iniciarCotas3d, NOMBRE_LADO_COTA } from './cotas3d.js';
+import { iniciarCotasMuros } from './cotas-muros.js';
 import { iniciarExtrusion } from './extruir3d.js';
 import { manejadores } from './manejadores.js';
 import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
@@ -65,6 +66,7 @@ let sel = null;            // { tipo: 'modulo'|'zocalo'|'cuerpo'|'frente'|'tirad
 let vista = '3d';          // '3d' | 'frente' | 'planta'
 let herr = 'sel';          // 'sel' | 'dibujar' | 'div-v' | 'div-h' | 'muros' | 'medir'
 let medF = null, cursorF = null; // huincha en Frente: primer punto y cursor
+let cotasMuros = null; // largo de cada paño de muro, por fuera y a ras de piso (cotas-muros.js)
 let cotas3d = null; // cotas sobre la trasera o placa elegida (cotas3d.js)
 let flechas = null; // flechas de extrusión sobre lo elegido (extruir3d.js)
 let ultimoMuroSel = ''; // muro o suelo elegido (la pestaña Materiales cambia sola a «Muros y suelo»)
@@ -74,7 +76,7 @@ let v34 = null; // vista fija 3/4 del interior de un esquinero: { id, abiertos: 
 let zoom = 1;
 const pan2d = { planta: [0, 0], frente: [0, 0] }; // desplazamiento de la vista en Planta y Frente (cm)
 let pad2d = null; // flechas para mover la vista (se crean más abajo)
-const capas = { zocalo: true, cuerpo: true, frentes: true, tiradores: true, cubierta: true, muros: true, acabados: true, repisas: false, luces: true, noche: false, cliente: true };
+const capas = { zocalo: true, cuerpo: true, frentes: true, tiradores: true, cubierta: true, muros: true, cotas_muros: true, acabados: true, repisas: false, luces: true, noche: false, cliente: true };
 let proyActual = null;     // { id, sha, raw } cuando se edita un proyecto de cliente
 let catalogoCub = [];      // cubiertas (color + material) de la Configuración de precios, como las ve el cliente
 let materialesCub = [];    // materiales de cubierta de la Configuración de precios (reglas físicas: vuelo, largo, lavaplatos bajo cubierta)
@@ -1897,6 +1899,7 @@ function render({ panel = true } = {}) {
   opcionesMuroFrente();
   verBotonSets();
   cotas3d?.pintar();
+  cotasMuros?.pintar();
   flechas?.pintar();
   $('#nombre').value = modelo.nombre || '';
 }
@@ -2863,6 +2866,7 @@ function orientarHacia(n) { // gira la cámara para que la normal n apunte hacia
   }
   st.set(rx0, ry0); st.view(-16, mejor);
 }
+cotasMuros = iniciarCotasMuros({ st, lienzo, escribir: (i, j, v) => planta.escribirCota(i, j, v), leer: () => (vista === '3d' && capas.muros && capas.cotas_muros && !aislado && !v34 ? modelo.espacio : null) });
 cotas3d = iniciarCotas3d({ secciones: cotasSeccion, st, lienzo, leer: placaElegida, escribir: escribirRecorte });
 flechas = iniciarExtrusion({ st, lienzo, aPantalla, leer: manejadoresSel, foto: () => JSON.stringify(modelo), mover: extruirMover, soltar: extruirSoltar });
 let extr = null;
@@ -5378,6 +5382,7 @@ const referencias = crearReferencias({
 });
 
 const planta = crearPlanta({
+  cotasMuros: () => capas.cotas_muros,
   modelo: () => modelo, sel: () => sel, setSel: (s) => { sel = s; },
   cambiar, registrar, render, aviso, herr: () => herr, setHerr, vista: () => vista,
   escala: () => ({ s: st.scale, c: st.center, Wp: lienzo.clientWidth, Hp: lienzo.clientHeight }),

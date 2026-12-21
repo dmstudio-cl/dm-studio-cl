@@ -1,7 +1,7 @@
 // Vista Planta del editor: dibujar los muros del espacio, etiquetarlos y ubicar los muebles
 // (mover, girar) con cotas de distancia a los muros. Coordenadas en cm: x a lo largo del muro
 // principal, z hacia la habitación. En pantalla, z crece hacia abajo (el muro del fondo queda arriba).
-import { muros, huella, centro, distancias, rotarEnCentro, nuevoModulo, ejeMuro, vanosDe, VANOS, artefactosDe, girar, metaMuro, murosContorno, uid, moverArtefacto, centroArtefacto, distanciasArtefacto } from './modelo.js';
+import { muros, huella, centro, distancias, rotarEnCentro, nuevoModulo, ejeMuro, vanosDe, VANOS, artefactosDe, girar, metaMuro, murosContorno, uid, moverArtefacto, centroArtefacto, distanciasArtefacto, tramosMuro, cambiarTramo } from './modelo.js';
 import { ARTEFACTOS } from './artefactos.js';
 import { solDeMuro } from '../css3d/lamina.js';
 import { OBJETOS } from './objetos.js';
@@ -112,6 +112,17 @@ export function crearPlanta(ctx) {
       el('text', { x: M.X(mx + w.n[0] * 6 / M.s * 2), y: M.Y(mz + w.n[1] * 6 / M.s * 2) + 4, 'text-anchor': 'middle', class: 'editable', 'data-pcota': 'largo', 'data-i': w.i }, cg).textContent = `${cm(w.largo)} cm`;
       const lx = (w.a[0] + w.b[0]) / 2 - w.n[0] * (w.espesor + 14 / M.s), lz = (w.a[1] + w.b[1]) / 2 - w.n[1] * (w.espesor + 14 / M.s);
       el('text', { x: M.X(lx), y: M.Y(lz) + 4, 'text-anchor': 'middle', class: `editable etiqueta${w.etiqueta ? '' : ' vacia'}`, 'data-pcota': 'etiqueta', 'data-i': w.i }, cg).textContent = w.etiqueta || `+ etiqueta muro ${w.i + 1}`;
+      // paños entre puertas y ventanas, más afuera que la etiqueta
+      const tramos = tramosMuro(w);
+      if (tramos.length < 2 || ctx.cotasMuros?.() === false) continue;
+      const E = ejeMuro(w), lejos = w.espesor + 36 / M.s;
+      const p = (d, f) => [M.X(E.O[0] + E.u[0] * d - w.n[0] * f), M.Y(E.O[1] + E.u[1] * d - w.n[1] * f)];
+      for (const [j, t] of tramos.entries()) {
+        const [x1, y1] = p(t.d0, lejos), [x2, y2] = p(t.d1, lejos), [tx, ty] = p((t.d0 + t.d1) / 2, lejos + 10 / M.s);
+        el('line', { x1, y1, x2, y2 }, cg); el('circle', { cx: x1, cy: y1, r: 2.5 }, cg); el('circle', { cx: x2, cy: y2, r: 2.5 }, cg);
+        const texto = [`${cm(t.d1 - t.d0)}${t.vano ? ` ${t.vano}` : ''}`, `${cm(t.d1 - t.d0)}`].find((x) => x.length * 4.5 <= (t.d1 - t.d0) * M.s); // sin espacio para el nombre, solo el número
+        if (texto) el('text', { x: tx, y: ty + 4, 'text-anchor': 'middle', class: 'editable pano', 'data-pcota': 'tramo', 'data-i': w.i, 'data-j': j }, cg).textContent = texto;
+      }
     }
     // vértices (arrastrables)
     (esp?.puntos || []).forEach((p, i) => el('circle', { cx: M.X(+p.x), cy: M.Y(+p.z), r: 5, class: 'vertice', 'data-tipo': 'vertice', 'data-i': i }, plano));
@@ -437,6 +448,14 @@ export function crearPlanta(ctx) {
     }
   }
 
+  // Medida escrita en una cota por tramo (aquí o en el 3D): j = paño del muro; j = null, su largo total
+  function escribirCota(i, j, v) {
+    if (j == null) { ctx.cambiar((d) => cambiarLargo(d.espacio, i, v)); return; }
+    const prueba = structuredClone(ctx.modelo().espacio), no = cambiarTramo(prueba, i, j, v); // primero se prueba en una copia
+    if (no) { ctx.aviso(no); return; }
+    ctx.cambiar((d) => { cambiarTramo(d.espacio, i, j, v); });
+  }
+
   // ---------- edición directa de cotas y etiquetas ----------
   function editar(t) {
     document.querySelector('.ed-cota-input')?.remove();
@@ -446,6 +465,7 @@ export function crearPlanta(ctx) {
     if (k === 'largo') valor = cm(W.largo);
     if (k === 'etiqueta') valor = W?.etiqueta || '';
     if (k === 'dist' || k === 'dist-art') valor = t.textContent;
+    if (k === 'tramo') { const q = tramosMuro(W)[+t.dataset.j]; valor = q ? cm(q.d1 - q.d0) : ''; }
     const inp = document.createElement('input');
     inp.className = 'ed-cota-input' + (k === 'etiqueta' ? ' texto' : '');
     inp.value = valor;
@@ -461,6 +481,7 @@ export function crearPlanta(ctx) {
       if (k === 'etiqueta') { ctx.cambiar((d) => { metaMuro(d.espacio, i).etiqueta = txt.slice(0, 80); }); return; }
       const v = parseFloat(txt.replace(',', '.')); if (!isFinite(v)) return;
       if (k === 'largo') ctx.cambiar((d) => cambiarLargo(d.espacio, i, v));
+      if (k === 'tramo') escribirCota(i, +t.dataset.j, v);
       if (k === 'dist') {
         const m = modelo.modulos.find((x) => x.id === t.dataset.m);
         const ds = distancias(m, esp)[t.dataset.lado]; if (!ds) return;
@@ -687,6 +708,6 @@ export function crearPlanta(ctx) {
     dibujar, down, move, up, teclado,
     rotar(m, grados) { rotarEnCentro(m, (+m.rotacion || 0) + grados); },
     cancelar() { dib = null; cursor = null; gesto = null; med = null; },
-    cambiarLargo,
+    cambiarLargo, escribirCota,
   };
 }
