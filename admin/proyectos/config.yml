@@ -431,6 +431,18 @@ collections:
               - { label: Precio por plancha (CLP), name: precio, widget: number, value_type: int, required: false, hint: "Con el link basta. Mientras no se lea, se usa el de «*»." }
               - { label: Link Imperial, name: url_imperial, widget: string, required: false }
               - { label: Link Homecenter, name: url_sodimac, widget: string, required: false }
+          - label: Terciado estructural (base de las cubiertas de sinterizado)
+            name: terciados
+            widget: list
+            required: false
+            hint: "Se compra la plancha entera (Imperial no la corta) y su costo va en el mueble. Con el link se actualiza precio y stock solo."
+            fields:
+              - { label: Código, name: codigo, widget: string, default: terciado-estructural-15mm }
+              - { label: Nombre, name: nombre, widget: string, required: false }
+              - { label: Formato, name: formato, widget: select, required: false, default: "1200x2400", options: ["1200x2400"] }
+              - { label: Precio por plancha (CLP), name: precio, widget: number, value_type: int, required: false, hint: "Respaldo mientras no se lea el de la tienda." }
+              - { label: Link Imperial, name: url_imperial, widget: string, required: false }
+              - { label: Link Homecenter, name: url_sodimac, widget: string, required: false }
           - label: Herrajes y tapacanto
             name: herrajes
             widget: object
