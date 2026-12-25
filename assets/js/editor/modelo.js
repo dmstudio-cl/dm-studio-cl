@@ -1118,16 +1118,33 @@ export function cambiarTramo(esp, i, j, valor) {
 }
 
 // Distancia desde el punto p, en la dirección dir, hasta la cara interior del muro más cercano.
+// Cara interior real del muro, de a a b, con sus desfases (dueño, 2026-12-25): un tramo retraído deja un hueco que es suelo
+// (la habitación se agranda ahí) y uno adelantado es muro que se mete en ella; cada escalón es un trozo de muro perpendicular.
+export function polilineaMuro(w) {
+  const F = desfasesDe(w);
+  if (!F.length) return [w.a, w.b];
+  const E = ejeMuro(w), cs = [...new Set([0, w.largo, ...F.flatMap((f) => [f.desde, f.hasta])])].sort((p, q) => p - q);
+  const P = (d, off) => [E.O[0] + E.u[0] * d - w.n[0] * off, E.O[1] + E.u[1] * d - w.n[1] * off], pts = [];
+  for (const d of cs) {
+    const o1 = desfaseEn(F, Math.max(0, d - .01)), o2 = desfaseEn(F, Math.min(w.largo, d + .01));
+    pts.push(P(d, d <= 0 ? o2 : o1)); if (d > 0 && d < w.largo && Math.abs(o1 - o2) > .001) pts.push(P(d, o2));
+  }
+  const dA = (q) => Math.hypot(q[0] - w.a[0], q[1] - w.a[1]);
+  return dA(pts[0]) <= dA(pts[pts.length - 1]) ? pts : pts.reverse();
+}
+export const segmentosMuro = (w) => { const q = polilineaMuro(w); return q.slice(1).map((b, i) => [q[i], b]); };
 export function distanciaAMuro(esp, p, dir) {
   let best = Infinity;
   for (const w of muros(esp)) {
     if (w.oculto) continue; // muro eliminado: no hay pared ahí
-    const ex = w.b[0] - w.a[0], ez = w.b[1] - w.a[1];
-    const den = dir[0] * ez - dir[1] * ex;
-    if (Math.abs(den) < 1e-9) continue; // paralelo
-    const t = ((w.a[0] - p[0]) * ez - (w.a[1] - p[1]) * ex) / den;   // avance sobre el rayo
-    const u = ((w.a[0] - p[0]) * dir[1] - (w.a[1] - p[1]) * dir[0]) / den; // posición en el muro (0..1)
-    if (t > -1 && u >= -0.001 && u <= 1.001 && t < best) best = t;
+    for (const [a, b] of segmentosMuro(w)) {
+      const ex = b[0] - a[0], ez = b[1] - a[1];
+      const den = dir[0] * ez - dir[1] * ex;
+      if (Math.abs(den) < 1e-9) continue; // paralelo
+      const t = ((a[0] - p[0]) * ez - (a[1] - p[1]) * ex) / den;   // avance sobre el rayo
+      const u = ((a[0] - p[0]) * dir[1] - (a[1] - p[1]) * dir[0]) / den; // posición en el muro (0..1)
+      if (t > -1 && u >= -0.001 && u <= 1.001 && t < best) best = t;
+    }
   }
   return best;
 }
@@ -1723,8 +1740,10 @@ function dibujarVano(g, v, m, xl, k, M) {
 function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = false } = {}) {
   const W = muros(esp);
   if (!W.length) return;
-  const P = esp.puntos || [];
-  // piso (con el contorno; los muros sueltos no cierran piso)
+  // piso (con el contorno; los muros sueltos no cierran piso). Con desfases el contorno sigue la cara real de cada muro:
+  // el tramo retraído se rellena con suelo y el adelantado lo quita.
+  const nC0 = murosContorno(esp), conDes = W.some((m) => m.desfases?.length);
+  const P = conDes && esp.cerrado && nC0 > 2 ? W.filter((m) => m.i < nC0).flatMap((m) => polilineaMuro(m)).filter((q, i, a) => !i || Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1]) > .01).map(([x, z]) => ({ x, z })) : esp.puntos || [];
   const xs = (P.length >= 2 ? P : W.flatMap((m) => [{ x: m.a[0] }, { x: m.b[0] }])).map((p) => +p.x), zs = (P.length >= 2 ? P : W.flatMap((m) => [{ z: m.a[1] }, { z: m.b[1] }])).map((p) => +p.z);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   const f = document.createElement('div');
