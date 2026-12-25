@@ -20,6 +20,7 @@ import { iniciarExtrusion } from './extruir3d.js';
 import { manejadores } from './manejadores.js';
 import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
+import { espesorCub, sinterizada, regruesoDe, respaldoAlto, arribaFrentes, desfasesDe, REGRUESO_MIN, RESPALDO_MIN, RESPALDO_STD, PLANCHA_SIN, CT_SIN } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { SETS, filasDeSet, altoMinimo, silueta } from './sets.js';
 import { revisarSolucion, textoCondiciones, largoEn, setPorId } from './soluciones.js';
@@ -1520,7 +1521,7 @@ function apoyosEn(x, z) {
   for (const m of modelo.modulos) {
     if (m.artefacto) continue;
     const [lx, lz] = girar(x - +m.x, z - +m.z, -(+m.rotacion || 0)), T = tablero(m), H = +m.alto, e = +m.elevacion || 0;
-    if (m.cubierta) { const c = cubiertaDe(m); if (lx >= c.x0 && lx <= c.x1 && lz >= c.z0 && lz <= c.z1) out.push({ y: e + H + CT, nombre: `Cubierta de ${m.nombre}` }); }
+    if (m.cubierta) { const c = cubiertaDe(m); if (lx >= c.x0 && lx <= c.x1 && lz >= c.z0 && lz <= c.z1) out.push({ y: e + H + espesorCub(m), nombre: `Cubierta de ${m.nombre}` }); }
     if (lx < 0 || lx > +m.ancho || lz < 0 || lz > +m.profundidad) continue;
     if (!m.cubierta && m.tipo !== 'aereo' && !m.aereo && !m.artefacto) out.push({ y: e + H, nombre: `Sobre ${m.nombre}` });
     for (const c of celdas(m)) {
@@ -1558,7 +1559,7 @@ function agregarObjeto(tipo) {
     o.cable = r1(Math.max(0, techo - o.elevacion - def.alto));
   } else if (mc) { // sobre una cubierta: centrado, mirando hacia el frente del mueble
     const c = cubiertaDe(mc), [dx, dz] = girar((c.x0 + c.x1) / 2, (c.z1 - def.fondo / 2 - 4), +mc.rotacion || 0);
-    o.x = r1(+mc.x + dx); o.z = r1(+mc.z + dz); o.rotacion = +mc.rotacion || 0; o.elevacion = r1(+mc.elevacion + +mc.alto + CT);
+    o.x = r1(+mc.x + dx); o.z = r1(+mc.z + dz); o.rotacion = +mc.rotacion || 0; o.elevacion = r1(+mc.elevacion + +mc.alto + espesorCub(mc));
   } else if (def.apoyo !== 'piso' && m && !m.artefacto) { // con un mueble elegido: delante de él, y se ofrecen sus secciones
     const [dx, dz] = girar(+m.ancho / 2, +m.profundidad + def.fondo / 2 + 10, +m.rotacion || 0);
     o.x = r1(+m.x + dx); o.z = r1(+m.z + dz); o.rotacion = +m.rotacion || 0;
@@ -2157,7 +2158,7 @@ function dibujarPlano() {
     }
     if (esSel) cotas(m, M);
     for (const a of artefactosDe(m)) {
-      const sa = sel?.tipo === 'artefacto' && sel.m === m.id && sel.a === a.id, yt = oy + H + CT;
+      const sa = sel?.tipo === 'artefacto' && sel.m === m.id && sel.a === a.id, yt = oy + H + espesorCub(m);
       const ax0 = Math.min(...a.pts.map((q) => q[0])), ax1 = Math.max(...a.pts.map((q) => q[0]));
       el('rect', { x: M.X(ox + ax0), y: M.Y(yt + 3), width: (ax1 - ax0) * M.s, height: 3 * M.s, class: `artefacto${sa ? ' sel' : ''}`, 'data-tipo': 'artefacto', 'data-m': m.id, 'data-a': a.id }, plano);
       if (sa) { // cotas a los costados del mueble
@@ -2238,7 +2239,7 @@ function obstaculosAltura(m) {
   for (const o of modulosFrente()) {
     if (o.id === m.id || (m.grupo && o.grupo === m.grupo) || !cruza(xF(o), xF(o) + +o.ancho)) continue;
     const y0 = +o.elevacion || 0;
-    out.push({ a: y0, b: y0 + +o.alto + (o.cubierta && !o.artefacto ? CT : 0), nombre: o.nombre });
+    out.push({ a: y0, b: y0 + +o.alto + (o.cubierta && !o.artefacto ? espesorCub(o) : 0), nombre: o.nombre });
   }
   if (W) for (const v of vanosDe(W)) if (cruza(v.desde, v.desde + v.ancho)) out.push({ a: v.antepecho, b: v.antepecho + v.alto, nombre: VANOS[v.tipo].nombre });
   const techo = (W && +W.alto) || +modelo.espacio?.alto || 240;
@@ -2246,7 +2247,7 @@ function obstaculosAltura(m) {
   return out;
 }
 function vecinosAltura(m) {
-  const y0 = +m.elevacion || 0, y1 = y0 + +m.alto + (m.cubierta && !m.artefacto ? CT : 0);
+  const y0 = +m.elevacion || 0, y1 = y0 + +m.alto + (m.cubierta && !m.artefacto ? espesorCub(m) : 0);
   let abajo = null, arriba = null;
   for (const o of obstaculosAltura(m)) {
     if (o.b <= y0 + .05) { if (!abajo || o.b > abajo.y) abajo = { y: o.b, nombre: o.nombre }; }
@@ -2847,7 +2848,7 @@ let toque = null;
 // de lado a lado en la pantalla; luego se arrastra su flecha (o la misma cara) y la placa completa crece o se achica.
 const NORMAL_CUB = { frente: [0, 1], atras: [0, -1], izq: [-1, 0], der: [1, 0] };
 function caraCubierta(m, lado) {
-  const cb = cubiertaDe(m), r = +m.rotacion || 0, y = +m.elevacion + +m.alto + CT / 2;
+  const cb = cubiertaDe(m), r = +m.rotacion || 0, y = +m.elevacion + +m.alto + espesorCub(m) / 2;
   const [lx, lz] = { frente: [(cb.x0 + cb.x1) / 2, cb.z1], atras: [(cb.x0 + cb.x1) / 2, cb.z0], izq: [cb.x0, (cb.z0 + cb.z1) / 2], der: [cb.x1, (cb.z0 + cb.z1) / 2] }[lado];
   const [dx, dz] = girar(lx, lz, r), [nx, nz] = girar(...NORMAL_CUB[lado], r);
   return { c: [+m.x + dx, y, +m.z + dz], n: [nx, 0, nz] };
@@ -3449,6 +3450,15 @@ const num = (k, label, v, { u = 'cm', step = .5, min = 0, cls = '' } = {}) => //
 const opciones = (k, label, v, obj, cls = '') =>
   `<label class="ed-campo ${cls}">${label}<select data-k="${k}">${Object.entries(obj).map(([a, b]) => `<option value="${a}"${a === v ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>`;
 
+// Desfases de un muro (dueño, 2026-12-25): tramos que no están a ras del resto, medidos desde el extremo izquierdo mirando desde adentro
+function bloqueDesfases(w) {
+  const F = Array.isArray(w.desfases) ? w.desfases : [];
+  const fila = (f, j) => `<div class="ed-campos">${num(`w.f.${j}.desde`, 'Desde', f.desde, { min: 0 })}${num(`w.f.${j}.hasta`, 'Hasta', f.hasta, { min: 0 })}${num(`w.f.${j}.cm`, 'Retraído (− = adelantado)', f.cm, { min: -100, step: .1 })}<button data-a="desf-del:${j}" class="peligro" title="Quitar este desfase">Quitar</button></div>`;
+  return `<p class="sub" style="margin-top:10px">Desfases del muro</p>${F.map(fila).join('')}
+    <div class="ed-botones"><button data-a="desf-add">Agregar desfase</button>${(w.vanos || []).length ? '<button data-a="desf-vano" title="Desde donde empieza la ventana o puerta hasta el final del muro">Desde la ventana hasta el final</button>' : ''}</div>
+    <p class="ed-ayuda">Un tramo del muro que está más atrás (positivo) o más adelante (negativo) que el resto, medido en terreno. Se mueve el muro en Planta y en 3D; los muebles siguen tomando la línea del muro entero.</p>`;
+}
+
 function props() {
   panelLuces();
   const P = $('#props');
@@ -3591,6 +3601,7 @@ function props() {
       ${w.tramo != null ? '<p class="ed-ayuda">Muro suelto: arrastra sus puntas en Planta; si acercas una a la punta de otro muro, se pegan (y si es el extremo del contorno, se une a él).</p>' : ''}
       ${w.oculto ? '<p class="ed-ayuda">Muro eliminado: no se dibuja ni lo ve el cliente. Queda punteado en Planta para poder restaurarlo.</p>' : ''}
       <p class="ed-ayuda">Cambiar el largo corre los muros que siguen y mantiene la escuadra. El cliente ve los muros, pero no las etiquetas.</p>
+      ${w.oculto ? '' : bloqueDesfases(w)}
       ${w.oculto ? '' : bloqueZonasMuro(w)}</div>`;
     return;
   }
@@ -3741,7 +3752,12 @@ function props() {
     h = `<p class="tit">Cubierta</p><p class="sub">${esc(m.nombre)} · ${cm(cb.x1 - cb.x0)} × ${cm(cb.z1 - cb.z0)} cm</p>
       <p class="sub" style="margin-top:10px">Vuelos: cuánto sobresale del mueble${sel.cara ? ` · cara elegida: ${lados[sel.cara].toLowerCase()}` : ''}</p>
       <div class="ed-campos">${Object.entries(lados).map(([k, n]) => num(`v.${k}`, n, cb.v[k], { cls: sel.cara === k ? 'resaltado' : '' })).join('')}</div>
-      <label class="ed-check"><input type="checkbox" data-k="cubierta_respaldo"${m.cubierta_respaldo ? ' checked' : ''}> Lleva zócalo de cubierta (respaldo contra el muro)</label>
+      <label class="ed-check"><input type="checkbox" data-k="cubierta_sinterizada"${m.cubierta_sinterizada ? ' checked' : ''}> Cubierta de sinterizado (terciado 15 mm + pegamento + sinterizado 12 mm = ${CT_SIN} cm)</label>
+      ${sinterizada(m) ? `<div class="ed-campos">${num('cubierta_regrueso', `Regrueso (mín. ${REGRUESO_MIN})`, regruesoDe(m), { min: REGRUESO_MIN, step: .5 })}</div>
+      <p class="ed-ayuda">Tira frontal de sinterizado unida a 45° con la cubierta: al terciado se le descuentan 12 mm de fondo. Las puertas y cajones de arriba bajan ${arribaFrentes(m)} cm del borde del mueble para dejar 1 cm de aire bajo la tira.</p>` : ''}
+      <label class="ed-check"><input type="checkbox" data-k="cubierta_respaldo"${m.cubierta_respaldo ? ' checked' : ''}> Lleva respaldo (tira contra el muro; se ve en el 3D y va en la hoja de corte)</label>
+      ${m.cubierta_respaldo ? `<div class="ed-campos">${num('cubierta_respaldo_alto', `Alto del respaldo (mín. ${RESPALDO_MIN})`, respaldoAlto(m), { min: RESPALDO_MIN, step: .5 })}</div>
+      <p class="ed-ayuda">Puede cubrir un solo mueble o seguir por los muebles vecinos con respaldo; cada pieza cabe en la plancha de sinterizado de ${PLANCHA_SIN.largo} × ${PLANCHA_SIN.ancho} cm (si el tramo es más largo se parte en piezas iguales).</p>` : ''}
       ${bloqueTapaSube(m)}
       ${bloqueMaterialesCub(m)}
       <div class="ed-botones"><button data-a="barra-desayuno" class="ed-primario">Barra de desayuno (${sel.cara && sel.cara !== 'frente' ? lados[sel.cara].toLowerCase() : 'atrás'}: 60 cm)</button></div>
@@ -4373,6 +4389,9 @@ function alCambiarPanel(e) {
     });
     return;
   }
+  if (s.tipo === 'cubierta' && k === 'cubierta_sinterizada') { cambiar(() => { const m = modulo(s.m); m.cubierta_sinterizada = !!v; if (v && !(+m.cubierta_regrueso >= REGRUESO_MIN)) m.cubierta_regrueso = REGRUESO_MIN; }); return; }
+  if (s.tipo === 'cubierta' && k === 'cubierta_regrueso') { cambiar(() => { modulo(s.m).cubierta_regrueso = Math.max(REGRUESO_MIN, Math.min(30, +v || REGRUESO_MIN)); }); return; }
+  if (s.tipo === 'cubierta' && k === 'cubierta_respaldo_alto') { cambiar(() => { modulo(s.m).cubierta_respaldo_alto = Math.max(RESPALDO_MIN, Math.min(PLANCHA_SIN.ancho, +v || RESPALDO_STD)); }); return; }
   if (s.tipo === 'cubierta' && k === 'cubierta_respaldo') { cambiar(() => { modulo(s.m).cubierta_respaldo = !!v; }); return; }
   if (s.tipo === 'cubierta' && k.startsWith('v.')) {
     cambiar(() => { modulo(s.m)[`vuelo_${k.slice(2)}`] = Math.max(0, Math.min(150, +v || 0)); });
@@ -4416,6 +4435,8 @@ function alCambiarPanel(e) {
       if (k === 'e.alto' && v > 0) e.alto = v;
       if (k === 'e.cerrado') e.cerrado = !!v;
       if (k === 'w.sol') ponerMuroLuz(e, v ? s.i : null);
+      const mf = /^w\.f\.(\d+)\.(desde|hasta|cm)$/.exec(k);
+      if (mf && isFinite(v)) { const f = (metaMuro(e, s.i).desfases || [])[+mf[1]]; if (f) f[mf[2]] = mf[2] === 'cm' ? Math.max(-100, Math.min(100, v)) : Math.max(0, v); }
     });
     return;
   }
@@ -4513,6 +4534,13 @@ function alClicPanel(e) {
     return;
   }
   if (b.dataset.a === 'borrar-medida') { borrarSel(); return; }
+  if (b.dataset.a === 'desf-add' || b.dataset.a === 'desf-vano') {
+    const i = sel.i, w = murosDe(modelo.espacio).find((x) => x.i === i), vs = (w?.vanos || []).filter(Boolean);
+    const v0 = b.dataset.a === 'desf-vano' ? (vs.find((q) => q.tipo === 'ventanal') || [...vs].sort((p, q) => (+p.desde || 0) - (+q.desde || 0))[0]) : null;
+    cambiar((d) => { const t = metaMuro(d.espacio, i); (t.desfases ||= []).push({ id: uid('f'), desde: v0 ? Math.round(+v0.desde || 0) : 0, hasta: Math.round(w?.largo || 0), cm: 3 }); });
+    return;
+  }
+  if (b.dataset.a.startsWith('desf-del:')) { const i = sel.i, j = +b.dataset.a.slice(9); cambiar((d) => { metaMuro(d.espacio, i).desfases?.splice(j, 1); }); return; }
   if (b.dataset.a === 'invertir-muro') { const i = sel.i; cambiar((d) => { const t = metaMuro(d.espacio, i); t.invertir = !t.invertir; }); return; }
   if (b.dataset.a === 'borrar-muros') {
     if (confirm('¿Borrar todos los muros del espacio?')) { cambiar((d) => { d.espacio = { ...(d.espacio || {}), puntos: [], muros: [], tramos: [], cerrado: false }; }); sel = null; render(); }
@@ -5016,6 +5044,7 @@ function abrirDespiece() {
     </tbody></table>
     ${d.cubiertas.length ? `<table class="ed-tabla"><thead><tr><th>Cubierta</th><th class="num">Largo × ancho</th><th class="num">Sacados</th><th class="num">Calado de la cuba</th><th>Respaldo</th></tr></thead><tbody>${d.cubiertas.map((c) => `<tr><td>${esc(c.mueble)}</td><td class="num">${cm(c.largo)} × ${cm(c.ancho)} cm${c.ancho < 60 ? ' (cobra 60)' : ''}</td><td class="num">${c.sobrepuestos} sobrep. · ${c.bajo} bajo cub.</td><td class="num">${(c.calados || []).length ? (c.calados || []).map((k) => `${cm(k.ancho)} × ${cm(k.fondo)} cm`).join(' · ') : '—'}</td><td>${c.respaldo ? 'Sí' : 'No'}</td></tr>`).join('')}</tbody></table>
       <p class="ed-ayuda">La cubierta se cotiza por m² según el material que elija el cliente (Configuración de precios → Materiales de cubierta): merma, instalación estimada, sacados, respaldo y el margen de cada material.</p>` : ''}
+    ${d.sinterizado?.length ? `<table class="ed-tabla"><thead><tr><th>Cubierta de sinterizado · piezas de corte</th><th>Pieza</th><th class="num">Largo × ancho</th><th class="num">Cant.</th></tr></thead><tbody>${d.sinterizado.map((q) => `<tr><td>${esc(q.mueble)}</td><td>${{ terciado: 'Terciado 15 mm', regrueso: 'Regrueso 12 mm (45°)', respaldo: 'Respaldo 12 mm' }[q.tipo]}<br><small>${esc(q.nota)}</small>${q.aviso ? `<br><small style="color:#c0392b">${esc(q.aviso)}</small>` : ''}</td><td class="num">${cm(q.largo)} × ${cm(q.ancho)} cm</td><td class="num">${q.cant}</td></tr>`).join('')}</tbody></table>` : ''}
     ${(() => { // planchas por melamina (optimizador propio, igual que el de Imperial) y Excel para pedir el corte
       const grupos = optimizarDespiece(d, { frente: modelo.frente });
       ultimaOptimizacion = grupos;

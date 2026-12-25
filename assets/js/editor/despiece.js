@@ -19,7 +19,7 @@
 //   delantero solo el frontal. De partida 0,45 mm en blanco y 1 mm en color (cambiable en el proyecto y por borde).
 //   La medida de corte descuenta el espesor de cada canto, redondeada al mm hacia abajo.
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
-import { celdas, bolsillos, esEscondida, esBasurero, esTachos, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, traseraDentro, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
+import { sinterizada, regruesoDe, respaldoAlto, arribaFrentes, PLANCHA_SIN, GROSOR_SIN, celdas, bolsillos, esEscondida, esBasurero, esTachos, esTablas, esEspeciero, esExtraible, repartoEspeciero, TRAVESANO, divideEn, divisionesV, esAbatible, tablero, nivelesRepisa, marcoZocalo, cubiertaDe, girar, distancias, hojasDe, CHOLGUAN, unionesL, zocaloL, soportesL, partesCostado, rectParte, repisaFija, divisionesH, esIsla, grosorCostado, frentesIsla, traseraPorDetras, traseraDentro, colorCholguan, claveDePieza, cuerpoDe, cajasPlacas, nombrePlaca, traseraBaja, recorteDe, apoyosBrazo } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { puertasRincon, BISAGRAS_180, rincones, piezasRincon } from './rincon.js';
 import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
@@ -145,7 +145,7 @@ export function medidaFrente(m, c) {
   }
   const W = +m.ancho, H = +m.alto, E = estructura(m), Z = E.Z;
   const conBase = E.base && !(Array.isArray(m.quitar) && m.quitar.includes('piso'));
-  const arriba = m.cubierta || m.anexo?.bajo_cubierta ? 7 : 1, yBase = conBase || Z ? Z : 0;
+  const arriba = arribaFrentes(m, m.anexo), yBase = conBase || Z ? Z : 0;
   const x0 = c.x0 + (c.x0 > .05 ? LUZ / 2 : 0), x1 = c.x1 - (c.x1 < W - .05 ? LUZ / 2 : 0);
   const y0 = c.y0 <= Z + .05 ? yBase : c.y0 + LUZ / 2, y1 = c.y1 >= H - .05 ? H - arriba : c.y1 - LUZ / 2;
   const w = mmAbajo(x1 - x0), h = mmAbajo(y1 - y0);
@@ -184,6 +184,34 @@ function tirasPino(largos) {
 // por largo las cobra el Worker según el largo máximo del material. Cada tira guarda sus partes (por mueble) para
 // repartir su costo y para cotizar solo los muebles que elige el cliente.
 export const SOBREMEDIDA_CUBIERTA = 2;
+// Piezas de corte de las cubiertas de sinterizado (dueño, 2026-12-25): por cada tramo seguido de muebles con sinterizado, el
+// terciado estructural de 15 mm (12 mm menos de fondo donde lleva regrueso, por el inglete a 45°) y el regrueso (tira frontal);
+// y por cada tramo seguido con respaldo, su tira (en piezas que caben en la plancha de 320 × 160 cm).
+export function piezasSinterizado(cubiertas) {
+  const out = [], r = (v) => Math.round(v * 10) / 10;
+  const corridas = (partes, f) => {
+    const res = []; let c = null;
+    for (const p of [...partes].sort((a, b) => a.s0 - b.s0)) {
+      if (!f(p)) { c = null; continue; }
+      if (c && p.s0 <= c.s1 + 1) { c.s1 = Math.max(c.s1, p.s1); c.p.push(p); } else { c = { s0: p.s0, s1: p.s1, p: [p] }; res.push(c); }
+    }
+    return res;
+  };
+  const nombres = (c) => [...new Set(c.p.map((q) => q.mueble).filter(Boolean))].join(' + ');
+  for (const t of cubiertas) {
+    for (const c of corridas(t.partes || [], (p) => p.sin)) {
+      const largo = r(c.s1 - c.s0), reg = Math.max(...c.p.map((p) => p.sin)), ancho = Math.max(...c.p.map((p) => p.ancho));
+      out.push({ tipo: 'terciado', mueble: nombres(c), largo, ancho: r(ancho - GROSOR_SIN), cant: 1, espesor: 15, nota: `Terciado estructural 15 mm (12 mm menos de fondo por el regrueso)` });
+      out.push({ tipo: 'regrueso', mueble: nombres(c), largo, ancho: reg, cant: 1, espesor: 12, nota: `Tira frontal de sinterizado, inglete a 45° con la cubierta`, ...(largo > PLANCHA_SIN.largo ? { aviso: `Más larga que la plancha (${PLANCHA_SIN.largo} cm): lleva unión` } : {}) });
+    }
+    for (const c of corridas(t.partes || [], (p) => p.resp_alto)) {
+      const largo = c.s1 - c.s0, alto = Math.max(...c.p.map((p) => p.resp_alto)), n = Math.max(1, Math.ceil(largo / PLANCHA_SIN.largo - 1e-9));
+      out.push({ tipo: 'respaldo', mueble: nombres(c), largo: r(largo / n), ancho: alto, cant: n, espesor: 12, nota: n > 1 ? `Respaldo de ${r(largo)} cm en ${n} piezas (plancha de ${PLANCHA_SIN.largo} × ${PLANCHA_SIN.ancho} cm)` : 'Respaldo contra el muro',
+        ...(alto > PLANCHA_SIN.ancho ? { aviso: `Más alto que la plancha (${PLANCHA_SIN.ancho} cm)` } : {}) });
+    }
+  }
+  return out;
+}
 // Calados de las cubas de los lavaplatos de un mueble (dueño, 2026-12-03): [{ ancho, fondo }] en cm, uno por cuba
 const caladosDe = (arts) => arts.filter((a) => String(a?.tipo).startsWith('lavaplatos')).flatMap((a) => caladosLavaplatos(a, ARTEFACTOS[a.tipo]).map((c) => ({ ancho: r1(c.ancho), fondo: r1(c.fondo) })));
 function tirasCubierta(segs) {
@@ -204,7 +232,7 @@ function tirasCubierta(segs) {
         calados: t.partes.flatMap((p) => p.calados || []),
         respaldo: t.partes.some((p) => p.respaldo), vuelo_max: Math.max(...t.partes.map((p) => p.vuelo_max)), sobremedida_aplicada: true,
         geo: { rot: t.rot, v: r1(t.v) },
-        partes: t.partes.map((p) => ({ m: p.m, s0: r1(p.s0), s1: r1(p.s1), largo: r1(p.s1 - p.s0), ancho: p.ancho, sobrepuestos: p.sobrepuestos, bajo: p.bajo, encimeras: p.encimeras, respaldo: p.respaldo, ...(p.union_esquina ? { union_esquina: p.union_esquina } : {}), ...(p.esquina ? { esquina: p.esquina } : {}), ...(p.calados?.length ? { calados: p.calados } : {}) })),
+        partes: t.partes.map((p) => ({ m: p.m, s0: r1(p.s0), s1: r1(p.s1), largo: r1(p.s1 - p.s0), ancho: p.ancho, sobrepuestos: p.sobrepuestos, bajo: p.bajo, encimeras: p.encimeras, respaldo: p.respaldo, mueble: p.mueble, ...(p.sin ? { sin: p.sin } : {}), ...(p.resp_alto ? { resp_alto: p.resp_alto } : {}), ...(p.union_esquina ? { union_esquina: p.union_esquina } : {}), ...(p.esquina ? { esquina: p.esquina } : {}), ...(p.calados?.length ? { calados: p.calados } : {}) })),
         ...(t.partes.some((p) => p.union_esquina) ? { union_esquina: t.partes.find((p) => p.union_esquina).union_esquina } : {}) });
       t = null; };
     for (const s of lista) {
@@ -408,7 +436,7 @@ export function despiece(modelo) {
     }
 
     // ---- frentes, divisiones horizontales, repisas y cajones
-    const arriba = m.cubierta || anexo?.bajo_cubierta ? 7 : 1; // descuento superior de los frentes (una sección va bajo la cubierta del esquinero)
+    const arriba = arribaFrentes(m, anexo); // descuento superior de los frentes (una sección va bajo la cubierta del esquinero)
     const yBase = conBase || Z ? Z : 0; // canto inferior de la base
     // Bisagras de cada hoja (bisagrasSeccion). La puerta que se levanta suma 2 pistones a gas por hoja (editable).
     const colgar = (c) => {
@@ -539,7 +567,7 @@ export function despiece(modelo) {
       // vuelo_max: el mayor vuelo (cm) para las reglas físicas de cada material (sobre su máximo pide refuerzo o no sirve)
       const r = +m.rotacion || 0, P = (lx, lz) => { const [dx, dz] = girar(lx, lz, r); return [+orig.x + dx, +orig.z + dz]; };
       segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(cb.x0, cb.z0), b: P(cb.x1, cb.z0), alto: (+orig.elevacion || 0) + +orig.alto, ancho: r1(cb.z1 - cb.z0), sobrepuestos: arts.length - bajo, bajo, encimeras, calados,
-        respaldo: !!m.cubierta_respaldo, vuelo_max: r1(Math.max(cb.v.frente, cb.v.atras, cb.v.izq, cb.v.der)) });
+        respaldo: !!m.cubierta_respaldo, resp_alto: m.cubierta_respaldo ? respaldoAlto(m) : 0, sin: sinterizada(m) ? regruesoDe(m) : 0, vuelo_max: r1(Math.max(cb.v.frente, cb.v.atras, cb.v.izq, cb.v.der)) });
     }
     // ---- zócalo: marco de pino bajo la base (frente y atrás de largo completo; costados entre ambos)
     const uA = uniones.find((u) => u.A === orig);
@@ -561,10 +589,10 @@ export function despiece(modelo) {
       ...((herrajes.bisagras_curvas || 0) > h0.u ? { bisagras_curvas: herrajes.bisagras_curvas - h0.u } : {}), ...((herrajes.bisagras_180 || 0) > h0.g ? { bisagras_180: herrajes.bisagras_180 - h0.g } : {}), ...((herrajes.pistones || 0) > h0.p ? { pistones: herrajes.pistones - h0.p } : {}), ...((herrajes.basureros || 0) > h0.q ? { basureros: herrajes.basureros - h0.q } : {}) };
   }
   herrajes.pino = { tiras: tirasPino(pinos), metros: Math.round(pinos.reduce((a, b) => a + b, 0)) / 100 };
-  const cubiertas = tirasCubierta(segCub);
+  const cubiertas = tirasCubierta(segCub), sinterizado = piezasSinterizado(cubiertas);
   // luces y anclajes de cada mueble (el Worker les pone precio)
   for (const [id, x] of Object.entries(insumosPorModulo(modelo, piezas))) porModulo[id] = { ...(porModulo[id] || {}), ...x };
-  return { version: 3, piezas, herrajes, por_modulo: porModulo, cubiertas, cajones, esquineros, tapacanto_m: Math.round(canto) / 100,
+  return { version: 3, piezas, herrajes, por_modulo: porModulo, cubiertas, ...(sinterizado.length ? { sinterizado } : {}), cajones, esquineros, tapacanto_m: Math.round(canto) / 100,
     tapacanto_blanco_m: Math.round(cantoBlanco) / 100, tapacanto_color_m: Math.round(canto - cantoBlanco) / 100, tapacanto_mm: general.color, tapacanto_general: general,
     tapacanto_det: Object.entries(porCanto).map(([k, v]) => ({ tono: k.split('|')[0], mm: +k.split('|')[1], m: Math.round(v) / 100 })) };
 }

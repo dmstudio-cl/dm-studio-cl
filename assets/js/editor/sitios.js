@@ -1,7 +1,7 @@
 // Sitios de un mueble donde se puede dejar un electrodoméstico o un bidón (dueño, 2026-12-11): cubierta, base y repisas
 // (a la vista o detrás de una puerta), cajones y las bandejas de los carros en L. Las medidas son en ejes del mueble
 // (x desde su izquierda, z desde atrás, y desde su base). «mueve» = los grupos que se abren y arrastran lo que está encima.
-import { CT, celdas, cuerpoDe, tablero, girar, cubiertaDe, nivelesRepisa, traseraPorDetras, CORREDERAS_M } from './modelo.js';
+import { CT, espesorCub, celdas, cuerpoDe, tablero, girar, cubiertaDe, nivelesRepisa, traseraPorDetras, CORREDERAS_M } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { rincones, HOLGURA, RETIRO } from './rincon.js';
 
@@ -16,7 +16,7 @@ export function sitiosDe(modelo, m) {
 
   if (m.cubierta) {
     const c = cubiertaDe(m);
-    add({ nombre: 'Sobre la cubierta', y: H + CT, x0: c.x0, x1: c.x1, z0: c.z0, z1: c.z1 });
+    add({ nombre: 'Sobre la cubierta', y: H + espesorCub(m), x0: c.x0, x1: c.x1, z0: c.z0, z1: c.z1 });
   } else if (!aereo) add({ nombre: 'Encima del mueble', y: H, x0: 0, x1: W, z0: 0, z1: D });
   if (m.tipo === 'esquinero') return out;
 

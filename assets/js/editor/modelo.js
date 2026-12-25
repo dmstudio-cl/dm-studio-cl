@@ -86,6 +86,19 @@ export function repartirPuertas(m, n, divisiones = 'cada') {
   return d;
 }
 export const CT = 3.8;    // espesor de cubierta
+// Cubierta de sinterizado (dueño, 2026-12-25): terciado estructural de 15 mm + pegamento (~5 mm) + sinterizado de 12 mm = 3 cm.
+// Lleva una tira frontal (regrueso) de 4 cm como mínimo, unida a 45° con el sinterizado de la cubierta: al terciado se le
+// descuentan 12 mm donde hay regrueso. Los frentes bajan lo justo para dejar 1 cm de aire bajo la tira (arribaFrentes).
+// El respaldo (opcional) mide 6 cm como mínimo y cada pieza cabe en la plancha de sinterizado de 320 × 160 cm.
+export const CT_SIN = 3, REGRUESO_MIN = 4, RESPALDO_MIN = 6, RESPALDO_STD = 10, LUZ_PUERTA_CUB = 1, GROSOR_SIN = 1.2;
+export const PLANCHA_SIN = { largo: 320, ancho: 160 };
+export const sinterizada = (m) => !!m?.cubierta && !m.artefacto && !!m.cubierta_sinterizada;
+export const espesorCub = (m) => (sinterizada(m) ? CT_SIN : CT);
+export const regruesoDe = (m) => Math.max(REGRUESO_MIN, +m?.cubierta_regrueso || REGRUESO_MIN);
+export const respaldoAlto = (m) => Math.max(RESPALDO_MIN, +m?.cubierta_respaldo_alto || RESPALDO_STD);
+// cuánto bajan los frentes del borde superior: 7 cm bajo una cubierta común, 1 cm sin cubierta; con sinterizado, lo que sobresale
+// la tira (regrueso − 3 cm de cubierta) más 1 cm de aire
+export const arribaFrentes = (m, anexo) => (m?.cubierta || anexo?.bajo_cubierta ? (sinterizada(m) ? Math.round((regruesoDe(m) - CT_SIN + LUZ_PUERTA_CUB) * 10) / 10 : 7) : 1);
 export const OVER = 6;    // vuelo frontal de la cubierta desde la cara de las puertas (regla del estudio: cubierta = cuerpo + 7,8 cm)
 export const CHOLGUAN = .3; // trasera de cholguán (3 mm), dentro de la profundidad del módulo
 
@@ -994,7 +1007,7 @@ export function muros(esp) {
     // "Adentro" = hacia el centro de los puntos (sirve para habitaciones y para cocinas en L o en U)
     if ((cx - (a[0] + b[0]) / 2) * nn[0] + (cz - (a[1] + b[1]) / 2) * nn[1] < 0) nn = [-nn[0], -nn[1]];
     const meta = esp.muros?.[i] || {};
-    out.push({ i, a, b, largo: L, n: nn, espesor: +meta.espesor || 15, alto: +meta.alto || +esp.alto || 240, etiqueta: meta.etiqueta || '', oculto: !!meta.oculto, sol: !!meta.sol, vanos: Array.isArray(meta.vanos) ? meta.vanos : [] });
+    out.push({ i, a, b, largo: L, n: nn, espesor: +meta.espesor || 15, alto: +meta.alto || +esp.alto || 240, etiqueta: meta.etiqueta || '', oculto: !!meta.oculto, sol: !!meta.sol, vanos: Array.isArray(meta.vanos) ? meta.vanos : [], desfases: Array.isArray(meta.desfases) ? meta.desfases : [] });
   }
   (esp.tramos || []).forEach((t, j) => { // muros sueltos: adentro = hacia el centro del espacio (se puede invertir)
     if (!t?.a || !t?.b) return;
@@ -1002,7 +1015,7 @@ export function muros(esp) {
     let nn = [-dz / L, dx / L];
     if ((cx - (a[0] + b[0]) / 2) * nn[0] + (cz - (a[1] + b[1]) / 2) * nn[1] < -1e-6) nn = [-nn[0], -nn[1]];
     if (t.invertir) nn = [-nn[0], -nn[1]];
-    out.push({ i: n + j, tramo: j, a, b, largo: L, n: nn, espesor: +t.espesor || 15, alto: +t.alto || +esp.alto || 240, etiqueta: t.etiqueta || '', oculto: !!t.oculto, sol: !!t.sol, vanos: Array.isArray(t.vanos) ? t.vanos : [] });
+    out.push({ i: n + j, tramo: j, a, b, largo: L, n: nn, espesor: +t.espesor || 15, alto: +t.alto || +esp.alto || 240, etiqueta: t.etiqueta || '', oculto: !!t.oculto, sol: !!t.sol, vanos: Array.isArray(t.vanos) ? t.vanos : [], desfases: Array.isArray(t.desfases) ? t.desfases : [] });
   });
   return out;
 }
@@ -1027,6 +1040,16 @@ export function ejeMuro(w) {
   const rot = ((Math.round(Math.atan2(w.n[0], w.n[1]) * 180 / Math.PI) % 360) + 360) % 360;
   return { u, O, rot, linea: w.a[0] * w.n[0] + w.a[1] * w.n[1] };
 }
+// Desfases del muro (dueño, 2026-12-25): un tramo del muro que no está a ras del resto, medido en terreno. cm > 0 = retraído
+// (más hacia atrás, alejado de la habitación); cm < 0 = adelantado. desde/hasta como los vanos: desde el extremo izquierdo mirando desde adentro.
+export function desfasesDe(w) {
+  return (w.desfases || []).filter(Boolean).map((f) => {
+    const desde = Math.min(Math.max(0, +f.desde || 0), w.largo), hasta = Math.min(Math.max(desde, +f.hasta || 0), w.largo);
+    return { id: f.id || '', desde, hasta, cm: Math.max(-100, Math.min(100, +f.cm || 0)) };
+  }).filter((f) => f.hasta - f.desde > .05 && Math.abs(f.cm) > .01).sort((a, b) => a.desde - b.desde);
+}
+// cuánto está retraído el muro a d cm de su extremo izquierdo (suma de los desfases que lo cubren)
+export const desfaseEn = (F, d) => F.reduce((s, f) => (d > f.desde - 1e-6 && d < f.hasta + 1e-6 ? s + f.cm : s), 0);
 // Vanos del muro con medidas válidas (dentro del muro). desde = distancia desde el extremo izquierdo.
 export function vanosDe(w) {
   return (w.vanos || []).filter(Boolean).map((v) => {
@@ -1144,7 +1167,7 @@ export function limites(modelo, { conMuros = true } = {}) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y1 = 0;
   for (const m of modelo.modulos) {
     for (const [x, z] of huella(m)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-    y1 = Math.max(y1, +m.elevacion + +m.alto + (m.cubierta ? CT : 0));
+    y1 = Math.max(y1, +m.elevacion + +m.alto + (m.cubierta ? espesorCub(m) : 0));
   }
   for (const o of modelo.objetos || []) { // electrodomésticos sueltos
     const r = Math.max(+o.ancho || 0, +o.fondo || 0) / 2;
@@ -1235,7 +1258,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     }
     const esBasal = m.tipo !== 'aereo' && m.tipo !== 'torre';
     const fab = fabricacion && !m.artefacto;
-    const recorteSup = fab ? (m.cubierta || m.anexo?.bajo_cubierta ? 7 : 1) : 0; // cuánto bajan los frentes del borde superior (una sección va bajo la cubierta del esquinero)
+    const recorteSup = fab ? arribaFrentes(m, m.anexo) : 0; // cuánto bajan los frentes del borde superior (una sección va bajo la cubierta del esquinero)
 
     // Material propio de una pieza (si el editor le asignó uno), probando de la clave más específica a la general
     const propio = (...claves) => {
@@ -1490,8 +1513,10 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       const MCub = propio('cubierta') || M.cubiertaDe?.(orig) || M.cubierta, texC = MCub, cb = cubiertaDe(orig);
       if (abre && tapaSube(orig)) dibujarTapaSube(G0, orig, conservadorasBajo(modelo, orig), { id, H, cb, texC, M, abiertos }); // la cubierta sube con sus pistones y arrastra la tapa de la conservadora
       else {
-        B({ w: cb.x1 - cb.x0 + .4, h: CT, d: cb.z1 - cb.z0, x: (cb.x0 + cb.x1) / 2, y: H + CT / 2, z: (cb.z0 + cb.z1) / 2 }, texC, `${id}|cubierta`);
-        for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CT, `${id}|a|${a.id}`, M);
+        const CTm = espesorCub(orig);
+        B({ w: cb.x1 - cb.x0 + .4, h: CTm, d: cb.z1 - cb.z0, x: (cb.x0 + cb.x1) / 2, y: H + CTm / 2, z: (cb.z0 + cb.z1) / 2 }, texC, `${id}|cubierta`);
+        dibujarRegruesoRespaldo(G, orig, cb, H, texC, id);
+        for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CTm, `${id}|a|${a.id}`, M);
       }
     }
   });
@@ -1508,7 +1533,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     const d = document.createElement('div');
     d.className = 'c3-pin esq-pin';
     // flota 15 cm sobre la cubierta (o el mueble) para que se vea entero desde cualquier ángulo (dueño, 2026-11-26)
-    d.style.transform = `translate3d(${+m.x + dx}em, ${-(+m.elevacion + g.H + (m.cubierta ? CT : 0) + 15)}em, ${+m.z + dz}em)`;
+    d.style.transform = `translate3d(${+m.x + dx}em, ${-(+m.elevacion + g.H + (m.cubierta ? espesorCub(m) : 0) + 15)}em, ${+m.z + dz}em)`;
     // la gota (girada) y el «?» van por separado: el «?» queda en el centro del círculo, sin girar (dueño, 2026-11-26)
     // contenedor <div>: la regla «.c3-pin > span» del editor le pondría una segunda gota encima
     d.innerHTML = '<div title="Falta elegir la solución de esta esquina" style="position:absolute;left:-15px;top:-36px;width:30px;height:30px">'
@@ -1563,6 +1588,12 @@ export function conservadorasBajo(modelo, m) {
     if (lx >= cb.x0 && lx <= cb.x1 && lz >= cb.z0 && lz <= cb.z1 && tope <= H + 1.5 && tope >= H - 12) out.push({ o, lx, lz, y, ry: (+o.rotacion || 0) - rot });
   }
   return out;
+}
+// Regrueso (tira frontal de sinterizado que cuelga bajo la cubierta) y respaldo (tira contra el muro) de una cubierta
+function dibujarRegruesoRespaldo(G, m, cb, H, tex, id) {
+  const sin = sinterizada(m), ct = espesorCub(m), ancho = cb.x1 - cb.x0, xm = (cb.x0 + cb.x1) / 2, g = sin ? GROSOR_SIN : 2;
+  if (sin) { const baja = regruesoDe(m) - ct; if (baja > .05) G.box({ w: ancho + .4, h: baja, d: GROSOR_SIN, x: xm, y: H - baja / 2, z: cb.z1 - GROSOR_SIN / 2, tex, ref: `${id}|cubierta` }); }
+  if (m.cubierta_respaldo) { const al = respaldoAlto(m); G.box({ w: ancho + .4, h: al, d: g, x: xm, y: H + ct + al / 2, z: cb.z0 + g / 2, tex, ref: `${id}|cubierta` }); }
 }
 function dibujarTapaSube(G0, m, cons, { id, H, cb, texC, M, abiertos }) {
   const key = `${id}|tapa`, gr = gradosTapa(m), px = (cb.x0 + cb.x1) / 2, py = H + CT, pz = cb.z0; // bisagra: canto de arriba y de atrás de la cubierta (no entra en el muro al subir)
@@ -1662,7 +1693,7 @@ function dibujarVano(g, v, m, xl, k, M) {
   const cx = xl(v.desde + v.ancho / 2), y0 = v.antepecho, y1 = v.antepecho + v.alto, cy = (y0 + y1) / 2;
   // Solo caras que miran hacia adentro: así el vano desaparece junto con su muro (casa de muñecas).
   if (!def.hojas) return; // vano libre
-  const zf = -e / 2; // plano del marco: al centro del muro
+  const zf = -e / 2 - (v.off || 0); // plano del marco: al centro del muro (corrido si el tramo está desfasado)
   // material propio (arrastrado desde la biblioteca): la hoja de la puerta o el marco de la ventana
   const propio = v.material && M.material?.(v.material), MMarco = !def.puerta && propio ? { bg: propio } : M.marco, MHoja = def.puerta && propio ? { bg: propio } : M.hoja;
   const barra = (w, h, x, y) => g.box({ w, h, d: 1, x, y, z: zf + .5, tex: MMarco, ref, caras: ['front'] });
@@ -1727,15 +1758,17 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
     // zonas del muro con su acabado (sin acabado: el gris de siempre); el dibujo calza entre una franja y otra
     const ZS = acab ? zonasMuro(esp, m.i, m.largo, m.alto) : [{ x0: 0, x1: m.largo, y0: 0, y1: m.alto, z: 0, acabado: null, dividido: false }];
     const cara = (d0, d1, y0, y1) => {
+      const off = offEn((d0 + d1) / 2);
       for (const Z of ZS) {
         const a = Math.max(d0, Z.x0), b = Math.min(d1, Z.x1), ya = Math.max(y0, Z.y0), yb = Math.min(y1, Z.y1);
         if (b - a < .05 || yb - ya < .05) continue;
         const w = b - a, xc = xl((a + b) / 2), tex = Z.acabado ? { bg: fondoAcabado(Z.acabado, { ox: xc - w / 2 + 5000, oy: ya }) } : M.muro;
-        g.box({ w, h: yb - ya, d: m.espesor, x: xc, y: (ya + yb) / 2, z: -m.espesor / 2, tex, ref: Z.dividido ? `${ref}|z${Z.z}` : ref, caras: ['front'] });
+        g.box({ w, h: yb - ya, d: m.espesor, x: xc, y: (ya + yb) / 2, z: -m.espesor / 2 - off, tex, ref: Z.dividido ? `${ref}|z${Z.z}` : ref, caras: ['front'] });
       }
     };
     // cara del muro en franjas verticales, sin los huecos
-    const cortes = [...new Set([0, m.largo, ...V.flatMap((v) => [v.desde, v.desde + v.ancho])])].sort((p, q) => p - q);
+    const FD = desfasesDe(m), offEn = (d) => desfaseEn(FD, d);
+    const cortes = [...new Set([0, m.largo, ...V.flatMap((v) => [v.desde, v.desde + v.ancho]), ...FD.flatMap((f) => [f.desde, f.hasta])])].sort((p, q) => p - q);
     for (let j = 0; j < cortes.length - 1; j++) {
       const d0 = cortes[j], d1 = cortes[j + 1]; if (d1 - d0 < .05) continue;
       const dm = (d0 + d1) / 2;
@@ -1747,11 +1780,20 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
       }
       for (const [y0, y1] of tramos) cara(d0, d1, y0, y1);
     }
-    for (const v of V) dibujarVano(g, v, m, xl, k, M);
+    // escalón entre un tramo y el siguiente cuando el muro cambia de plano
+    for (const dd of cortes.slice(1, -1)) {
+      const o1 = offEn(dd - .1), o2 = offEn(dd + .1);
+      if (Math.abs(o1 - o2) > .05) g.box({ w: .3, h: m.alto, d: Math.abs(o1 - o2), x: xl(dd), y: m.alto / 2, z: -(o1 + o2) / 2, tex: M.muro, ref, caras: ['left', 'right'] });
+    }
+    for (const v of V) dibujarVano(g, { ...v, off: offEn(v.desde + v.ancho / 2) }, m, xl, k, M);
     // canto superior, alargado en las esquinas para cerrar el encuentro con el muro vecino
     const e0 = conectado(m.i, false) ? m.espesor : 0, e1 = conectado(m.i, true) ? m.espesor : 0;
     const ux = Math.cos(ry * Math.PI / 180), uz = -Math.sin(ry * Math.PI / 180); // eje x local en el espacio
     const s = Math.sign(ux * dx + uz * dz) || 1; // +1 si el eje local va de a hacia b
-    if (canto) g.box({ w: m.largo + e0 + e1, h: 1, d: m.espesor, x: s * (e1 - e0) / 2, y: m.alto - .5, z: -m.espesor / 2, tex: M.cantoMuro, ref, caras: ['top'] });
+    if (canto && !FD.length) g.box({ w: m.largo + e0 + e1, h: 1, d: m.espesor, x: s * (e1 - e0) / 2, y: m.alto - .5, z: -m.espesor / 2, tex: M.cantoMuro, ref, caras: ['top'] });
+    else if (canto) for (let j = 0; j < cortes.length - 1; j++) { // con desfases, el canto sigue cada tramo
+      const d0 = cortes[j], d1 = cortes[j + 1]; if (d1 - d0 < .05) continue;
+      g.box({ w: d1 - d0, h: 1, d: m.espesor, x: xl((d0 + d1) / 2), y: m.alto - .5, z: -m.espesor / 2 - offEn((d0 + d1) / 2), tex: M.cantoMuro, ref, caras: ['top'] });
+    }
   }
 }

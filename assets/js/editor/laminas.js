@@ -418,7 +418,8 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
           const dato = (t, color = TINTA) => { s += txt(x, y, t, 2.3, { color }); y += 3.8; };
           dato(f.p.enL ? `Medida total: ${cm(f.w)} × ${cm(f.h)} cm (en L)` : `Medida: ${f.p.medida} cm`);
           dato(`Calados: ${f.huecos.length || 'ninguno'}`);
-          if (partes.some((q) => q.respaldo)) dato('Lleva respaldo de 10 cm junto al muro');
+          if (partes.some((q) => q.sin)) dato(`Sinterizado: regrueso de ${cm(Math.max(...partes.filter((q) => q.sin).map((q) => q.sin)))} cm, inglete a 45°; terciado de 15 mm con 12 mm menos de fondo`);
+          if (partes.some((q) => q.respaldo)) dato(`Lleva respaldo de ${cm(Math.max(...partes.filter((q) => q.respaldo).map((q) => q.resp_alto || 10)))} cm junto al muro`);
           for (const c of cortes.filter((c) => !c.fusionado && c.entre.includes(f.p.nombre))) dato(`Corte ${c.grados}° contra ${c.entre.find((q) => q !== f.p.nombre) || ''}`, ROJO);
           if (f.p.aviso) dato(f.p.aviso, ROJO);
           if (!h.alta && i === 0 && h.fs.length > 1) s += ln(12, arriba + 77, 285, arriba + 77, .15, GRIS);
