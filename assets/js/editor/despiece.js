@@ -200,8 +200,8 @@ export function piezasSinterizado(cubiertas) {
   const nombres = (c) => [...new Set(c.p.map((q) => q.mueble).filter(Boolean))].join(' + ');
   for (const t of cubiertas) {
     for (const c of corridas(t.partes || [], (p) => p.sin)) {
-      const largo = r(c.s1 - c.s0), reg = Math.max(...c.p.map((p) => p.sin)), ancho = Math.max(...c.p.map((p) => p.ancho));
-      out.push({ tipo: 'terciado', mueble: nombres(c), largo, ancho: r(ancho - GROSOR_SIN), cant: 1, espesor: 15, nota: `Terciado estructural 15 mm (12 mm menos de fondo por el regrueso)` });
+      const largo = r(c.s1 - c.s0), reg = Math.max(...c.p.map((p) => p.sin));
+      for (const p of c.p) out.push({ tipo: 'terciado', m: p.m, mueble: p.mueble, largo: r(p.largo), ancho: r(p.ancho - GROSOR_SIN), cant: 1, espesor: 15, nota: `Terciado estructural 15 mm (12 mm menos de fondo por el regrueso)` }); // una pieza por mueble: se corta en planchas de 120 × 240 (no lo corta Imperial)
       out.push({ tipo: 'regrueso', mueble: nombres(c), largo, ancho: reg, cant: 1, espesor: 12, nota: `Tira frontal de sinterizado, inglete a 45° con la cubierta`, ...(largo > PLANCHA_SIN.largo ? { aviso: `Más larga que la plancha (${PLANCHA_SIN.largo} cm): lleva unión` } : {}) });
     }
     for (const c of corridas(t.partes || [], (p) => p.resp_alto)) {

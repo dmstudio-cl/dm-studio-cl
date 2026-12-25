@@ -7,6 +7,7 @@ import { girarPunto } from './pistones.js';
 import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
 import { matsColores, fondoCub } from './colores.js';
 import { despiece } from './despiece.js';
+import { optimizarTerciado } from './optimizador.js';
 import { cortesCubierta, svgPiezas, esquinas, centroDe, slugCub, contorno, dentro } from './cubierta-cortes.js';
 import { revisarRecorrido } from './recorrido.js';
 import { rincones, LISTON, CANTO_CORREDERA, BAJO_CARRO } from './rincon.js';
@@ -429,6 +430,17 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       });
     }
   }
+  // Terciado estructural de 15 mm bajo el sinterizado (dueño, 2026-12-25): Imperial no lo corta; cada plancha de 120 × 240 con sus cortes por mueble
+  { const t = optimizarTerciado(d); if (t) t.tableros.forEach((tb, i) => {
+    const P = t.plancha, e = Math.min(270 / P.base, 135 / P.altura), X0 = 14, Y0 = 30, r = P.refilado / 2;
+    let s = rc(X0, Y0, P.base * e, P.altura * e, .4, '#f4f1ea');
+    for (const q of tb.piezas) {
+      const x = X0 + (r + q.x) * e, y = Y0 + (r + q.y) * e, w = q.w * e, h = q.h * e;
+      s += rc(x, y, w, h, .3, '#e3d3bb') + txt(x + w / 2, y + h / 2 - .5, String(q.nombre || '').slice(0, 28), Math.min(3, h / 3), { ancla: 'middle' }) + txt(x + w / 2, y + h / 2 + 3, `${Math.round(q.w)} × ${Math.round(q.h)} mm${q.girada ? ' (girada)' : ''}`, Math.min(2.4, h / 4), { ancla: 'middle', color: GRIS });
+    }
+    s += txt(X0, Y0 + P.altura * e + 7, `Plancha de terciado estructural 15 mm de ${P.altura / 10} × ${P.base / 10} cm (la compra entera; Imperial no la corta). Sierra ${P.sierra} mm, refilado ${P.refilado} mm. Aprovechamiento: ${Math.round(t.aprovechamiento * 100)} %.`, 2.2, { color: GRIS });
+    paginas.push({ titulo: `Cubiertas · terciado 15 mm, plancha ${i + 1} de ${t.planchas}`, escala: `1:${Math.round(10 / e) / 10}`, subt: 'Cortes del terciado por mueble', cuerpo: s, cubierta: true });
+  }); }
   // solo las hojas de cubiertas: no hace falta dibujar lo que sigue (isométrica, fichas, piezas)
   if (soloCubiertas || parcial) {
     const ps = paginas.filter((p) => p.cubierta), hojas = ps.map((p, i) => hoja(p.cuerpo, p, i + 1, ps.length, datos, grano)).join('');

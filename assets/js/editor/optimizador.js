@@ -126,6 +126,19 @@ export function optimizarCholguan(d, formatoDe = () => '') {
   return Object.values(grupos).map((g) => ({ ...g, ...optimizar(g.piezas, { plancha: g.plancha }) }));
 }
 
+// Terciado estructural de las cubiertas de sinterizado (dueño, 2026-12-25): Imperial no lo corta, se compra la plancha entera
+// (120 × 240 cm por defecto) y se corta en el taller. Una pieza por mueble (d.sinterizado, tipo «terciado»), sin veta.
+export const PLANCHA_TERCIADO = { base: 2400, altura: 1200, refilado: 10, sierra: 3.2 };
+export function optimizarTerciado(d, plancha = PLANCHA_TERCIADO) {
+  const L = plancha.base - plancha.refilado, A = plancha.altura - plancha.refilado, piezas = [];
+  for (const p of (d.sinterizado || []).filter((q) => q.tipo === 'terciado')) {
+    const a = Math.round(Math.max(p.largo, p.ancho) * 10), b = Math.round(Math.min(p.largo, p.ancho) * 10);
+    const na = Math.ceil(a / L), nb = Math.ceil(b / A);
+    for (let i = 0; i < na * nb; i++) piezas.push({ nombre: p.mueble, m: p.m, ancho: a / na, alto: b / nb, libre: true, trozos: na * nb });
+  }
+  return piezas.length ? { plancha, piezas, ...optimizar(piezas, { plancha }) } : null;
+}
+
 // Dibujo SVG de una plancha (para revisar el esquema): piezas con su nombre y medidas en mm
 export function svgPlancha(t, plancha = PLANCHA) {
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

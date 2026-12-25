@@ -36,7 +36,7 @@ import { revisarModulo, textoFalla } from './fisica.js';
 import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo, esquineroDelRincon } from './vecinos.js';
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
-import { optimizarDespiece, optimizarCholguan, svgPlancha, vetaLibre } from './optimizador.js';
+import { optimizarDespiece, optimizarCholguan, optimizarTerciado, svgPlancha, vetaLibre } from './optimizador.js';
 import { descargarImperial, skuDe, bajoMinimo } from './imperial.js';
 import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos, estadoTapacanto } from './tapacantos.js';
 import { bloqueElemento, nombreElemento, aplicarElemento } from './elemento.js';
@@ -5045,6 +5045,10 @@ function abrirDespiece() {
     ${d.cubiertas.length ? `<table class="ed-tabla"><thead><tr><th>Cubierta</th><th class="num">Largo × ancho</th><th class="num">Sacados</th><th class="num">Calado de la cuba</th><th>Respaldo</th></tr></thead><tbody>${d.cubiertas.map((c) => `<tr><td>${esc(c.mueble)}</td><td class="num">${cm(c.largo)} × ${cm(c.ancho)} cm${c.ancho < 60 ? ' (cobra 60)' : ''}</td><td class="num">${c.sobrepuestos} sobrep. · ${c.bajo} bajo cub.</td><td class="num">${(c.calados || []).length ? (c.calados || []).map((k) => `${cm(k.ancho)} × ${cm(k.fondo)} cm`).join(' · ') : '—'}</td><td>${c.respaldo ? 'Sí' : 'No'}</td></tr>`).join('')}</tbody></table>
       <p class="ed-ayuda">La cubierta se cotiza por m² según el material que elija el cliente (Configuración de precios → Materiales de cubierta): merma, instalación estimada, sacados, respaldo y el margen de cada material.</p>` : ''}
     ${d.sinterizado?.length ? `<table class="ed-tabla"><thead><tr><th>Cubierta de sinterizado · piezas de corte</th><th>Pieza</th><th class="num">Largo × ancho</th><th class="num">Cant.</th></tr></thead><tbody>${d.sinterizado.map((q) => `<tr><td>${esc(q.mueble)}</td><td>${{ terciado: 'Terciado 15 mm', regrueso: 'Regrueso 12 mm (45°)', respaldo: 'Respaldo 12 mm' }[q.tipo]}<br><small>${esc(q.nota)}</small>${q.aviso ? `<br><small style="color:#c0392b">${esc(q.aviso)}</small>` : ''}</td><td class="num">${cm(q.largo)} × ${cm(q.ancho)} cm</td><td class="num">${q.cant}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${(() => { // terciado estructural de las cubiertas de sinterizado: Imperial no lo corta, va entero y se corta en el taller
+      const t = optimizarTerciado(d); if (!t) return '';
+      return `<p class="sub" style="margin-top:10px">Terciado estructural 15 mm de las cubiertas: ${t.planchas} plancha${t.planchas > 1 ? 's' : ''} de 120 × 240 cm</p><p class="ed-ayuda">Se compra la plancha entera (no lo corta Imperial) y su costo entra en el mueble. Una pieza por mueble.</p>${t.tableros.map((x) => svgPlancha(x, t.plancha)).join('')}`;
+    })()}
     ${(() => { // planchas por melamina (optimizador propio, igual que el de Imperial) y Excel para pedir el corte
       const grupos = optimizarDespiece(d, { frente: modelo.frente });
       ultimaOptimizacion = grupos;

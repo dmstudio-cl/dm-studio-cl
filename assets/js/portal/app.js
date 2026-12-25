@@ -538,7 +538,7 @@ export async function startApp(api, cargador = {}) {
     box.innerHTML = `<p class="eyebrow" style="margin:0 0 4px">Solo el estudio</p>
       ${e.carpinteria != null // carpintería y cubiertas por separado (dueño, 2026-11-26); un Worker anterior solo trae «materiales»
         ? `<div class="row"><span>Carpintería y herrajes${e.extras_costo ? ` <small class="muted">(incluye ${clp(e.extras_costo)} de extras)</small>` : ''}</span><span>${clp(e.carpinteria)}</span></div>
-      ${e.cubiertas > 0 ? `<div class="row"><span>Cubiertas <small class="muted">(costo, terceros incluidos; su margen va en la mano de obra)</small></span><span>${clp(e.cubiertas)}</span></div>` : ''}`
+      ${e.cubiertas > 0 || e.con_sinterizado ? `<div class="row"><span>Costo cubierta <small class="muted">(material e instalación, aparte; ${e.con_sinterizado ? 'el terciado de la base ya va en la carpintería; ' : ''}terceros incluidos; su margen va en la mano de obra)</small></span><span>${clp(e.cubiertas)}</span></div>` : ''}`
         : `<div class="row"><span>Materiales${e.extras_costo ? ` <small class="muted">(incluye ${clp(e.extras_costo)} de extras)</small>` : ''}</span><span>${clp(e.materiales)}</span></div>`}
       <div class="row"><span>Luz (${Math.round(e.luz_pct * 100)}%)</span><span>${clp(e.luz)}</span></div>
       <div class="row"><span>Subtotal</span><span>${clp(e.subtotal)}</span></div>
