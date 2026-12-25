@@ -41,7 +41,7 @@ if (hash === 'demo') {
   const p = hash.split('/')[1];
   if (!tok) set('error', 'Inicia sesión primero en /admin/proyectos/ con tu cuenta de GitHub.');
   else if (p) open(workerApi(null, { owner: tok, proyecto: p }));
-  else import('./portal/estudio.js').then((m) => m.listar(workerApi(null, { owner: tok })));
+  else import('./portal/estudio.js').then((m) => m.listar(workerApi(null, { owner: tok }), tok));
 } else if (hash.length > 1) {
   // Clave en el fragmento: /proyectos/#DM-XXXX-XXXX (nunca viaja al servidor del sitio)
   input.value = hash;
