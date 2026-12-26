@@ -449,6 +449,10 @@ export function dibujarEsquinero(G, m, o) {
     const tex = propio('cubierta') || M.cubiertaDe?.(m) || M.cubierta, u = vuelosEsquinero(m), f = fa + T + u.a;
     const xm = W + u.atrasB; // lo que sale por atrás del lado 2
     B(-u.finA, xm, H, H + CT, -u.atrasA, f, tex, `${id}|cubierta`); B(xb - T - u.b, xm, H, H + CT, f, L + u.finB, tex, `${id}|cubierta`);
+    if (o.respaldo) { // respaldo (dueño, 2026-12-26): una tira contra cada muro de la L; se juntan en el rincón y siguen con el de los vecinos
+      const { al, g: gr } = o.respaldo;
+      B(-u.finA, xm, H + CT, H + CT + al, -u.atrasA, -u.atrasA + gr, tex, `${id}|cubierta`); B(xm - gr, xm, H + CT, H + CT + al, -u.atrasA + gr, L + u.finB, tex, `${id}|cubierta`);
+    }
   }
 }
 

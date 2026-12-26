@@ -1300,7 +1300,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       dibujarEsquinero(G, m, oe);
       if (ver('luces')) for (const L of m.luces || []) if (L) dibujarLuzEsquinero(G, m, L);
       if (ver('cubierta') && interior?.id !== m.id) { // la cubierta va sobre la medida completa (con las placas)
-        dibujarEsquinero(G0, orig, { ...oe, ver: (k) => k === 'cubierta', interior: null });
+        dibujarEsquinero(G0, orig, { ...oe, ver: (k) => k === 'cubierta', interior: null, respaldo: orig.cubierta_respaldo ? { al: respaldoAlto(orig), g: sinterizada(orig) ? GROSOR_SIN : 2 } : null });
         for (const a of artefactosDe(orig)) dibujarArtefacto(G0, a, +orig.alto + CT, `${id}|a|${a.id}`, M); // lavaplatos o encimera sobre la L
       }
       return;
