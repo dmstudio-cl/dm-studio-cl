@@ -1116,6 +1116,25 @@ export function polilineaMuro(w) {
   return dA(pts[0]) <= dA(pts[pts.length - 1]) ? pts : pts.reverse();
 }
 export const segmentosMuro = (w) => { const q = polilineaMuro(w); return q.slice(1).map((b, i) => [q[i], b]); };
+// Contorno del muro como masa (dueño, 2026-12-25): la cara interior con sus escalones (`dentro`, = polilineaMuro) y la de afuera
+// a espesor constante (`fuera`). Cada tramo del muro (también el escalón perpendicular de un retranque) tiene su grosor:
+// un nicho de 40 cm queda con sus 2 costados de muro, como en una planta de arquitectura. Los giros son de 90°, así que la
+// esquina de afuera es el vértice más los dos espesores. Con eso Planta dibuja una sola masa y el 3D cierra los cantos.
+export function contornoMuro(w) {
+  const P = polilineaMuro(w).filter((q, i, a) => !i || Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1]) > .01);
+  if (P.length < 2) return { dentro: P, fuera: P };
+  const e = w.espesor, segs = P.slice(1).map((b, i) => { const a = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; });
+  // de qué lado de la marcha queda la masa: el de afuera (−n) en un tramo paralelo al muro
+  const eje = segs.find((t) => Math.abs(t[0] * w.n[0] + t[1] * w.n[1]) < .1) || segs[0];
+  const lado = Math.sign(-eje[1] * -w.n[0] + eje[0] * -w.n[1]) || 1;
+  const nm = segs.map((t) => [-t[1] * lado, t[0] * lado]); // normal hacia la masa de cada tramo
+  const fuera = P.map((q, i) => {
+    const a = nm[Math.max(0, i - 1)], b = nm[Math.min(nm.length - 1, i)];
+    const mismo = a[0] * b[0] + a[1] * b[1] > .99; // dos tramos en línea: un solo espesor
+    return [q[0] + (mismo ? a[0] : a[0] + b[0]) * e, q[1] + (mismo ? a[1] : a[1] + b[1]) * e];
+  });
+  return { dentro: P, fuera };
+}
 export function distanciaAMuro(esp, p, dir) {
   let best = Infinity;
   for (const w of muros(esp)) {
@@ -1741,6 +1760,7 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
   st.rig.prepend(f);
   // muros
   const nC = murosContorno(esp), conectado = (i, fin) => i < nC && (esp.cerrado || (fin ? i < nC - 1 : i > 0)); // los sueltos no se unen
+  const vivos = []; // muros dibujados: el que tapa la vista se vuelve casi transparente (revisarMurosFantasma)
   for (const m of W) {
     if (m.oculto) continue; // muro eliminado en el editor
     const dx = m.b[0] - m.a[0], dz = m.b[1] - m.a[1];
@@ -1749,6 +1769,7 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
     const izq = [-dz / m.largo, dx / m.largo]; // hacia dónde mira +z con ese giro
     if (izq[0] * m.n[0] + izq[1] * m.n[1] < 0) ry += 180;
     const g = st.group({ x: (m.a[0] + m.b[0]) / 2, y: 0, z: (m.a[1] + m.b[1]) / 2, ry });
+    vivos.push({ el: g.el, n: m.n, fant: false });
     const ref = `muro|${m.i}`;
     // posición local (eje x del grupo) de un punto a "d" cm del extremo izquierdo del muro
     const E = ejeMuro(m), gx = Math.cos(ry * Math.PI / 180), gz = -Math.sin(ry * Math.PI / 180);
@@ -1765,7 +1786,8 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
         const a = Math.max(d0, Z.x0), b = Math.min(d1, Z.x1), ya = Math.max(y0, Z.y0), yb = Math.min(y1, Z.y1);
         if (b - a < .05 || yb - ya < .05) continue;
         const w = b - a, xc = xl((a + b) / 2), tex = Z.acabado ? { bg: fondoAcabado(Z.acabado, { ox: xc - w / 2 + 5000, oy: ya }) } : M.muro;
-        g.box({ w, h: yb - ya, d: m.espesor, x: xc, y: (ya + yb) / 2, z: -m.espesor / 2 - off, tex, ref: Z.dividido ? `${ref}|z${Z.z}` : ref, caras: ['front'] });
+        // adentro el acabado; afuera la masa lisa (solo se ve cuando el muro tapa la vista y queda casi transparente)
+        g.box({ w, h: yb - ya, d: m.espesor, x: xc, y: (ya + yb) / 2, z: -m.espesor / 2 - off, tex: (k) => (k === 'back' ? M.muro : tex), ref: Z.dividido ? `${ref}|z${Z.z}` : ref, caras: ['front', 'back'] });
       }
     };
     // cara del muro en franjas verticales, sin los huecos
@@ -1785,7 +1807,21 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
     // escalón entre un tramo y el siguiente cuando el muro cambia de plano
     for (const dd of cortes.slice(1, -1)) {
       const o1 = offEn(dd - .1), o2 = offEn(dd + .1);
-      if (Math.abs(o1 - o2) > .05) g.box({ w: .3, h: m.alto, d: Math.abs(o1 - o2), x: xl(dd), y: m.alto / 2, z: -(o1 + o2) / 2, tex: M.muro, ref, caras: ['left', 'right'] });
+      if (Math.abs(o1 - o2) > .05) {
+        g.box({ w: .3, h: m.alto, d: Math.abs(o1 - o2), x: xl(dd), y: m.alto / 2, z: -(o1 + o2) / 2, tex: M.muro, ref, caras: ['left', 'right'] });
+        // el escalón también es muro: lleva su grosor hacia el lado del tramo que sobresale (canto arriba y cara de afuera)
+        const tf = Math.min(o1, o2), td = Math.max(o1, o2), haciaA = (o1 < o2 ? -1 : 1), dirX = Math.sign(xl(dd + haciaA) - xl(dd)) || 1;
+        const xj = xl(dd) + dirX * m.espesor / 2, zj = -((tf + td) / 2 + m.espesor);
+        if (canto) g.box({ w: m.espesor, h: 1, d: td - tf, x: xj, y: m.alto - .5, z: zj, tex: M.cantoMuro, ref, caras: ['top'] });
+        g.box({ w: .02, h: m.alto, d: td - tf, x: xl(dd) + dirX * m.espesor, y: m.alto / 2, z: zj, tex: M.muro, ref, caras: [dirX > 0 ? 'right' : 'left'] });
+      }
+    }
+    // extremos libres (sin otro muro): se ve el grosor del muro de punta
+    const aIzq = xl(0) < xl(m.largo);
+    for (const [d, fin] of [[0, false], [m.largo, true]]) {
+      if (conectado(m.i, fin)) continue;
+      const izq = fin ? !aIzq : aIzq;
+      g.box({ w: .02, h: m.alto, d: m.espesor, x: xl(d), y: m.alto / 2, z: -m.espesor / 2 - offEn(d === 0 ? .01 : d - .01), tex: M.muro, ref, caras: [izq ? 'left' : 'right'] });
     }
     for (const v of V) dibujarVano(g, { ...v, off: offEn(v.desde + v.ancho / 2) }, m, xl, k, M);
     // canto superior, alargado en las esquinas para cerrar el encuentro con el muro vecino
@@ -1797,5 +1833,21 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
       const d0 = cortes[j], d1 = cortes[j + 1]; if (d1 - d0 < .05) continue;
       g.box({ w: d1 - d0, h: 1, d: m.espesor, x: xl((d0 + d1) / 2), y: m.alto - .5, z: -m.espesor / 2 - offEn((d0 + d1) / 2), tex: M.cantoMuro, ref, caras: ['top'] });
     }
+  }
+  st._muros = vivos; // la lista se renueva en cada dibujo; el aviso de cámara se registra una sola vez
+  if (!st._murosAviso && st.onApply) { st._murosAviso = true; st.onApply(() => revisarMurosFantasma(st)); }
+  revisarMurosFantasma(st);
+}
+// Muros que tapan la vista (dueño, 2026-12-25): un muro cuya cara interior mira hacia afuera de la cámara está entre ella y
+// el mueble; queda casi transparente (c3-fantasma: sin sombra ni toques) y solo se ve el mueble. Los de atrás y los de costado
+// muestran su grosor (canto arriba, extremos y escalones). Se revisa en cada movimiento de la cámara, pero solo se toca el
+// DOM cuando un muro cambia de estado.
+function revisarMurosFantasma(st) {
+  const L = st._muros; if (!L?.length || !st.angles) return;
+  const [ax, ay] = st.angles.map((d) => d * Math.PI / 180);
+  for (const w of L) {
+    const z = (-w.n[0] * Math.sin(ay) + w.n[1] * Math.cos(ay)) * Math.cos(ax); // z de la normal interior ya girada con la cámara
+    const tapa = z < -0.12;
+    if (tapa !== w.fant) { w.fant = tapa; w.el.querySelectorAll('.c3-f').forEach((f) => f.classList.toggle('c3-fantasma', tapa)); }
   }
 }

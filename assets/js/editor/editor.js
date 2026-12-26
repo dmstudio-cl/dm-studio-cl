@@ -1885,7 +1885,7 @@ function render({ panel = true } = {}) {
   if (v34 && (vista !== '3d' || !modulo(v34.id) || !geoEsquinero(modulo(v34.id)).sol)) salir34(false);
   const fo = focoEditor(); if (abiertosEd.id !== fo) abiertosEd = { id: fo, claves: [], activo: false }; // otro mueble: todo cerrado
   const abrirFoco = fo && abiertosEd.activo ? { id: fo, abiertos: abiertosEd.claves } : null;
-  dibujar(st, conCliente(mv), { abrir: abrirFoco, capas: vista === 'frente' || vista === 'inferior' ? { ...capas, muros: false } : vista === '3d' ? { ...capas, cantoMuro: false } : capas, mats: mats(), sel: v34 ? null : selRef(), fabricacion: true, interior: v34, pisoClic: true });
+  dibujar(st, conCliente(mv), { abrir: abrirFoco, capas: vista === 'frente' || vista === 'inferior' ? { ...capas, muros: false } : capas, mats: mats(), sel: v34 ? null : selRef(), fabricacion: true, interior: v34, pisoClic: true });
   const socio = (id) => modulo(id)?.union?.con; // quien comparte compartimento no se atenúa
   const ve = fo ? [fo, socio(fo), modulo(fo)?.anexo?.brazo ? modulo(fo).anexo.esq : null].filter(Boolean) : v34 ? [v34.id, socio(v34.id), ...modelo.modulos.filter((x) => x.anexo?.esq === v34.id).map((x) => x.id)].filter(Boolean) : null; // vista 3/4: el esquinero y sus secciones
   if (ve) st.rig.querySelectorAll('.c3-f[data-ref]').forEach((f) => { const r = f.dataset.ref; if (!ve.some((id) => r.startsWith(`${id}|`)) && !/^(muro|vano|suelo)(\||$)/.test(r)) f.classList.add('c3-tenue-ed'); }); // los demás, semitransparentes

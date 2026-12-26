@@ -373,7 +373,7 @@ export function pintar(st) {
       const e = r.el, cl = e.classList, piso = cl.contains('c3-floor'), sombraPiso = cl.contains('c3-som-piso');
       const grilla = piso && !sombraPiso && !cl.contains('c3-piso');
       if (grilla && lamina) continue; // en «Lámina» el piso con grilla no se ve
-      const opacidad = cl.contains('c3-tenue') ? .07 : cl.contains('c3-tenue-ed') ? .22 : cl.contains('c3-fuera') ? .28 : 1;
+      const opacidad = cl.contains('c3-fantasma') ? .1 : cl.contains('c3-tenue') ? .07 : cl.contains('c3-tenue-ed') ? .22 : cl.contains('c3-fuera') ? .28 : 1;
       const T = triangulos(r.pts);
       if (!sombraPiso) {
         const emisiva = cl.contains('c3-luz'), bg = grilla ? '' : e._fondo;
@@ -584,7 +584,7 @@ export function pintar(st) {
     let mejor = null;
     for (const r of caras.values()) {
       const e = r.el, cl = e.classList;
-      if (cl.contains('c3-luz') || cl.contains('c3-tenue') || cl.contains('c3-som-piso') || (cl.contains('c3-floor') && !e.dataset.ref)) continue;
+      if (cl.contains('c3-luz') || cl.contains('c3-tenue') || cl.contains('c3-fantasma') || cl.contains('c3-som-piso') || (cl.contains('c3-floor') && !e.dataset.ref)) continue;
       let A = porCont.get(r.cont); if (!A) porCont.set(r.cont, A = V.multiply(r.cont.world()));
       const M = r.M; // el producto A × M a mano, solo lo que se usa (la cara está en z = 0)
       const m11 = A.m11 * M.m11 + A.m21 * M.m12 + A.m31 * M.m13, m12 = A.m12 * M.m11 + A.m22 * M.m12 + A.m32 * M.m13;

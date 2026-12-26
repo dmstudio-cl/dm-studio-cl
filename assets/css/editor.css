@@ -189,8 +189,9 @@ body.ed { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto
 @keyframes pin-foco { 50% { scale: 1.6; } }
 
 /* ---------- planta: muros y ubicación de muebles ---------- */
-.ed-plano .muro { fill: rgba(236, 231, 221, .16); stroke: rgba(236, 231, 221, .6); stroke-width: 1; cursor: pointer; }
-.ed-plano .muro:hover { fill: rgba(236, 231, 221, .26); }
+.ed-plano .muro { fill: url(#dm-achurado); stroke: rgba(236, 231, 221, .6); stroke-width: 1; stroke-linejoin: miter; cursor: pointer; } /* muro como masa achurada, como en una planta de arquitectura */
+.ed-plano .achurado { stroke: rgba(236, 231, 221, .3); stroke-width: 1; }
+.ed-plano .muro:hover { stroke: rgba(236, 231, 221, .95); }
 .ed-plano .muro.sel { stroke: var(--red-accent); stroke-width: 2; fill: rgba(180, 50, 46, .28); }
 .ed-plano .vertice { fill: var(--ink); stroke: var(--bone); stroke-width: 1.5; cursor: move; }
 .ed-plano .vertice:hover { fill: var(--red-accent); }
