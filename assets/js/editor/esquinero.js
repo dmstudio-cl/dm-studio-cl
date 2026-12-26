@@ -128,7 +128,7 @@ export function geoEsquinero(m) {
   const libreA = W - fb - T - AIRE_GIRO - (ana ? ana - T : 0), libreB = L - fa - T - AIRE_GIRO - (anb ? anb - T : 0);
   const hg = Math.round(Math.min(libreA, libreB, Math.max(20, Math.min(60, Math.floor(Math.min(fa, fb) - 1)))) * 10) / 10;
   const restA = sol === '1' ? Math.max(0, libreA - hg) : 0, restB = sol === '1' ? Math.max(0, libreB - hg) : 0;
-  return { hg, restA, restB, m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, bra, brb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? 7 : 1, X: (x) => (izq ? W - x : x) };
+  return { hg, restA, restB, m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, bra, brb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? (m.cubierta_sinterizada ? Math.round((Math.max(4, +m.cubierta_regrueso || 4) - 3 + 1) * 10) / 10 : 7) : 1, X: (x) => (izq ? W - x : x) };
 }
 
 // Tapas fijas junto a la puerta giratoria (dueño, 2026-12-07): son una advertencia del módulo que decide el estudio;
@@ -448,10 +448,15 @@ export function dibujarEsquinero(G, m, o) {
   if (ver('cubierta') && m.cubierta) { // cubierta en L: el lado A completo y el resto del lado B
     const tex = propio('cubierta') || M.cubiertaDe?.(m) || M.cubierta, u = vuelosEsquinero(m), f = fa + T + u.a;
     const xm = W + u.atrasB; // lo que sale por atrás del lado 2
-    B(-u.finA, xm, H, H + CT, -u.atrasA, f, tex, `${id}|cubierta`); B(xb - T - u.b, xm, H, H + CT, f, L + u.finB, tex, `${id}|cubierta`);
+    const ct = o.sin ? 3 : CT, xl = xb - T - u.b; // sinterizado (dueño, 2026-12-26): 3 cm y tira frontal que cuelga (regrueso) en los frentes de la L
+    B(-u.finA, xm, H, H + ct, -u.atrasA, f, tex, `${id}|cubierta`); B(xl, xm, H, H + ct, f, L + u.finB, tex, `${id}|cubierta`);
+    if (o.sin) {
+      const baja = o.sin.reg - ct, gs = o.sin.g;
+      if (baja > .05) { B(-u.finA, xl, H - baja, H, f - gs, f, tex, `${id}|cubierta`); B(xl, xl + gs, H - baja, H, f, L + u.finB, tex, `${id}|cubierta`); B(xl + gs, xm, H - baja, H, L + u.finB - gs, L + u.finB, tex, `${id}|cubierta`); }
+    }
     if (o.respaldo) { // respaldo (dueño, 2026-12-26): una tira contra cada muro de la L; se juntan en el rincón y siguen con el de los vecinos
       const { al, g: gr } = o.respaldo;
-      B(-u.finA, xm, H + CT, H + CT + al, -u.atrasA, -u.atrasA + gr, tex, `${id}|cubierta`); B(xm - gr, xm, H + CT, H + CT + al, -u.atrasA + gr, L + u.finB, tex, `${id}|cubierta`);
+      B(-u.finA, xm, H + ct, H + ct + al, -u.atrasA, -u.atrasA + gr, tex, `${id}|cubierta`); B(xm - gr, xm, H + ct, H + ct + al, -u.atrasA + gr, L + u.finB, tex, `${id}|cubierta`);
     }
   }
 }
