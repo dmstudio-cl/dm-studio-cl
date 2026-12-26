@@ -52,6 +52,10 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       ${proyecto.modulos.some(tapaSube) ? `<details class="pe-luz" id="pe-pist" data-modo="cubiertas"><summary>Cubierta con pistones</summary>
         <p class="small muted">Medidas reales del pistón a gas y de sus apoyos. Con ellas se calculan al instante las cotas, el peso de la cubierta y los newton que debe tener el pistón; si no calza, te lo advierte. Se guarda en el borrador.</p>
         <div id="pe-pist-cuerpo">${proyecto.modulos.filter(tapaSube).map(bloquePistones).join('')}</div></details>` : ''}
+      <details class="pe-luz" id="pe-cubvis" data-modo="cubiertas proyecto"><summary>Cubiertas que ve el cliente</summary>
+        <p class="small muted">Elige qué colores de cubierta aparecen en el portal del cliente (por ejemplo, solo los que le interesan después de la visita técnica). Se guarda en el borrador y el cliente lo ve cuando publicas. <b>No borra nada del catálogo.</b></p>
+        <div id="pe-cubvis-cuerpo" class="small"><span class="muted">Se carga al abrir.</span></div>
+      </details>
       <details class="pe-luz" id="pe-esq" data-modo="proyecto"><summary>Soluciones de esquina para el cliente</summary>
         <p class="small muted">Los tipos de esquinero que el cliente puede elegir en su portal. <b>Vale para todos los proyectos.</b> Quitar uno solo lo oculta: sus datos y su código no se borran, y el tipo que ya tiene un esquinero (o que el cliente ya eligió) se sigue viendo, así ningún precio cambia. En el editor siguen todos.</p>
         <div id="pe-esq-cuerpo" class="small"><span class="muted">Se carga al abrir.</span></div>
@@ -286,6 +290,90 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
     if (q) cambiarEsquina(q.dataset.esqQuitar, false); else if (p) cambiarEsquina(p.dataset.esqPoner, true); else if (mas) { esqAgregar = !esqAgregar; pintarEsquinas(); }
   });
 
+  // Cubiertas que ve el cliente (dueño, 2026-12-26): `opciones.cubiertas` del proyecto (nombres; vacío = todas), que el Worker ya
+  // aplica al armar el portal. Se elige por material (casilla del grupo) o por color (esfera); se guarda en el borrador.
+  let cvCat = null, cvSel = null, cvCotizar = [], cvTimer = null;
+  const slugN = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const urlImg = (img) => new URL(`${window.DM.base}/${String(img).replace(/^\//, '')}`, window.location.href).href;
+  function grupoCub(mid) { return cvCat.cubiertas.filter((c) => (c.material || '') === mid).map((c) => slugN(c.nombre)); }
+  function armarCubVis() {
+    const c = caja.querySelector('#pe-cubvis-cuerpo'); if (!c) return;
+    const ids = new Set(cvCat.materiales.map((m) => m.id)), grupos = cvCat.materiales.filter((m) => m?.id && grupoCub(m.id).length).map((m) => ({ id: m.id, nombre: m.nombre || m.id, fab: m.fabricante }));
+    if (cvCat.cubiertas.some((x) => !ids.has(x.material || ''))) grupos.push({ id: '', nombre: 'Otros', fab: '' });
+    const esfera = (x) => `<button type="button" class="pe-cv-c" data-cv="${esc(slugN(x.nombre))}" data-busca="${esc(slugN(`${x.nombre} ${x.codigo || ''}`))}" title="${esc(x.nombre)}${x.codigo ? ` · ${esc(x.codigo)}` : ''}${x.sin_stock ? ' · sin stock' : ''}"><i style="background-color:${esc(x.color || '#cfc9bc')}${x.imagen ? `;background-image:url('${esc(urlImg(x.imagen))}')` : ''}"></i><span>${esc(x.nombre)}</span></button>`;
+    c.innerHTML = `<p class="pe-cv-n" id="pe-cv-n" aria-live="polite"></p>
+      <div class="pe-cv-barra"><button type="button" class="btn" data-cv-todas>Mostrar todas</button><button type="button" class="btn" data-cv-cot title="Las que el cliente dejó para cotizar y las que agregaste en la lámina de cubiertas">Solo las que se cotizan</button></div>
+      <div class="pe-cv-aviso" id="pe-cv-aviso" hidden></div>
+      <input type="search" class="ed-input" data-cv-buscar placeholder="Buscar color, código o material" aria-label="Buscar cubierta">
+      ${grupos.map((g) => `<details class="pe-cv-g" data-cvm="${esc(g.id)}"><summary><input type="checkbox" data-cvg="${esc(g.id)}" aria-label="Todo ${esc(g.nombre)}"><span>${esc(g.nombre)}${g.fab ? ` <small class="muted">· ${esc(g.fab)}</small>` : ''}</span><small data-cvc></small></summary>
+        <div class="pe-cv-lista">${cvCat.cubiertas.filter((x) => (g.id ? x.material === g.id : !ids.has(x.material || ''))).map(esfera).join('')}</div></details>`).join('')}`;
+    refrescarCubVis();
+  }
+  function refrescarCubVis() {
+    const c = caja.querySelector('#pe-cubvis-cuerpo'); if (!c || !cvCat) return;
+    const total = cvCat.cubiertas.length, n = cvSel.size;
+    c.querySelector('#pe-cv-n').textContent = n === total ? `El cliente ve todas las cubiertas (${total}).` : `El cliente ve ${n} de ${total} cubiertas.`;
+    c.querySelectorAll('[data-cv]').forEach((b) => b.setAttribute('aria-pressed', String(cvSel.has(b.dataset.cv))));
+    c.querySelectorAll('[data-cvm]').forEach((g) => {
+      const idsG = [...g.querySelectorAll('[data-cv]')].map((b) => b.dataset.cv), k = idsG.filter((i) => cvSel.has(i)).length, ck = g.querySelector('[data-cvg]');
+      ck.checked = k === idsG.length; ck.indeterminate = k > 0 && k < idsG.length; g.querySelector('[data-cvc]').textContent = `${k}/${idsG.length}`;
+    });
+    const av = [], oculta = (v) => v && !cvSel.has(slugN(v));
+    if (oculta(proyecto.opciones?.cubierta_inicial)) av.push('La cubierta inicial del proyecto quedó oculta: el cliente partirá con otra. Cámbiala en «Materiales del proyecto».');
+    const quedan = cvCotizar.filter(oculta).length; if (quedan) av.push(`${quedan} de las cubiertas que el cliente ya dejó para cotizar quedarán ocultas.`);
+    const a = c.querySelector('#pe-cv-aviso'); a.hidden = !av.length; a.innerHTML = av.map((t) => `<p>${esc(t)}</p>`).join('');
+  }
+  function guardarCubVis() {
+    clearTimeout(cvTimer); msg('Guardando la lista de cubiertas…');
+    cvTimer = setTimeout(() => {
+      const todas = cvSel.size === cvCat.cubiertas.length, nombres = cvCat.cubiertas.filter((x) => cvSel.has(slugN(x.nombre))).map((x) => x.nombre);
+      persistir((base) => { const o = { ...(base.opciones || {}) }; if (todas) delete o.cubiertas; else o.cubiertas = nombres; return { opciones: o }; }, todas ? 'cubiertas: el cliente ve todas' : `cubiertas visibles al cliente (${nombres.length})`);
+    }, 900);
+  }
+  function ponerCubVis(ids, ver) {
+    const nuevo = new Set(cvSel); for (const i of ids) { if (ver) nuevo.add(i); else nuevo.delete(i); }
+    if (!nuevo.size) { msg('Debe quedar al menos una cubierta visible.'); refrescarCubVis(); return; }
+    cvSel = nuevo; refrescarCubVis(); guardarCubVis();
+  }
+  async function cargarCubVis() {
+    const c = caja.querySelector('#pe-cubvis-cuerpo'); if (!c) return;
+    c.innerHTML = '<span class="muted">Cargando…</span>';
+    try {
+      const [{ raw }, cfg] = await Promise.all([E.leerProyecto(id), E.leerPrecios()]);
+      if (!cfg) throw new Error('hace falta la sesión de GitHub.');
+      const ef = E.conBorrador(raw), lista = (Array.isArray(ef.opciones?.cubiertas) ? ef.opciones.cubiertas : []).map(slugN);
+      cvCat = { cubiertas: (cfg.cubiertas || []).filter((x) => x?.nombre && x.oculta !== true), materiales: cfg.cubiertas_materiales || [] };
+      const todas = cvCat.cubiertas.map((x) => slugN(x.nombre));
+      cvSel = new Set(lista.length ? todas.filter((i) => lista.includes(i)) : todas);
+      let ex = ef.cubiertas_cotizar_estudio; try { if (typeof ex === 'string') ex = JSON.parse(ex); } catch { ex = []; }
+      cvCotizar = [...new Set([...(proyecto.aprobacion?.cubiertas_cotizar || proyecto.seleccion?.cubiertas_cotizar || []), ...(Array.isArray(ex) ? ex : ex?.colores || [])].map(slugN))];
+      armarCubVis();
+    } catch (err) { c.textContent = `No se pudo leer el catálogo de cubiertas: ${err.message}`; }
+  }
+  caja.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cv]'); if (b && cvCat) { ponerCubVis([b.dataset.cv], !cvSel.has(b.dataset.cv)); return; }
+    if (e.target.closest('[data-cv-todas]') && cvCat) { cvSel = new Set(cvCat.cubiertas.map((x) => slugN(x.nombre))); refrescarCubVis(); guardarCubVis(); return; }
+    if (e.target.closest('[data-cv-cot]') && cvCat) {
+      const k = new Set(cvCotizar.concat(slugN(proyecto.opciones?.cubierta_inicial || ''))), ids = cvCat.cubiertas.map((x) => slugN(x.nombre)).filter((i) => k.has(i));
+      if (!ids.length) { msg('Todavía no hay cubiertas guardadas para cotizar.'); return; }
+      cvSel = new Set(ids); refrescarCubVis(); guardarCubVis();
+    }
+  });
+  caja.addEventListener('change', (e) => {
+    const g = e.target.closest('[data-cvg]'); if (!g || !cvCat) return;
+    const ids = [...caja.querySelectorAll(`[data-cvm="${CSS.escape(g.dataset.cvg)}"] [data-cv]`)].map((x) => x.dataset.cv);
+    ponerCubVis(ids, g.checked);
+  });
+  caja.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-cv-buscar]')) return;
+    const f = slugN(e.target.value);
+    caja.querySelectorAll('[data-cvm]').forEach((g) => {
+      const cs = [...g.querySelectorAll('[data-cv]')]; let hay = false;
+      cs.forEach((x) => { const ok = !f || x.dataset.busca.includes(f) || slugN(g.querySelector('summary span').textContent).includes(f); x.hidden = !ok; hay ||= ok; });
+      g.hidden = !hay; if (f) g.open = hay;
+    });
+  });
+
   let her = null;
   const herr = async () => (her ||= (await import('./estudio-herramientas.js')).herramientasEstudio({ proyecto, cotizacion, mensaje: msg, guardar: (cambio, nota) => persistir(() => cambio, nota) }));
   // Historial de lo que el cliente cambió en su portal (dueño, 2026-12-11): los ids del Worker se muestran con su nombre
@@ -315,6 +403,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   caja.addEventListener('toggle', async (e) => { // se revisa cada vez que se abre (el evento no sube: se escucha en captura, por si el panel se repinta)
     if (e.target.id === 'pe-hist' && e.target.open) { cargarHistorial(); return; }
     if (e.target.id === 'pe-esq' && e.target.open) { cargarEsquinas(); return; }
+    if (e.target.id === 'pe-cubvis' && e.target.open) { cargarCubVis(); return; }
     if (e.target.id !== 'pe-panol' || !e.target.open) return;
     const c = caja.querySelector('#pe-panol-cuerpo'); c.innerHTML = '<span class="muted">Revisando…</span>';
     try { c.innerHTML = await (await herr()).panol(); } catch (err) { c.textContent = `No se pudo revisar: ${err.message}`; }
