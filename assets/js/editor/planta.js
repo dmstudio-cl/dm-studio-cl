@@ -13,6 +13,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 const r1 = (v) => Math.round(v * 10) / 10;
 const cm = (v) => `${r1(v)}`.replace('.', ',');
 const snap = (v, paso = 1) => Math.round(v / paso) * paso;
+const FDw = (w) => desfasesDe(w); // retranques del muro
 const IMAN = 3; // cm: a esta distancia un mueble se pega al muro
 const el = (tag, attrs = {}, parent) => {
   const n = document.createElementNS(SVG, tag);
@@ -69,7 +70,7 @@ export function crearPlanta(ctx) {
       const o = [-w.n[0] * w.espesor, -w.n[1] * w.espesor]; // hacia afuera
       const esSel = sel?.tipo === 'muro' && sel.i === w.i, FD = desfasesDe(w);
       const poli = (pts) => el('polygon', { points: pts.map(([x, z]) => `${M.X(x)},${M.Y(z)}`).join(' '), class: `muro${esSel ? ' sel' : ''}${w.oculto ? ' oculto' : ''}`, 'data-tipo': 'muro', 'data-i': w.i }, plano);
-      if (!FD.length) { poli([w.a, w.b, [w.b[0] + o[0], w.b[1] + o[1]], [w.a[0] + o[0], w.a[1] + o[1]]]); continue; }
+      if (!FD.length && !w.ext0 && !w.ext1 && !w.cierre) { poli([w.a, w.b, [w.b[0] + o[0], w.b[1] + o[1]], [w.a[0] + o[0], w.a[1] + o[1]]]); continue; }
       // con desfases el muro es una sola masa que sigue su cara real: el tramo retraído se mete hacia afuera y el adelantado
       // hacia adentro, y cada escalón es muro con su grosor (un nicho profundo queda con sus 2 costados)
       const { dentro, fuera } = contornoMuro(w);
@@ -126,6 +127,14 @@ export function crearPlanta(ctx) {
       el('text', { x: M.X(mx + w.n[0] * 6 / M.s * 2), y: M.Y(mz + w.n[1] * 6 / M.s * 2) + 4, 'text-anchor': 'middle', class: 'editable', 'data-pcota': 'largo', 'data-i': w.i }, cg).textContent = `${cm(w.largo)} cm`;
       const lx = (w.a[0] + w.b[0]) / 2 - w.n[0] * (w.espesor + 14 / M.s), lz = (w.a[1] + w.b[1]) / 2 - w.n[1] * (w.espesor + 14 / M.s);
       el('text', { x: M.X(lx), y: M.Y(lz) + 4, 'text-anchor': 'middle', class: `editable etiqueta${w.etiqueta ? '' : ' vacia'}`, 'data-pcota': 'etiqueta', 'data-i': w.i }, cg).textContent = w.etiqueta || `+ etiqueta muro ${w.i + 1}`;
+      // cota del retranque (dueño, 2026-12-25): de la línea del muro (la del vecino) a la cara interior desfasada; se escribe para cambiarlo
+      for (const f of FDw(w)) {
+        const E0 = ejeMuro(w), dm = f.desde + (f.hasta - f.desde) * .3, Q = (o) => [E0.O[0] + E0.u[0] * dm - w.n[0] * o, E0.O[1] + E0.u[1] * dm - w.n[1] * o];
+        const p0 = Q(0), p1 = Q(f.cm), pm = Q(f.cm / 2);
+        el('line', { x1: M.X(p0[0]), y1: M.Y(p0[1]), x2: M.X(p1[0]), y2: M.Y(p1[1]), class: 'desfase' }, cg);
+        el('circle', { cx: M.X(p0[0]), cy: M.Y(p0[1]), r: 2.5 }, cg); el('circle', { cx: M.X(p1[0]), cy: M.Y(p1[1]), r: 2.5 }, cg);
+        el('text', { x: M.X(pm[0]) + 6, y: M.Y(pm[1]) + 4, class: 'editable desfase', 'data-pcota': 'desfase', 'data-i': w.i, 'data-j': f.k }, cg).textContent = `${cm(f.cm)}`;
+      }
       // paños entre puertas y ventanas, más afuera que la etiqueta
       const tramos = tramosMuro(w);
       if (tramos.length < 2 || ctx.cotasMuros?.() === false) continue;
@@ -465,6 +474,10 @@ export function crearPlanta(ctx) {
   // Medida escrita en una cota por tramo (aquí o en el 3D): j = paño del muro; j = null, su largo total
   function escribirCota(i, j, v) {
     if (j == null) { ctx.cambiar((d) => cambiarLargo(d.espacio, i, v)); return; }
+    if (typeof j === 'string' && j[0] === 'f') { // cota del retranque: cuánto se mete el tramo respecto de la línea del muro
+      ctx.cambiar((d) => { const f = (metaMuro(d.espacio, i).desfases || [])[+j.slice(1)]; if (f) f.cm = Math.max(-100, Math.min(100, Math.round(v * 10) / 10)); });
+      return;
+    }
     const prueba = structuredClone(ctx.modelo().espacio), no = cambiarTramo(prueba, i, j, v); // primero se prueba en una copia
     if (no) { ctx.aviso(no); return; }
     ctx.cambiar((d) => { cambiarTramo(d.espacio, i, j, v); });
@@ -480,6 +493,7 @@ export function crearPlanta(ctx) {
     if (k === 'etiqueta') valor = W?.etiqueta || '';
     if (k === 'dist' || k === 'dist-art') valor = t.textContent;
     if (k === 'tramo') { const q = tramosMuro(W)[+t.dataset.j]; valor = q ? cm(q.d1 - q.d0) : ''; }
+    if (k === 'desfase') { const q = desfasesDe(W).find((x) => x.k === +t.dataset.j); valor = q ? cm(q.cm) : ''; }
     const inp = document.createElement('input');
     inp.className = 'ed-cota-input' + (k === 'etiqueta' ? ' texto' : '');
     inp.value = valor;
@@ -496,6 +510,7 @@ export function crearPlanta(ctx) {
       const v = parseFloat(txt.replace(',', '.')); if (!isFinite(v)) return;
       if (k === 'largo') ctx.cambiar((d) => cambiarLargo(d.espacio, i, v));
       if (k === 'tramo') escribirCota(i, +t.dataset.j, v);
+      if (k === 'desfase') escribirCota(i, `f${t.dataset.j}`, v);
       if (k === 'dist') {
         const m = modelo.modulos.find((x) => x.id === t.dataset.m);
         const ds = distancias(m, esp)[t.dataset.lado]; if (!ds) return;

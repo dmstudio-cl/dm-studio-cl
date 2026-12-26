@@ -992,6 +992,15 @@ export function muros(esp) {
     const meta = esp.muros?.[i] || {};
     out.push({ i, a, b, largo: L, n: nn, espesor: +meta.espesor || 15, alto: +meta.alto || +esp.alto || 240, etiqueta: meta.etiqueta || '', oculto: !!meta.oculto, sol: !!meta.sol, vanos: Array.isArray(meta.vanos) ? meta.vanos : [], desfases: Array.isArray(meta.desfases) ? meta.desfases : [] });
   }
+  // Muros que se mantienen unidos (dueño, 2026-12-25): si el muro de al lado está retraído (o adelantado) en la esquina, este se
+  // alarga (o acorta) hasta tocar su cara real: ext0 al inicio (a) y ext1 al final (b), en cm a lo largo del muro.
+  if (n > 2) for (const w of out) {
+    const prev = out[w.i - 1] || (esp.cerrado ? out[n - 1] : null), next = out[w.i + 1] || (esp.cerrado ? out[0] : null);
+    w.ext0 = extensionPorVecino(w, prev, false); w.ext1 = extensionPorVecino(w, next, true);
+    // esquina hacia afuera: este muro rellena el cuadro que deja el grosor del vecino (en Planta); en esquinas hacia adentro no
+    const dirF = [(w.b[0] - w.a[0]) / w.largo, (w.b[1] - w.a[1]) / w.largo];
+    w.cierre = next && !next.oculto && dirF[0] * next.n[0] + dirF[1] * next.n[1] < -.2 ? next.espesor : 0;
+  }
   (esp.tramos || []).forEach((t, j) => { // muros sueltos: adentro = hacia el centro del espacio (se puede invertir)
     if (!t?.a || !t?.b) return;
     const a = [+t.a.x, +t.a.z], b = [+t.b.x, +t.b.z], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
@@ -1001,6 +1010,23 @@ export function muros(esp) {
     out.push({ i: n + j, tramo: j, a, b, largo: L, n: nn, espesor: +t.espesor || 15, alto: +t.alto || +esp.alto || 240, etiqueta: t.etiqueta || '', oculto: !!t.oculto, sol: !!t.sol, vanos: Array.isArray(t.vanos) ? t.vanos : [], desfases: Array.isArray(t.desfases) ? t.desfases : [] });
   });
   return out;
+}
+
+// cuánto debe alargarse el muro w en su extremo (fin = b) para tocar la cara real del vecino A, retraído o adelantado en esa esquina
+function extensionPorVecino(w, A, fin) {
+  if (!A || A.oculto) return 0;
+  const q = fin ? w.b : w.a, cerca = (p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1;
+  if (!cerca(A.a) && !cerca(A.b)) return 0;
+  const O = ejeMuro(A).O, dJ = Math.hypot(O[0] - q[0], O[1] - q[1]) < 1 ? 0 : A.largo; // d de la esquina en el muro vecino
+  const c = desfaseEn(desfasesDe(A), dJ); if (Math.abs(c) < .001) return 0;
+  const u = fin ? [(w.b[0] - w.a[0]) / w.largo, (w.b[1] - w.a[1]) / w.largo] : [(w.a[0] - w.b[0]) / w.largo, (w.a[1] - w.b[1]) / w.largo];
+  const den = u[0] * A.n[0] + u[1] * A.n[1]; if (Math.abs(den) < .2) return 0; // casi paralelos: no se alarga
+  return -c / den;
+}
+// alargues del muro en su extremo izquierdo y derecho (mirado desde adentro, como los vanos)
+export function extremosLocales(w) {
+  const aEsO = ejeMuro(w).O === w.a, e0 = +w.ext0 || 0, e1 = +w.ext1 || 0;
+  return { izq: aEsO ? e0 : e1, der: aEsO ? e1 : e0 };
 }
 
 // ----- ventanas y puertas (vanos) en los muros -----
@@ -1026,9 +1052,9 @@ export function ejeMuro(w) {
 // Desfases del muro (dueño, 2026-12-25): un tramo del muro que no está a ras del resto, medido en terreno. cm > 0 = retraído
 // (más hacia atrás, alejado de la habitación); cm < 0 = adelantado. desde/hasta como los vanos: desde el extremo izquierdo mirando desde adentro.
 export function desfasesDe(w) {
-  return (w.desfases || []).filter(Boolean).map((f) => {
+  return (w.desfases || []).map((f, k) => f && ({ f, k })).filter(Boolean).map(({ f, k }) => { // k = lugar en la lista guardada (para editarlo)
     const desde = Math.min(Math.max(0, +f.desde || 0), w.largo), hasta = Math.min(Math.max(desde, +f.hasta || 0), w.largo);
-    return { id: f.id || '', desde, hasta, cm: Math.max(-100, Math.min(100, +f.cm || 0)) };
+    return { id: f.id || '', k, desde, hasta, cm: Math.max(-100, Math.min(100, +f.cm || 0)) };
   }).filter((f) => f.hasta - f.desde > .05 && Math.abs(f.cm) > .01).sort((a, b) => a.desde - b.desde);
 }
 // cuánto está retraído el muro a d cm de su extremo izquierdo (suma de los desfases que lo cubren)
@@ -1104,13 +1130,13 @@ export function cambiarTramo(esp, i, j, valor) {
 // Cara interior real del muro, de a a b, con sus desfases (dueño, 2026-12-25): un tramo retraído deja un hueco que es suelo
 // (la habitación se agranda ahí) y uno adelantado es muro que se mete en ella; cada escalón es un trozo de muro perpendicular.
 export function polilineaMuro(w) {
-  const F = desfasesDe(w);
-  if (!F.length) return [w.a, w.b];
+  const F = desfasesDe(w), X = extremosLocales(w);
+  if (!F.length && !X.izq && !X.der) return [w.a, w.b];
   const E = ejeMuro(w), cs = [...new Set([0, w.largo, ...F.flatMap((f) => [f.desde, f.hasta])])].sort((p, q) => p - q);
   const P = (d, off) => [E.O[0] + E.u[0] * d - w.n[0] * off, E.O[1] + E.u[1] * d - w.n[1] * off], pts = [];
   for (const d of cs) {
     const o1 = desfaseEn(F, Math.max(0, d - .01)), o2 = desfaseEn(F, Math.min(w.largo, d + .01));
-    pts.push(P(d, d <= 0 ? o2 : o1)); if (d > 0 && d < w.largo && Math.abs(o1 - o2) > .001) pts.push(P(d, o2));
+    pts.push(P(d <= 0 ? -X.izq : d >= w.largo ? w.largo + X.der : d, d <= 0 ? o2 : o1)); if (d > 0 && d < w.largo && Math.abs(o1 - o2) > .001) pts.push(P(d, o2));
   }
   const dA = (q) => Math.hypot(q[0] - w.a[0], q[1] - w.a[1]);
   return dA(pts[0]) <= dA(pts[pts.length - 1]) ? pts : pts.reverse();
@@ -1133,6 +1159,10 @@ export function contornoMuro(w) {
     const mismo = a[0] * b[0] + a[1] * b[1] > .99; // dos tramos en línea: un solo espesor
     return [q[0] + (mismo ? a[0] : a[0] + b[0]) * e, q[1] + (mismo ? a[1] : a[1] + b[1]) * e];
   });
+  if (w.cierre > 0) { // rellena la esquina del final con el grosor del muro vecino
+    const t = segs[segs.length - 1], c = w.cierre, d = P[P.length - 1], f = fuera[fuera.length - 1];
+    return { dentro: [...P, [d[0] + t[0] * c, d[1] + t[1] * c]], fuera: [...fuera, [f[0] + t[0] * c, f[1] + t[1] * c]] };
+  }
   return { dentro: P, fuera };
 }
 export function distanciaAMuro(esp, p, dir) {
@@ -1776,10 +1806,11 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
     const mid = [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2];
     const xl = (d) => (E.O[0] + d * E.u[0] - mid[0]) * gx + (E.O[1] + d * E.u[1] - mid[1]) * gz;
     const k = Math.sign(E.u[0] * gx + E.u[1] * gz) || 1; // +1 si "derecha" del muro = +x local
-    const V = vanosDe(m);
+    const V = vanosDe(m), XT = extremosLocales(m), x0 = -XT.izq, x1 = m.largo + XT.der; // XT: lo que el muro se alarga para seguir unido al vecino
     // acabado: pintura y franja de revestimiento; el dibujo parte en el extremo izquierdo del muro y en el piso
     // zonas del muro con su acabado (sin acabado: el gris de siempre); el dibujo calza entre una franja y otra
-    const ZS = acab ? zonasMuro(esp, m.i, m.largo, m.alto) : [{ x0: 0, x1: m.largo, y0: 0, y1: m.alto, z: 0, acabado: null, dividido: false }];
+    const ZS = (acab ? zonasMuro(esp, m.i, m.largo, m.alto) : [{ x0: 0, x1: m.largo, y0: 0, y1: m.alto, z: 0, acabado: null, dividido: false }])
+      .map((Z) => ({ ...Z, x0: Z.x0 <= 1e-6 ? x0 : Z.x0, x1: Z.x1 >= m.largo - 1e-6 ? x1 : Z.x1 }));
     const cara = (d0, d1, y0, y1) => {
       const off = offEn((d0 + d1) / 2);
       for (const Z of ZS) {
@@ -1791,8 +1822,8 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
       }
     };
     // cara del muro en franjas verticales, sin los huecos
-    const FD = desfasesDe(m), offEn = (d) => desfaseEn(FD, d);
-    const cortes = [...new Set([0, m.largo, ...V.flatMap((v) => [v.desde, v.desde + v.ancho]), ...FD.flatMap((f) => [f.desde, f.hasta])])].sort((p, q) => p - q);
+    const FD = desfasesDe(m), offEn = (d) => desfaseEn(FD, Math.min(Math.max(d, 0), m.largo));
+    const cortes = [...new Set([x0, x1, ...V.flatMap((v) => [v.desde, v.desde + v.ancho]), ...FD.flatMap((f) => [f.desde, f.hasta])])].sort((p, q) => p - q);
     for (let j = 0; j < cortes.length - 1; j++) {
       const d0 = cortes[j], d1 = cortes[j + 1]; if (d1 - d0 < .05) continue;
       const dm = (d0 + d1) / 2;
@@ -1828,7 +1859,7 @@ function dibujarEspacio(st, esp, M, { canto = true, acab = true, pisoClic = fals
     const e0 = conectado(m.i, false) ? m.espesor : 0, e1 = conectado(m.i, true) ? m.espesor : 0;
     const ux = Math.cos(ry * Math.PI / 180), uz = -Math.sin(ry * Math.PI / 180); // eje x local en el espacio
     const s = Math.sign(ux * dx + uz * dz) || 1; // +1 si el eje local va de a hacia b
-    if (canto && !FD.length) g.box({ w: m.largo + e0 + e1, h: 1, d: m.espesor, x: s * (e1 - e0) / 2, y: m.alto - .5, z: -m.espesor / 2, tex: M.cantoMuro, ref, caras: ['top'] });
+    if (canto && !FD.length) g.box({ w: m.largo + e0 + e1 + XT.izq + XT.der, h: 1, d: m.espesor, x: s * ((e1 + (+m.ext1 || 0)) - (e0 + (+m.ext0 || 0))) / 2, y: m.alto - .5, z: -m.espesor / 2, tex: M.cantoMuro, ref, caras: ['top'] });
     else if (canto) for (let j = 0; j < cortes.length - 1; j++) { // con desfases, el canto sigue cada tramo
       const d0 = cortes[j], d1 = cortes[j + 1]; if (d1 - d0 < .05) continue;
       g.box({ w: d1 - d0, h: 1, d: m.espesor, x: xl((d0 + d1) / 2), y: m.alto - .5, z: -m.espesor / 2 - offEn((d0 + d1) / 2), tex: M.cantoMuro, ref, caras: ['top'] });
