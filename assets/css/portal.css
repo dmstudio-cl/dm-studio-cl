@@ -310,6 +310,23 @@
 .pestudio .pe-esq-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(236, 231, 221, .1); }
 .pestudio .pe-esq-fila .btn { padding: 4px 10px; font-size: .78rem; }
 .pestudio .pe-esq-mas { margin-top: 8px; }
+/* Cubiertas que ve el cliente (estudio): grupos por material con casilla y esferas que se encienden o apagan */
+.pestudio .pe-cv-n { margin: 6px 0; font-weight: 600; }
+.pestudio .pe-cv-barra { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.pestudio .pe-cv-barra .btn { padding: 4px 10px; font-size: .78rem; }
+.pestudio .pe-cv-aviso { margin: 6px 0; padding: 6px 8px; border-left: 3px solid #c9a24a; background: rgba(201, 162, 74, .08); font-size: .78rem; }
+.pestudio .pe-cv-aviso p { margin: 2px 0; }
+.pestudio [data-cv-buscar] { width: 100%; margin: 6px 0; }
+.pestudio .pe-cv-g { border-top: 1px solid rgba(236, 231, 221, .1); padding: 4px 0; }
+.pestudio .pe-cv-g > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 0; }
+.pestudio .pe-cv-g > summary small[data-cvc] { margin-left: auto; opacity: .7; font-variant-numeric: tabular-nums; }
+.pestudio .pe-cv-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; padding: 8px 0; }
+.pestudio .pe-cv-c { background: none; border: 0; color: inherit; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: .64rem; line-height: 1.15; text-align: center; cursor: pointer; opacity: .38; transition: opacity .15s; }
+.pestudio .pe-cv-c i { width: 38px; height: 38px; border-radius: 50%; background-size: cover; background-position: center; border: 2px solid rgba(236, 231, 221, .25); }
+.pestudio .pe-cv-c[aria-pressed="true"] { opacity: 1; }
+.pestudio .pe-cv-c[aria-pressed="true"] i { border-color: #b4322e; box-shadow: 0 0 0 2px rgba(180, 50, 46, .35); }
+.pestudio .pe-cv-c[hidden], .pestudio .pe-cv-g[hidden] { display: none; }
+.pestudio .pe-cv-c:focus-visible { outline: 2px solid #b4322e; outline-offset: 2px; }
 .pestudio details > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
 .pestudio .ed-perilla { display: grid; gap: 2px; margin: 8px 0; }
 .pestudio .ed-perilla span { display: flex; justify-content: space-between; }
