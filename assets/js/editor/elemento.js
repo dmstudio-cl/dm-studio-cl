@@ -2,6 +2,8 @@
 // que sirve para comprar sus materiales — bisagras, tapacanto de cada borde, tiradores y el resumen de compra.
 import { bordesPieza, bisagrasSeccion, cantosPorColor } from './despiece.js';
 import { celdas, tablero, TIRADORES, tiradorDef } from './modelo.js';
+import { frenteDe } from './secciones.js';
+import { margenTirador, MARGEN_TIRADOR } from './tirador-auto.js';
 import { TIPOS_BISAGRA, ESPESORES_DE, ALTO_TENSOR_15, ANCHO_BISAGRA_EXTRA, cantoGeneral, textoMm } from './herrajes.js';
 
 const cm = (v) => `${Math.round(v * 10) / 10}`.replace('.', ',');
@@ -66,7 +68,14 @@ function tiradores(m, col, fila, { elegir, catalogo }) {
       ${elegir(`el.tir|${t.id}|modelo`, 'Modelo', enCat >= 0 ? `cat|${enCat}` : t.modelo, Object.entries(modelos), 'ancho2')}${elegir(`el.tir|${t.id}|color`, 'Color', t.color, Object.entries(colores), 'ancho2')}</div>
       <div class="ed-botones"><button data-a="el-tir-ver:${t.id}">Ubicarlo</button><button data-a="el-tir-quitar:${t.id}" class="peligro">Quitar</button></div>`;
   }).join('');
-  return `<div class="ed-plantilla ed-el"><p class="sub">Tiradores</p>${filas || '<p class="ed-ayuda">Sin tirador.</p>'}<div class="ed-botones"><button data-a="tirador">+ Tirador</button></div></div>`;
+  const f = frenteDe(m, col, fila), medidas = [1.5, 2, 2.5, 3, 4, 5], en = (v) => [...new Set([...medidas, v])].sort((a, b) => a - b).map((n) => [n, `${String(n).replace('.', ',')} cm`]);
+  const propio = f?.tirador_margen ?? '', delMueble = Number.isFinite(+m.tirador_margen) && m.tirador_margen !== '' && m.tirador_margen != null ? +m.tirador_margen : MARGEN_TIRADOR;
+  const distancia = mios.length ? `<p class="ed-el-hoja">Distancia al canto</p><div class="ed-campos">
+      ${elegir('el.tm|f', 'Esta puerta', propio === '' ? '' : +propio, [['', `Igual al mueble (${String(margenTirador(m, {})).replace('.', ',')})`], ...en(+propio || 0).filter(([n]) => n)])}
+      ${elegir('el.tm|m', 'Todo el mueble', delMueble, en(delMueble))}
+      ${elegir('el.tm|p', 'Todo el proyecto', '', [['', 'Elegir…'], ...en(delMueble).filter(([n]) => n)])}</div>
+      <p class="ed-ayuda">Del extremo del tirador al canto de la puerta (2,5 cm de partida). Al cambiarla, los tiradores de esa puerta, mueble o proyecto se ponen de nuevo con las reglas: puerta con el tirador al lado contrario de sus bisagras, arriba en basales y abajo en aéreos, a altura de mano si pasa de 100 cm de alto; cajón ancho al centro. Se deshace con Ctrl+Z.</p>` : '';
+  return `<div class="ed-plantilla ed-el"><p class="sub">Tiradores</p>${filas || '<p class="ed-ayuda">Sin tirador.</p>'}<div class="ed-botones"><button data-a="tirador">+ Tirador</button></div>${distancia}</div>`;
 }
 
 // Todo lo que hay que comprar para esta sección: sus piezas (puerta o cajón, repisas, división, caja) y sus herrajes
@@ -104,6 +113,11 @@ export function aplicarElemento(modelo, m, k, v, s, catalogo, aCatalogo) {
     const clave = k.slice(6); m.cantos = { ...(m.cantos || {}) };
     if (v === '') delete m.cantos[clave]; else m.cantos[clave] = +v;
     if (!Object.keys(m.cantos).length) delete m.cantos;
+    return true;
+  }
+  if (k.startsWith('el.tm|')) { // distancia del tirador al canto: de esta puerta, de todo el mueble o de todo el proyecto
+    const poner = (o) => { if (v === '' || !(+v >= 0)) delete o.tirador_margen; else o.tirador_margen = +v; };
+    if (k === 'el.tm|f' && s.frente) poner(s.frente); else if (k === 'el.tm|m') poner(m); else if (k === 'el.tm|p' && v !== '') for (const x of modelo.modulos) x.tirador_margen = +v;
     return true;
   }
   if (k.startsWith('el.tir|')) {

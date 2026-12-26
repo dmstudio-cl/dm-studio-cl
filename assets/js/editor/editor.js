@@ -40,6 +40,7 @@ import { optimizarDespiece, optimizarCholguan, optimizarTerciado, svgPlancha, ve
 import { descargarImperial, skuDe, bajoMinimo } from './imperial.js';
 import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos, estadoTapacanto } from './tapacantos.js';
 import { bloqueElemento, nombreElemento, aplicarElemento } from './elemento.js';
+import { ubicacionesTirador, margenTirador, PUERTA_ALTA } from './tirador-auto.js';
 import { cantoGeneral, claveCantoPrecio, textoMm } from './herrajes.js';
 import { planoHTML } from './plano.js';
 import { vistaZocaloEsq, extremosZocaloEsq, frentesEsquinero, vuelosEsquinero, puntaLibre } from './esquinero.js';
@@ -201,13 +202,15 @@ function normalizar(m) {
   m.tiradores = (m.tiradores || []).filter((t) => { const f = frenteDe(m, t.col, t.fila); return f && !esSub(f) && f.tipo !== 'abierto'; });
   // Cada tirador se mantiene dentro de su frente (si el frente se achica, el tirador lo acompaña)
   const cs = celdas(m);
-  // Puerta alta (sobre 140 cm del piso): el tirador que estaba en su lugar de siempre (arriba) pasa abajo, como en los
-  // aéreos; uno movido a mano se respeta (dueño, 2026-11-25)
+  // Puerta alta (sobre 140 cm del piso, o de más de 100 cm de alto): el tirador que estaba en su lugar de siempre (esquina de
+  // arriba) pasa abajo o a altura de mano según las reglas de tirador-auto.js; uno movido a mano se respeta (dueño, 2026-12-25)
   for (const t of m.tiradores) {
     const c = cs.find((k) => k.col === t.col && k.fila === t.fila), def = tiradorDef(t.modelo), f = frenteDe(m, t.col, t.fila);
-    if (!c || !def || !f || (f.tipo !== 'puerta' && f.tipo !== 'puerta_doble') || !puertaAlta(m, c)) continue;
-    const arriba = snap(c.h / 2 - (/barra/.test(t.modelo) ? def.largo / 2 : 0) - 6, .5);
-    if (arriba > 0 && Math.abs((+t.dy || 0) - arriba) < .6) t.dy = -arriba;
+    if (!c || !def || !f || (f.tipo !== 'puerta' && f.tipo !== 'puerta_doble') || esAbatible(f) || !(puertaAlta(m, c) || c.h > PUERTA_ALTA)) continue;
+    const forma = /^boton/.test(t.modelo) ? 'boton' : /perfil/.test(t.modelo) ? 'perfil' : 'barra';
+    const u = ubicacionesTirador({ c, f, forma, largo: def.largo, grosor: forma === 'boton' ? def.largo : def.piezas?.[0]?.h || 1, margen: margenTirador(m, f), alta: puertaAlta(m, c), piso: (+m.elevacion || 0) + c.y0 })[0];
+    const L = forma === 'barra' ? def.largo / 2 : 0, viejas = [6, 4].map((k) => snap(c.h / 2 - L - k, .5)); // donde los dejaban las reglas anteriores
+    if (u && viejas.some((v) => v > 0 && (Math.abs((+t.dy || 0) - v) < .6 || Math.abs((+t.dy || 0) + v) < .6)) && Math.abs((+t.dy || 0) - u.dy) > .05) t.dy = snap(u.dy, .5);
   }
   for (const t of m.tiradores) {
     const c = cs.find((k) => k.col === t.col && k.fila === t.fila), def = tiradorDef(t.modelo);
@@ -2830,14 +2833,14 @@ function ubicarTirador(m, ci, fi, modeloT, punto = null) {
   const t = { id: uid('t'), modelo: modeloT, color: 'negro', col: ci, fila: fi, dx: 0, dy: 0, rot: 0 };
   const largo = /barra/.test(modeloT);
   if (punto) { t.dx = snap(punto.x - c.x, .5); t.dy = snap(punto.y - c.y, .5); }
-  else if (esExtraible(f)) t.dy = Math.max(0, snap(c.h / 2 - (largo ? def.largo / 2 : 0) - 6, .5)); // vertical, arriba
-  else if (f.tipo === 'cajon') t.dy = Math.max(0, snap(c.h / 2 - 7, .5));
-  else if (f.tipo === 'puerta' || f.tipo === 'puerta_doble') {
-    const lado = f.bisagra === 'derecha' ? -1 : 1;
-    t.dx = snap(lado * (c.w / 2 - 4), .5);
-    t.dy = snap((puertaAlta(m, c) ? -1 : 1) * (c.h / 2 - (largo ? def.largo / 2 : 0) - 6), .5); // aéreos y puertas sobre 140 cm: abajo
+  else if (esExtraible(f)) { t.dy = Math.max(0, snap(c.h / 2 - (largo ? def.largo / 2 : 0) - 6, .5)); if (largo) t.rot = 90; } // vertical, arriba
+  else { // reglas de tirador-auto.js; en una puerta de varias hojas, el siguiente va en la hoja que aún no tiene
+    const forma = /^boton/.test(modeloT) ? 'boton' : /perfil/.test(modeloT) ? 'perfil' : 'barra';
+    const ub = ubicacionesTirador({ c, f, forma, largo: def.largo, grosor: forma === 'boton' ? def.largo : def.piezas?.[0]?.h || 1, margen: margenTirador(m, f), alta: puertaAlta(m, c), piso: (+m.elevacion || 0) + c.y0 });
+    const u = ub[(m.tiradores || []).filter((x) => x.col === ci && x.fila === fi).length % ub.length];
+    t.dx = snap(u.dx, .5); t.dy = snap(u.dy, .5); t.rot = u.rot;
   }
-  if (largo && (f.tipo !== 'cajon' || esExtraible(f))) t.rot = 90;
+  if (punto && largo && (f.tipo !== 'cajon' || esExtraible(f))) t.rot = 90;
   if (Math.abs(t.dx) < 1) t.dx = 0; if (Math.abs(t.dy) < 1) t.dy = 0;
   return t;
 }
@@ -3094,6 +3097,18 @@ function rehacerTiradores(m, col, fila, base = (m.tiradores || []).find((t) => t
   const forma = /^boton/.test(base.modelo) ? 'boton' : /perfil/.test(base.modelo) ? 'perfil' : 'barra';
   for (const t of tiradoresCliente({ ...m, tiradores: [] }, { forma, color: base.color, largo: tiradorDef(base.modelo)?.largo })) {
     if (t.col === col && t.fila === fila) m.tiradores.push({ id: uid('t'), col, fila, dx: r1(t.dx), dy: r1(t.dy), rot: t.rot || 0, modelo: base.modelo, color: base.color });
+  }
+}
+// Vuelve a ubicar con las reglas los tiradores que ya existen (solo donde ya hay uno; no agrega ni quita): una sección, un mueble o todos
+function reubicarTiradores(muebles, celda = null) {
+  for (const x of muebles) {
+    if (!x || x.artefacto || x.tipo === 'esquinero' || !(x.tiradores || []).length) continue;
+    const hechas = new Set();
+    for (const t of [...x.tiradores]) {
+      const k = `${t.col}|${t.fila}`;
+      if (hechas.has(k) || (celda && (t.col !== celda[0] || t.fila !== celda[1]))) continue;
+      hechas.add(k); rehacerTiradores(x, t.col, t.fila);
+    }
   }
 }
 // Esquina con repisas extraíbles como tipo de puerta (dueño, 2026-12-02): al soltarla sobre una puerta de un basal se arma todo el
@@ -4367,7 +4382,10 @@ function alCambiarPanel(e) {
   const v = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? +inp.value : inp.value;
   const s = { ...sel };
   if (k.startsWith('el.')) { // sección «Elemento»: bisagras, tapacanto y tiradores
-    cambiar((d) => { const m = d.modulos.find((x) => x.id === s.m); aplicarElemento(d, m, k, v, { ...s, frente: m && s.fila != null ? frenteDe(m, s.col, s.fila) : null }, catalogoTir, modeloCatalogo); });
+    cambiar((d) => {
+      const m = d.modulos.find((x) => x.id === s.m); aplicarElemento(d, m, k, v, { ...s, frente: m && s.fila != null ? frenteDe(m, s.col, s.fila) : null }, catalogoTir, modeloCatalogo);
+      if (k.startsWith('el.tm|')) reubicarTiradores(k === 'el.tm|p' ? d.modulos : [m], k === 'el.tm|f' ? [s.col, s.fila] : null); // la distancia al canto cambia dónde van
+    });
     return;
   }
   if (s.tipo === 'objeto') {

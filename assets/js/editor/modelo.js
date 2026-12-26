@@ -20,6 +20,7 @@
 // Capas: zócalo → cuerpo (costados, piso, techo, fondo) → frentes (puertas, cajones…) → tiradores → cubierta.
 
 import { fondoAcabado } from '../css3d/acabados.js';
+import { ubicacionesTirador, margenTirador } from './tirador-auto.js';
 import { dibujarObjeto, dibujarTapaConservadora, OBJETOS } from './objetos.js';
 import { ARTEFACTOS, cubiertaCoccion, acabado, cubaDe, escurridorDe, partesLavaplatos, caladosLavaplatos, ajustarArtefacto } from './artefactos.js';
 import { dibujarEsquinero, geoEsquinero, zonasCubiertaEsq } from './esquinero.js';
@@ -764,29 +765,11 @@ export function tiradoresCliente(m, sel) {
       out.push({ id, ...base, ...modeloDe(forma, c, 90), dx: 0, dy: dyT, rot: forma === 'boton' ? 0 : 90 });
       continue;
     }
-    const horizontal = tipo === 'cajon' || f.bisagra === 'arriba' || f.bisagra === 'abajo';
-    if (horizontal) {
-      // cajón y puertas abatibles: tirador horizontal junto al canto que se abre
-      const abajo = f.bisagra === 'arriba';
-      const off = forma === 'perfil' ? c.h / 2 - .7 : c.h / 2 - Math.min(forma === 'boton' ? 6 : 5, c.h / 3);
-      const n = tipo === 'puerta_doble' ? c.hojas : 1, lw = (c.w - (n - 1) * GAP) / n; // varias hojas abatibles: un tirador cada una
-      for (let i = 0; i < n; i++) out.push({ id: n > 1 ? `${id}-${i}` : id, ...base, ...modeloDe(forma, n > 1 ? { ...c, w: lw } : c, 0), dx: -c.w / 2 + lw / 2 + i * (lw + GAP), dy: abajo ? -off : off, rot: 0 });
-      continue;
-    }
-    const abajo = puertaAlta(m, c); // aéreos y puertas sobre 140 cm: el tirador abajo
-    const altoT = forma === 'boton' ? 0 : forma === 'perfil' ? 0 : largoBarra;
-    const dy = forma === 'perfil' ? 0 : Math.max(0, c.h / 2 - altoT / 2 - (forma === 'boton' ? 6 : 4)) * (abajo ? -1 : 1);
-    const margen = forma === 'perfil' ? .6 : forma === 'boton' ? 4 : 3.5;
-    if (tipo === 'puerta_doble') { // cada hoja con su tirador, hacia el centro de la sección
-      const n = c.hojas, lw = (c.w - (n - 1) * GAP) / n;
-      for (let i = 0; i < n; i++) {
-        const cx = -c.w / 2 + lw / 2 + i * (lw + GAP), s = i < (n - 1) / 2 ? 1 : i > (n - 1) / 2 ? -1 : 1;
-        out.push({ id: `${id}-${i}`, ...base, ...modeloDe(forma, c, 90), dx: cx + s * (lw / 2 - margen), dy, rot: forma === 'boton' ? 0 : 90 });
-      }
-    } else {
-      const lado = (f.bisagra || 'izquierda') === 'izquierda' ? 1 : -1; // se abre por el lado contrario a la bisagra
-      out.push({ id, ...base, ...modeloDe(forma, c, 90), dx: lado * (c.w / 2 - margen), dy, rot: forma === 'boton' ? 0 : 90 });
-    }
+    // Reglas de tirador-auto.js: hoja con el tirador al lado contrario de sus bisagras, esquina de arriba (abajo en aéreos y
+    // puertas altas, a altura de mano en puertas de más de 100 cm), cajón ancho centrado y cajón alto como puerta
+    const def = tiradorDef(modeloCatalogo({ forma, largo: sel?.largo, grosor: sel?.grosor })), grosor = def?.piezas?.[0]?.h || 1;
+    const ub = ubicacionesTirador({ c, f: { ...f, tipo }, forma, largo: largoBarra, grosor: forma === 'boton' ? def?.largo || 2.6 : grosor, margen: margenTirador(m, f), alta: puertaAlta(m, c), piso: (+m.elevacion || 0) + +c.y0, gap: GAP });
+    ub.forEach((u, i) => out.push({ id: ub.length > 1 ? `${id}-${i}` : id, ...base, ...modeloDe(forma, { ...c, w: u.ancho }, u.rot), dx: u.dx, dy: u.dy, rot: u.rot }));
   }
   return out;
 }
