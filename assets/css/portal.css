@@ -450,6 +450,10 @@
 .est-tabla tr:hover td { background: rgba(236, 231, 221, .04); }
 .est-tabla a { color: var(--bone); font-weight: 600; text-decoration: none; }
 .est-tabla a:hover { text-decoration: underline; }
+.est-plano { font: 400 .7rem var(--mono); padding: 3px 11px; border: 1px solid var(--line-2); border-radius: 999px; background: none; color: var(--bone); cursor: pointer; white-space: nowrap; }
+.est-plano:hover:not(:disabled) { border-color: var(--red-accent); color: var(--red-accent); }
+.est-plano:disabled { opacity: .55; cursor: progress; }
+.est-plano-estado { min-height: 1.2em; color: var(--red-accent); }
 .est-etapa { font: 400 .7rem var(--mono); padding: 3px 9px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--muted); white-space: nowrap; }
 .est-etapa[data-n="1"] { color: var(--wood); border-color: var(--wood); }
 .est-etapa[data-n="2"], .est-etapa[data-n="3"] { color: var(--ok); border-color: var(--ok); }
