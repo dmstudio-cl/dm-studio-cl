@@ -196,7 +196,7 @@ export function createScene(el) {
   function build() {
     modeloActual = modelo(sel);
     fis = null;
-    dibujar(st, modeloActual, { capas: { muros: roomVisible, cantoMuro: false }, mats: mats(sel), sel: piezaSel, interior: foco, abrir: foco }); // el cliente no ve el borde superior de los muros
+    dibujar(st, modeloActual, { capas: { muros: roomVisible }, mats: mats(sel), sel: piezaSel, interior: foco, abrir: foco }); // los muros muestran su grosor y, si tapan la vista, quedan transparentes
     if (foco) { // con un mueble enfocado, lo demás queda tenue y no toma los toques (no lo tapa ni se lleva el clic)
       animarGiro(st.rig, foco.abiertos.includes('auto')); // la puerta giratoria enfocada gira sola
       // un esquinero y sus brazos son una sola pieza: ninguno atenúa al otro y se pasa de uno a otro con un toque

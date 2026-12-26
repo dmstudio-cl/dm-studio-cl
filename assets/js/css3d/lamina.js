@@ -155,7 +155,7 @@ export function sombrear(rig, caras, limites, sol = SOL) {
   const E = ejesSol(sol);
   const planos = [];
   for (const el of caras) {
-    if (el.classList.contains('c3-tenue') || el.classList.contains('c3-tenue-ed')) continue; // lo atenuado no da ni recibe sombra
+    if (el.classList.contains('c3-tenue') || el.classList.contains('c3-tenue-ed') || el.classList.contains('c3-fantasma')) continue; // lo atenuado no da ni recibe sombra
     const p = plano(el, rig); if (p) { p.mov = grupoMovil(el, rig); planos.push(vistaSol(p, E)); }
   }
   // Tapan el sol las caras que lo miran (en un tablero cerrado bastan para dibujar toda su sombra: la mitad de trabajo).

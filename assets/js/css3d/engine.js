@@ -18,6 +18,7 @@ const STYLE = `
 .c3-rig > * { left: 0; top: 0; transform-origin: 0 0; } /* cada cara se centra con translate(-50%,-50%) y gira sobre su centro */
 .c3-f { backface-visibility: hidden; -webkit-backface-visibility: hidden; background-repeat: repeat; box-shadow: inset 0 0 0 .08em rgba(255,236,214,.13); /* canto levemente iluminado, como el borde redondeado */ }
 .c3-f > i { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.c3-f.c3-fantasma { opacity: .1; pointer-events: none; } /* muro que tapa la vista: casi transparente y sin tomar toques (modelo.js, revisarMurosFantasma) */
 .c3-f.c3-luz { pointer-events: none; backface-visibility: visible; } /* ilusión de luz: degradado translúcido sin sombra (mix-blend-mode aplanaría el 3D) */
 .c3-floor { backface-visibility: hidden; border-radius: 50%; }
 .c3-g > * { left: 0; top: 0; transform-origin: 0 0; } /* grupos (p. ej. un tirador girado): sus caras se ubican igual que en el rig */

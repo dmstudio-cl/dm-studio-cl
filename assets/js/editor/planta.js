@@ -1,7 +1,7 @@
 // Vista Planta del editor: dibujar los muros del espacio, etiquetarlos y ubicar los muebles
 // (mover, girar) con cotas de distancia a los muros. Coordenadas en cm: x a lo largo del muro
 // principal, z hacia la habitación. En pantalla, z crece hacia abajo (el muro del fondo queda arriba).
-import { muros, huella, centro, distancias, rotarEnCentro, nuevoModulo, ejeMuro, desfasesDe, desfaseEn, vanosDe, VANOS, artefactosDe, girar, metaMuro, murosContorno, uid, moverArtefacto, centroArtefacto, distanciasArtefacto, tramosMuro, cambiarTramo } from './modelo.js';
+import { contornoMuro, muros, huella, centro, distancias, rotarEnCentro, nuevoModulo, ejeMuro, desfasesDe, desfaseEn, vanosDe, VANOS, artefactosDe, girar, metaMuro, murosContorno, uid, moverArtefacto, centroArtefacto, distanciasArtefacto, tramosMuro, cambiarTramo } from './modelo.js';
 import { ARTEFACTOS } from './artefactos.js';
 import { solDeMuro } from '../css3d/lamina.js';
 import { OBJETOS } from './objetos.js';
@@ -51,6 +51,9 @@ export function crearPlanta(ctx) {
     const M = mapa(), modelo = ctx.modelo(), sel = ctx.sel(), esp = modelo.espacio;
     plano.setAttribute('viewBox', `0 0 ${M.Wp} ${M.Hp}`);
     plano.replaceChildren();
+    // achurado de los muros (la masa se ve como en una planta de arquitectura)
+    const pat = el('pattern', { id: 'dm-achurado', width: 7, height: 7, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, el('defs', {}, plano));
+    el('line', { x1: 0, y1: 0, x2: 0, y2: 7, class: 'achurado' }, pat);
     // grilla de 10 cm
     const g = el('g', { class: 'grilla' }, plano);
     const xa = Math.floor(M.x(0) / 10) * 10, xb = M.x(M.Wp), za = Math.floor(M.z(0) / 10) * 10, zb = M.z(M.Hp);
@@ -67,13 +70,14 @@ export function crearPlanta(ctx) {
       const esSel = sel?.tipo === 'muro' && sel.i === w.i, FD = desfasesDe(w);
       const poli = (pts) => el('polygon', { points: pts.map(([x, z]) => `${M.X(x)},${M.Y(z)}`).join(' '), class: `muro${esSel ? ' sel' : ''}${w.oculto ? ' oculto' : ''}`, 'data-tipo': 'muro', 'data-i': w.i }, plano);
       if (!FD.length) { poli([w.a, w.b, [w.b[0] + o[0], w.b[1] + o[1]], [w.a[0] + o[0], w.a[1] + o[1]]]); continue; }
-      // con desfases el muro se dibuja por tramos: cada uno corrido hacia afuera (retraído) o hacia adentro (adelantado)
+      // con desfases el muro es una sola masa que sigue su cara real: el tramo retraído se mete hacia afuera y el adelantado
+      // hacia adentro, y cada escalón es muro con su grosor (un nicho profundo queda con sus 2 costados)
+      const { dentro, fuera } = contornoMuro(w);
+      poli([...dentro, ...fuera.slice().reverse()]);
       const E = ejeMuro(w), cs = [...new Set([0, w.largo, ...FD.flatMap((f) => [f.desde, f.hasta])])].sort((p, q) => p - q);
       for (let j = 0; j < cs.length - 1; j++) {
         const d0 = cs[j], d1 = cs[j + 1]; if (d1 - d0 < .05) continue;
         const off = desfaseEn(FD, (d0 + d1) / 2), P = (d) => [E.O[0] + E.u[0] * d - w.n[0] * off, E.O[1] + E.u[1] * d - w.n[1] * off];
-        const p0 = P(d0), p1 = P(d1);
-        poli([p0, p1, [p1[0] + o[0], p1[1] + o[1]], [p0[0] + o[0], p0[1] + o[1]]]);
         if (Math.abs(off) > .01) { const pm = P((d0 + d1) / 2); el('text', { x: M.X(pm[0] + o[0] * (w.espesor + 14) / w.espesor), y: M.Y(pm[1] + o[1] * (w.espesor + 14) / w.espesor) + 3, 'text-anchor': 'middle', class: 'etiqueta' }, plano).textContent = `${off > 0 ? '↩' : '↪'} ${String(Math.abs(Math.round(off * 10) / 10)).replace('.', ',')}`; }
       }
     }
@@ -81,21 +85,22 @@ export function crearPlanta(ctx) {
     for (const w of W) {
       if (w.oculto) continue;
       const E = ejeMuro(w), P = (d, o = 0) => [E.O[0] + d * E.u[0] - w.n[0] * o, E.O[1] + d * E.u[1] - w.n[1] * o];
+      const FDv = desfasesDe(w);
       for (const v of vanosDe(w)) {
         const def = VANOS[v.tipo], esSel = sel?.tipo === 'vano' && sel.i === w.i && sel.v === v.id;
-        const a = v.desde, b = v.desde + v.ancho;
-        const hueco = [P(a), P(b), P(b, w.espesor), P(a, w.espesor)];
+        const a = v.desde, b = v.desde + v.ancho, r = desfaseEn(FDv, a + v.ancho / 2); // el vano sigue el tramo retraído o adelantado
+        const hueco = [P(a, r), P(b, r), P(b, w.espesor + r), P(a, w.espesor + r)];
         const gv = el('g', { class: `vano-planta${esSel ? ' sel' : ''}`, 'data-tipo': 'vano', 'data-i': w.i, 'data-v': v.id }, plano);
         el('polygon', { points: hueco.map(([x, z]) => `${M.X(x)},${M.Y(z)}`).join(' ') }, gv);
         if (def.puerta) { // hoja(s) abiertas hacia adentro con su arco
           const hojas = def.hojas === 2 ? [[a, v.ancho / 2, 1], [b, v.ancho / 2, -1]] : [[a, v.ancho, 1]];
-          for (const [d, r, s] of hojas) {
-            const bis = P(d), punta = [bis[0] + w.n[0] * r, bis[1] + w.n[1] * r], cierre = P(d + s * r);
+          for (const [d, r, s] of hojas) { const rr = desfaseEn(FDv, a + v.ancho / 2);
+            const bis = P(d, rr), punta = [bis[0] + w.n[0] * r, bis[1] + w.n[1] * r], cierre = P(d + s * r, rr);
             el('line', { x1: M.X(bis[0]), y1: M.Y(bis[1]), x2: M.X(punta[0]), y2: M.Y(punta[1]), class: 'hoja' }, gv);
             el('path', { d: `M ${M.X(cierre[0])} ${M.Y(cierre[1])} A ${r * M.s} ${r * M.s} 0 0 ${s * (E.u[0] * w.n[1] - E.u[1] * w.n[0]) > 0 ? 1 : 0} ${M.X(punta[0])} ${M.Y(punta[1])}`, class: 'arco' }, gv);
           }
         } else if (def.hojas) { // ventana: vidrio al centro del muro
-          const p0 = P(a, w.espesor / 2), p1 = P(b, w.espesor / 2);
+          const p0 = P(a, w.espesor / 2 + r), p1 = P(b, w.espesor / 2 + r);
           el('line', { x1: M.X(p0[0]), y1: M.Y(p0[1]), x2: M.X(p1[0]), y2: M.Y(p1[1]), class: 'vidrio' }, gv);
         }
       }
