@@ -1,7 +1,7 @@
 // Cotas de los muros por tramos (dueño, 2026-12-21): en el 3D, por fuera y a ras de piso, cuánto mide cada paño de muro
 // entre puertas, ventanas y vanos (y el largo total más afuera), como en una axonométrica de arquitectura. Se toca un
 // número y se escribe la medida. Se dibujan encima de la escena, siguen la cámara y la letra no cambia con el zoom.
-import { muros, tramosMuro, ejeMuro } from './modelo.js';
+import { muros, tramosMuro, ejeMuro, desfasesDe } from './modelo.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const cm = (v) => `${Math.round(v * 10) / 10}`.replace('.', ',');
@@ -65,6 +65,12 @@ export function iniciarCotasMuros({ st, lienzo, leer, escribir }) {
             texto: `${cm(t.d1 - t.d0)}${t.vano ? ` ${t.vano}` : ''}` });
         }
       };
+      // cota del retranque (dueño, 2026-12-25): del plano del muro (el del vecino) a su cara interior desfasada, a ras de piso
+      for (const f of desfasesDe(w)) {
+        const dm = f.desde + (f.hasta - f.desde) * .3, a = p(dm, 0), b = p(dm, f.cm);
+        el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: 'desfase' }); el('circle', { cx: a.x, cy: a.y, r: 2.2 }); el('circle', { cx: b.x, cy: b.y, r: 2.2 });
+        etiquetas.push({ a, b, medio: p(dm, f.cm / 2), hacia: p(dm, -100), clase: 'desfase', largo: f.cm, muro: w.i, pano: `f${f.k}`, texto: cm(f.cm) });
+      }
       if (tramos.length > 1) cadena(tramos, w.espesor + LEJOS, 'tramo');
       cadena([{ d0: 0, d1: L }], w.espesor + (tramos.length > 1 ? TOTAL : LEJOS), 'total');
     }
