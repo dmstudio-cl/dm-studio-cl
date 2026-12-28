@@ -133,6 +133,8 @@ function guardar() {
 
 const modulo = (id) => modelo.modulos.find((m) => m.id === id);
 const Zde = (m) => (m.tipo === 'aereo' ? 0 : (+m.zocalo || 0));
+const ZOCALO_MAX = 10; // el zócalo de pino solo se agranda hasta 10 cm (dueño, 2026-12-28)
+const cubiertaDeAlto = (m) => (m.cubierta && !m.artefacto && m.tipo !== 'aereo' ? espesorCub(m) : 0); // espesor de la cubierta que va sobre el mueble
 
 // Cambia el modelo dejando un paso en el historial (deshacer).
 function cambiar(fn) {
@@ -1971,7 +1973,7 @@ function encuadrar(forzar = true) {
   const Wp = lienzo.clientWidth || 800, Hp = lienzo.clientHeight || 600;
   const s0 = Math.min(Wp, Hp);
   let px; // px por cm
-  if (vista === 'frente') px = Math.min(Wp / ((L.w + 60) * 1.15), Hp / ((L.h + 50) * 1.15));
+  if (vista === 'frente') px = Math.min(Wp / ((L.w + (aislado ? 130 : 60)) * 1.15), Hp / ((L.h + 50) * 1.15));
   else if (vista === 'planta') px = aislado ? Math.min(Wp / (L.w + 90), Hp / (L.d + 90)) * .72 : Math.min(Wp / ((L.w + 110) * 1.1), Hp / ((L.d + 110) * 1.1));
   else if (vista === 'inferior') px = Math.min(Wp / ((L.w + 70) * 1.15), Hp / ((L.d + 70) * 1.15));
   else { const diag = Math.hypot(L.w, L.h, L.d); px = Math.min(Wp, Hp) / (diag * 1.25) * 1.15; } // sin perspectiva se acerca un poco
@@ -2391,8 +2393,19 @@ function cotas(m, M) {
   const editable = (e) => (e ? { class: 'editable', 'data-cota': e.k, 'data-m': m.id, 'data-col': e.col, 'data-fila': e.fila } : {});
   const top = M.Y(oy + H) - 22, der = M.X(ox + W) + 22;
   linea(M.X(ox), top, M.X(ox + W), top, `${cm(W)} cm`, false, { k: 'ancho' });
-  linea(der, M.Y(oy + H), der, M.Y(oy), `${cm(H)} cm`, true, { k: 'alto' });
-  if (Z > 0) linea(der + 54, M.Y(oy + Z), der + 54, M.Y(oy), `zócalo ${cm(Z)}`, true, { k: 'zocalo' });
+  if (aislado) { // «Ver solo este mueble» (dueño, 2026-12-28): la altura se lee por capas: zócalo + mueble + cubierta = total
+    const C = cubiertaDeAlto(m), pie = (a, b, valor, cap, k, x0 = der) => {
+      linea(x0, M.Y(oy + a), x0, M.Y(oy + b), valor, true, { k });
+      el('text', { x: x0 + 8, y: (M.Y(oy + a) + M.Y(oy + b)) / 2 + 16, class: 'hasta' }, g).textContent = cap;
+    };
+    if (Z > 0) pie(0, Z, cm(Z), 'zócalo', 'zocalo');
+    pie(Z, H, cm(H - Z), 'mueble', 'cuerpo');
+    if (C > 0) pie(H, H + C, cm(C), 'cubierta', 'cubierta');
+    pie(0, H + C, cm(H + C), 'total', 'total', der + 74);
+  } else {
+    linea(der, M.Y(oy + H), der, M.Y(oy), `${cm(H)} cm`, true, { k: 'alto' });
+    if (Z > 0) linea(der + 54, M.Y(oy + Z), der + 54, M.Y(oy), `zócalo ${cm(Z)}`, true, { k: 'zocalo' });
+  }
   if (oy > 0) linea(M.X(ox) - 22, M.Y(oy), M.X(ox) - 22, M.Y(0), `↑ ${cm(oy)} del piso`, true, { k: 'elevacion' }); // altura desde el piso
   const cs = celdas(m);
   if (m.columnas.length > 1 || cs.some((k) => k.hojas > 1 || k.fila >= 1000)) {
@@ -2697,10 +2710,14 @@ function editarCota(t) {
   document.querySelector('.ed-cota-input')?.remove();
   const m = modulo(t.dataset.m); if (!m) return;
   const k = t.dataset.cota, col = +t.dataset.col, fila = +t.dataset.fila;
+  if (k === 'cubierta') { // el espesor de la cubierta es el de su tipo (común o sinterizado): no se escribe, se cambia en su panel
+    sel = { tipo: 'cubierta', m: m.id }; render();
+    aviso(`La cubierta mide ${cm(espesorCub(m))} cm: es la medida de su tipo (común ${cm(CT)} · sinterizado ${cm(CT_SIN)}). Para cambiarla, usa «Cubierta de sinterizado» en su panel.`); return;
+  }
   const cs = celdas(m), c = cs.find((x) => x.col === col && x.fila === fila);
   const V = vecinosFrente(m), VA = vecinosAltura(m);
   const mz = marcoZocalo(m);
-  const valor = { ancho: m.ancho, alto: m.alto, zocalo: m.zocalo, elevacion: m.elevacion, col: m.columnas[col]?.ancho,
+  const valor = { ancho: m.ancho, alto: m.alto, cuerpo: +m.alto - Zde(m), total: +m.alto + cubiertaDeAlto(m), zocalo: m.zocalo, elevacion: m.elevacion, col: m.columnas[col]?.ancho,
     'col-puerta': c ? medidaFrente(m, c).hoja : 0,
     zocalo_retiro: mz.frente, zocalo_atras: mz.atras, zocalo_izq: mz.izq, zocalo_der: mz.der,
     'dist-izq': V.izq ? V.x0 - V.izq.x : 0, 'dist-der': V.der ? V.der.x - V.x1 : 0,
@@ -4319,8 +4336,15 @@ function aplicarCampo(m, k, v, s = {}) {
   } else if (k === 'alto') {
     if (v < Zde(m) + 10) return aviso('El alto tiene que superar el zócalo en al menos 10 cm.');
     m.alto = v; // normalizar() reparte los frentes en el nuevo alto
+  } else if (k === 'cuerpo') { // alto del mueble sin zócalo ni cubierta
+    if (v < 10) return aviso('El mueble mide al menos 10 cm de alto.');
+    m.alto = r1(v + Zde(m));
+  } else if (k === 'total') { // zócalo + mueble + cubierta: lo que sobra de la cubierta lo toma el mueble
+    const alto = r1(v - cubiertaDeAlto(m)); if (alto < Zde(m) + 10) return aviso('La altura total tiene que dejar al menos 10 cm de mueble sobre el zócalo y bajo la cubierta.');
+    m.alto = alto;
   } else if (k === 'zocalo') {
     if (v < 0 || v > +m.alto - 10) return aviso('El zócalo tiene que dejar al menos 10 cm de cuerpo.');
+    if (v > ZOCALO_MAX && v > (+m.zocalo || 0)) return aviso(`El zócalo se agranda hasta ${ZOCALO_MAX} cm.`);
     m.zocalo = v;
   } else if (m.tipo === 'esquinero' && ['profundidad', 'esquina', 'elevacion'].includes(k)) { // el aéreo sube o baja con sus aéreos del grupo
     m[k] = v; repegar(modelo, m);
