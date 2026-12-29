@@ -4360,6 +4360,7 @@ function bloqueTapaSube(m) {
   return `<label class="ed-check" title="La cubierta de granito va en un bastidor que sube con 2 pistones a gas y arrastra la tapa de la conservadora que hay debajo"><input type="checkbox" data-k="tapa_sube"${on ? ' checked' : ''}> Cubierta que sube con pistones (sobre una conservadora)</label>
     ${on ? `<div class="ed-campos">${num('tapa_grados', 'Apertura si está despejado', pl.grados, { u: '°', min: 5, step: 1 })}${num('tapa_piston', 'Pistón extendido', pl.La, { min: 15, step: 1 })}${num('tapa_comprimido', 'Pistón comprimido', pl.Lc, { min: 8, step: .1 })}${num('tapa_abajo_dz', 'Apoyo de abajo: hacia adelante', pl.A.z, { step: .5 })}${num('tapa_abajo_dy', 'Apoyo de abajo: bajo la bisagra', -pl.A.y, { step: .5 })}${num('tapa_espesor', 'Espesor del granito', pl.dim.espesor, { step: .5, min: 1 })}${num('tapa_densidad', 'Densidad del material', pl.dim.dens, { u: 'kg/m³', step: 50, min: 300 })}${num('tapa_extra', 'Peso extra (bastidor, tapa)', pl.dim.extra, { u: 'kg', step: 1, min: 0 })}${num('tapa_fuerza', 'Fuerza del pistón elegido (0 = la recomendada)', +m.tapa_fuerza > 0 ? +m.tapa_fuerza : 0, { u: 'N', step: 10, min: 0 })}</div>
     ${resumenPiston(pl, cm1)}
+    ${cons.length ? '<div class="ed-botones"><button type="button" data-a="cons-alinear">Arrimar la conservadora al fondo del mueble</button></div><p class="ed-ayuda">Si la conservadora queda cerca del frente, su tapa (que cuelga bajo la cubierta) choca con el frente al subir y frena la apertura. Este botón la deja pegada al fondo del mueble (junto a la placa trasera si la hay). Revisa en obra la ventilación.</p>' : ''}
     <p class="ed-ayuda">${cons.length ? `Sube con ${cons.length === 1 ? 'la conservadora' : 'las conservadoras'} de abajo: el mueble, el bastidor y los pistones cargan todo el peso del granito (unos 30 a 35 kg) y la tapa original solo cuelga y sube arrastrada. ` : '<b>No hay una conservadora bajo esta cubierta</b>: ponla dentro del mueble (Planta) y que su tapa llegue al borde de arriba. '}Bisagra arriba y atrás. En 3D, con el mueble elegido, toca la cubierta para subirla o bajarla (o «Abrir todo»). El revisor de aperturas avisa si algo de arriba la frena (ej. un aéreo).</p>` : ''}`;
 }
 function aplicarCampo(m, k, v, s = {}) {
@@ -4638,6 +4639,12 @@ function alClicPanel(e) {
     return;
   }
   if (b.dataset.a.startsWith('art:')) { agregarArtefacto(b.dataset.a.slice(4)); return; }
+  if (b.dataset.a === 'cons-alinear') { // conservadora arrimada al fondo del mueble (dueño, 2026-12-29: cerca del frente su tapa chocaba y frenaba la apertura)
+    const m = sel?.m && modulo(sel.m), c = m && conservadorasBajo(modelo, m)[0]; if (!c) return;
+    const def = OBJETOS.conservadora, giro = Math.abs(Math.round(c.ry / 90)) % 2, prof = giro ? (+c.o.ancho || def.ancho) : (+c.o.fondo || def.fondo), lz = ((m.placas || []).some((p) => p.lado === 'atras') ? 1.5 : 0) + prof / 2, [dx, dz] = girar(c.lx, lz, +m.rotacion || 0);
+    cambiar((d) => { const o = (d.objetos || []).find((x) => x.id === c.o.id); if (o) { o.x = Math.round((+m.x + dx) * 10) / 10; o.z = Math.round((+m.z + dz) * 10) / 10; } });
+    aviso('Conservadora arrimada al fondo del mueble. Ctrl+Z la devuelve.'); return;
+  }
   if (b.dataset.a === 'placa-atras' || b.dataset.a === 'placa-atras-quitar') { // placa trasera fija desde el panel del mueble
     const m = sel?.m && modulo(sel.m); if (!m) return;
     if (b.dataset.a === 'placa-atras') agregarPlaca(m.id, 'atras', m.materiales?.['cuerpo|izq'] || m.materiales?.cuerpo || BLANCA);
