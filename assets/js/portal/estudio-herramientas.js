@@ -101,7 +101,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     const doc = w.document, estado = doc.querySelector('[data-lam-estado]');
     // Unir cubiertas (dueño, 2026-12-14): «Editar» arriba de la planta → tocar las cubiertas → «Fusionar»; se ven como una
     // sola al instante. Solo se fusionan piezas seguidas (a menos de 5 cm) y del mismo color; el 45° del rincón son 2 piezas.
-    let editando = false, elegidas = [], ocupado = false, corteSel = null;
+    let editando = false, elegidas = [], ocupado = false, corteSel = null, cotaSel = null;
     const decir = (t) => { if (estado) estado.textContent = t; };
     const datos = () => { const o = opciones(); return { d: despiece(modelo), op: { cfg, seleccion: o.seleccion, fusiones: unidos } }; };
     const fusionada = (nombre) => { const { d, op } = datos(); return (cortesCubierta(modelo, d, op).piezas.find((p) => p.nombre === nombre)?.claves.length || 0) > 1; };
@@ -155,7 +155,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     const ayuda = () => decir(elegidas.length ? `Elegidas: ${elegidas.join(' + ')}.${elegidas.length > 1 ? ' Aprieta «Fusionar».' : ' Toca las cubiertas seguidas que quieres juntar con ella.'}` : 'Toca las cubiertas que quieres fusionar (seguidas, a menos de 5 cm). En el rincón en 45° hay 2 piezas, una hacia cada lado.');
     // vuelve a dibujar solo las hojas de cubiertas, en su lugar, y numera de nuevo todas las hojas
     async function redibujar(aviso) {
-      if (ocupado) return; ocupado = true; decir('Dibujando…');
+      if (ocupado) return; ocupado = true; decir('Dibujando…'); cotaSel = null;
       try {
         modelo.cubierta_fusiones = unidos;
         // líneas de unión que dibuja el 3D (editor, estudio y cliente): se guardan con los cortes cuando cambian
@@ -249,6 +249,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       else if (b.dataset.lam === 'separar') separar();
       else if (b.dataset.lam === 'corte-ok') moverElegido();
       else if (b.dataset.lam === 'corte-mas') agregarElegido();
+      else if (b.dataset.lam === 'cotas-ver') { for (const k of Object.keys(cotas)) if (cotas[k] === 'x') delete cotas[k]; modelo.cubierta_cotas = cotas; guardar({ cubierta_cotas: JSON.stringify(cotas) }, 'medidas de la lámina de cubiertas'); redibujar('Cotas borradas: vuelven a verse.'); }
       else if (b.dataset.lam === 'corte-quitar') quitarElegido();
       else if (b.dataset.lam === 'todos') { guardarUnidos([]); elegidas = []; redibujar('Se pusieron todos los cortes. Se guardó en el borrador.'); }
       else if (b.dataset.lam === 'imprimir') w.print();
@@ -259,7 +260,9 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     // Un clic en el número escribe el largo (mueve el corte de uno de sus extremos); arrastrar el número lo corre a lo largo de la
     // línea; arrastrar la línea (o el número hacia los lados) corre la cota entera hacia la cubierta o lejos de ella (dueño, 2026-12-29)
     doc.addEventListener('pointerdown', (e) => {
-      const g = e.target.closest('.lam-cota-t, .lam-cota-lin'); if (!g || ocupado) return;
+      const g = e.target.closest('.lam-cota-t, .lam-cota-lin');
+      if (!g && cotaSel) { doc.querySelectorAll('.lam-cota-sel').forEach((n) => n.classList.remove('lam-cota-sel')); cotaSel = null; }
+      if (!g || ocupado) return;
       const lin = g.classList.contains('lam-cota-lin');
       let u = [1, 0], largo = 1, base = .5;
       if (!lin) { const [x1, y1, x2, y2] = g.dataset.l.split(' ').map(Number); largo = Math.hypot(x2 - x1, y2 - y1); if (largo < 1) return; u = [(x2 - x1) / largo, (y2 - y1) / largo]; base = +g.dataset.f || .5; }
@@ -278,7 +281,12 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       arr.texto?.setAttribute('transform', `translate(${(m * arr.u[0] + q * px).toFixed(2)} ${(m * arr.u[1] + q * pz).toFixed(2)})`);
       arr.linea?.setAttribute('transform', `translate(${(q * px).toFixed(2)} ${(q * pz).toFixed(2)})`);
     });
-    // clic en el número de un largo: pide la medida y mueve el corte del extremo (el del final; si no hay, el del inicio)
+    doc.addEventListener('dblclick', (e) => {
+      const g = e.target.closest('.lam-cota-t'); if (!g || ocupado || !g.dataset.info) return;
+      const info = JSON.parse(g.dataset.info), v = w.prompt(`Largo de ${info.p} (cm). Se mueve el corte de uno de sus extremos:`, String(info.largo).replace('.', ','));
+      if (v != null) cambiarLargo(info, parseFloat(String(v).replace(',', '.')));
+    });
+    // doble clic en el número de un largo: pide la medida y mueve el corte del extremo (el del final; si no hay, el del inicio)
     function cambiarLargo(info, nuevo) {
       if (!(nuevo > 0)) { decir('Escribe un largo en cm.'); return; }
       const { d, op } = datos(), mismos = cortesCubierta(modelo, d, op).cortes.filter((c) => !c.fusionado && c.movible && c.rot === info.rot && Math.abs(c.v - info.v) < .6);
@@ -293,10 +301,10 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       const lejos = Math.abs(d - d0) >= .3; // en mm de la hoja
       if (Math.abs(f - f0) < .005 && !lejos) {
         g.ownerSVGElement.querySelectorAll('[transform]').forEach((n) => { if (n.dataset.cota === g.dataset.cota) n.removeAttribute('transform'); });
-        if (!lin && g.dataset.info) { // fue un clic: escribir el largo
-          const info = JSON.parse(g.dataset.info), v = w.prompt(`Largo de ${info.p} (cm). Se mueve el corte de uno de sus extremos:`, String(info.largo).replace('.', ','));
-          if (v != null) cambiarLargo(info, parseFloat(String(v).replace(',', '.')));
-        }
+        // un clic elige la cota (se borra con Supr); doble clic en el número escribe el largo
+        doc.querySelectorAll('.lam-cota-sel').forEach((n) => n.classList.remove('lam-cota-sel'));
+        cotaSel = g.dataset.cota; doc.querySelectorAll(`[data-cota="${CSS.escape(cotaSel)}"]`).forEach((n) => n.classList.add('lam-cota-sel'));
+        decir('Cota elegida: aprieta Supr para borrarla (doble clic en el número para escribir el largo).');
         return;
       }
       const dd = Math.round(d * 10) / 10, ff = Math.abs(f - .5) < .01 ? .5 : Math.round(f * 1000) / 1000;
@@ -307,7 +315,10 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     doc.addEventListener('pointerup', soltar); doc.addEventListener('pointercancel', soltar);
     doc.addEventListener('keydown', (e) => {
       if (e.target.closest('input, dialog')) return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && editando) { e.preventDefault(); fusionar(); }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && cotaSel) { // borrar la cota elegida (las repetidas)
+        e.preventDefault(); cotas[cotaSel] = 'x'; cotaSel = null; modelo.cubierta_cotas = cotas;
+        guardar({ cubierta_cotas: JSON.stringify(cotas) }, 'medidas de la lámina de cubiertas'); redibujar('Cota borrada. Se guardó en el borrador.');
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && editando) { e.preventDefault(); fusionar(); }
       else if (e.key === 'Escape' && editando) { elegidas = []; marcar(); ayuda(); }
     });
     marcar();
