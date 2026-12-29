@@ -1,7 +1,7 @@
 // Láminas de taller en versión «Lámina» (dueño, 2026-12-10): planta, isométrica y recorrido del proyecto, y después fichas
 // (por muro y por mueble) y piezas con herrajes. Solo para el taller: nunca llegan al cliente. A4 apaisado, en mm.
 import { carasDe, caraPlana, colorPlano, sombrearCaras, pintar, medir, cortar, lineasCorte, VISTAS } from './laminas-vista.js';
-import { muros, huella, girar, celdas, espacioPortal, tablero, artefactosDe, traseraPorDetras, TIRADORES, tapaSube, pistonDe, cubiertaDe, CT } from './modelo.js';
+import { muros, huella, girar, celdas, espacioPortal, tablero, artefactosDe, traseraPorDetras, TIRADORES, tapaSube, pistonDe, cubiertaDe, CT, PLANCHA_SIN } from './modelo.js';
 import { fisicaDe } from './fisica.js';
 import { girarPunto } from './pistones.js';
 import { ARTEFACTOS, caladosLavaplatos, agujeroDe } from './artefactos.js';
@@ -451,6 +451,29 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         s += txt(14, 182, 'Medidas en cm, del modelo. Calados medidos desde la punta izquierda y desde el muro. Rectificar en terreno.', 2.2, { color: GRIS });
         paginas.push({ titulo: `Cubiertas · pieza por pieza${hojas.length > 1 ? ` (${nh + 1} de ${hojas.length})` : ''}`, escala: new Set(escalas).size === 1 ? `1:${cm(escalas[0])}` : 'Indicada', subt: 'En rojo, los cortes', cuerpo: s, cubierta: true });
       });
+      // Hoja de bordes (dueño, 2026-12-29): todas las tiras frontales y los respaldos juntos, para mandarlos a cortar
+      { const filas = [];
+        for (const p of piezas) {
+          const tr = tirasDe(p); if (!tr) continue;
+          for (const [tipo, ancho, largo, nota] of [['Tira frontal', TIRA, tr.tira, 'inglete a 45° con la cubierta'], ['Respaldo', RESPALDO, tr.respaldo, 'junto al muro']]) {
+            const k = Math.max(1, Math.ceil(largo / PLANCHA_SIN.largo - 1e-9));
+            filas.push({ pieza: p.nombre, tipo, ancho, total: largo, largo: Math.round(largo / k * 10) / 10, k, nota, color: p.color.color?.nombre || 'Color por elegir' });
+          }
+        }
+        filas.sort((a, b) => a.color.localeCompare(b.color) || (a.tipo === b.tipo ? 0 : a.tipo === 'Tira frontal' ? -1 : 1) || a.pieza.localeCompare(b.pieza, 'es', { numeric: true }));
+        const PAG = 9, e = .8, nPag = Math.ceil(filas.length / PAG);
+        for (let h = 0; h < nPag; h++) {
+          let t = '', y = 34; const X0 = 14;
+          for (const f of filas.slice(h * PAG, (h + 1) * PAG)) {
+            t += txt(X0, y, `${f.pieza} · ${f.tipo}`, 2.6, { peso: 700 }) + txt(X0 + 52, y, `${f.ancho} × ${cm(f.largo)} cm${f.k > 1 ? `  ×  ${f.k} piezas (total ${cm(f.total)} cm)` : ''}`, 2.5, { mono: true }) + txt(X0 + 150, y, `${f.nota} · ${f.color}`, 2.1, { color: GRIS });
+            t += rc(X0, y + 2, f.largo * e, f.ancho * e, .3, '#e3d3bb') + ln(X0, y + 2, X0, y + 2 + f.ancho * e, .5, ROJO);
+            y += f.ancho * e + 10.5;
+          }
+          const tot = (tipo) => Math.round(filas.filter((f) => f.tipo === tipo).reduce((a, f) => a + f.total, 0) * 10) / 10;
+          if (h === nPag - 1) t += txt(X0, 176, `Total: tiras frontales ${cm(tot('Tira frontal'))} cm lineales de ${TIRA} cm · respaldos ${cm(tot('Respaldo'))} cm lineales de ${RESPALDO} cm. Piedra sinterizada de 12 mm; plancha de ${PLANCHA_SIN.largo} × ${PLANCHA_SIN.ancho} cm. Rectificar en terreno.`, 2.2, { color: GRIS });
+          paginas.push({ titulo: `Cubiertas · bordes (tiras y respaldos)${nPag > 1 ? ` (${h + 1} de ${nPag})` : ''}`, escala: `1:${cm(1 / e)}`, subt: 'Todo junto para cortar', cuerpo: t, cubierta: true });
+        }
+      }
     }
   }
   // Terciado estructural de 15 mm bajo el sinterizado (dueño, 2026-12-25): Imperial no lo corta; cada plancha de 120 × 240 con sus cortes por mueble
