@@ -48,10 +48,12 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     const P = await modulos();
     if (!window.MELAMINAS) window.MELAMINAS = await fetch(`${window.DM.base}/assets/data/melaminas.json`).then((r) => r.json()).catch(() => []);
     const { raw } = await P.leerProyecto(proyecto.id);
+    // con borrador, la elección del cliente que el editor ya incorporó no manda (dueño, 2026-12-29: unión 90° del editor vs 45° vieja del cliente)
+    const sel = raw.borrador ? P.soloNuevo(proyecto.seleccion, P.incorporada(raw.borrador, P.firmaMat(proyecto.seleccion))) : proyecto.seleccion;
     const efectivo = P.conBorrador(raw), modelo = aModelo(efectivo, uid);
     modelo.modulos = aplicarRepisas(modelo.modulos, proyecto.seleccion?.repisas); // con las repisas que eligió el cliente: cortes, plano y materiales
     const d = despiece(modelo);
-    return { raw: efectivo, modelo, d, cfg: await P.leerPrecios().catch(() => null) };
+    return { raw: efectivo, modelo, d, sel, cfg: await P.leerPrecios().catch(() => null) };
   }
   const nombreMat = (id) => (window.MELAMINAS || []).find((x) => x.id === id)?.nombre || id;
   function ventana(titulo, cuerpo, extraCss = '') {
@@ -74,7 +76,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     const w = window.open('', '_blank'); if (!w) { mensaje('Permite las ventanas emergentes para imprimir.'); return; }
     w.document.write('<!doctype html><meta charset="utf-8"><title>Láminas de taller</title><p style="font:15px system-ui;margin:24px">Dibujando las láminas… puede tardar unos segundos.</p>');
     try {
-      const { raw, modelo, cfg } = await cargar(), P = await modulos();
+      const { raw, modelo, cfg, sel } = await cargar(), P = await modulos();
       unidos = fusiones ? [...fusiones] : unidos || [...(modelo.cubierta_fusiones || [])];
       if (!extras) { // lista de colores (antes) o { colores, categorias } (dueño, 2026-12-14: categorías de material a cotizar)
         let v = raw.cubiertas_cotizar_estudio; try { if (typeof v === 'string') v = JSON.parse(v); } catch { v = []; }
@@ -83,10 +85,10 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       }
       modelo.cubierta_fusiones = unidos; // lo recién unido, aunque aún se esté guardando
       cotas ||= { ...(modelo.cubierta_cotas || {}) }; modelo.cubierta_cotas = cotas; // medidas corridas a lo largo de su cota
-      P.aplicarCliente(modelo, proyecto.seleccion); // con la melamina y los colores que eligió el cliente
+      P.aplicarCliente(modelo, sel); // con la melamina y los colores que eligió el cliente
       const cotizar = proyecto.aprobacion?.cubiertas_cotizar || proyecto.seleccion?.cubiertas_cotizar || [];
       const opciones = (parcial = false) => ({ titulo: proyecto.titulo, version: proyecto.version, cfg, soloCubiertas, interactivo: true, parcial, coloresEstudio: extras, categoriasEstudio: cats,
-        seleccion: { ...proyecto.seleccion, cubiertas_cotizar: cotizar } });
+        seleccion: { ...sel, cubiertas_cotizar: cotizar } });
       const html = await laminasHTML(modelo, opciones());
       w.document.open(); w.document.write(html); w.document.close(); w.focus();
       activarLamina(w, { modelo, cfg, cotizar, opciones });
@@ -217,21 +219,26 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       const g = e.target.closest('.lam-cota-t'); if (!g || ocupado) return;
       const [x1, y1, x2, y2] = g.dataset.l.split(' ').map(Number), largo = Math.hypot(x2 - x1, y2 - y1); if (largo < 1) return;
       e.preventDefault(); g.setPointerCapture?.(e.pointerId); g.classList.add('arrastre');
-      const svg = g.ownerSVGElement, base = +g.dataset.f || .5, f0 = +(cotas[g.dataset.cota]) > 0 ? +cotas[g.dataset.cota] : .5;
-      arr = { g, svg, u: [(x2 - x1) / largo, (y2 - y1) / largo], largo, base, f0, f: f0, p0: enSvg(svg, e) };
+      const svg = g.ownerSVGElement, base = +g.dataset.f || .5, v0 = cotas[g.dataset.cota], f0 = +(Array.isArray(v0) ? v0[0] : v0) > 0 ? +(Array.isArray(v0) ? v0[0] : v0) : .5, d0 = Array.isArray(v0) ? +v0[1] || 0 : 0;
+      const pp = (g.dataset.p || '').split(' ').map(Number); // hacia dónde se corre la cota entera (la medida suelta vale solo a lo largo)
+      arr = { g, svg, u: [(x2 - x1) / largo, (y2 - y1) / largo], pp: pp.length === 2 ? pp : null, largo, base, f0, f: f0, d0, d: d0, p0: enSvg(svg, e) };
     });
     doc.addEventListener('pointermove', (e) => {
       if (!arr) return;
       const p = enSvg(arr.svg, e), d = (p.x - arr.p0.x) * arr.u[0] + (p.y - arr.p0.y) * arr.u[1];
       arr.f = Math.min(.95, Math.max(.05, arr.f0 + d / arr.largo));
-      const m = (arr.f - arr.base) * arr.largo; arr.g.setAttribute('transform', `translate(${(m * arr.u[0]).toFixed(2)} ${(m * arr.u[1]).toFixed(2)})`);
+      arr.d = arr.pp ? arr.d0 + (p.x - arr.p0.x) * arr.pp[0] + (p.y - arr.p0.y) * arr.pp[1] : 0;
+      const m = (arr.f - arr.base) * arr.largo, q = arr.pp ? arr.d - arr.d0 : 0;
+      arr.g.setAttribute('transform', `translate(${(m * arr.u[0] + q * (arr.pp?.[0] || 0)).toFixed(2)} ${(m * arr.u[1] + q * (arr.pp?.[1] || 0)).toFixed(2)})`);
     });
     const soltar = () => {
-      if (!arr) return; const { g, f, f0 } = arr; arr = null; g.classList.remove('arrastre');
-      if (Math.abs(f - f0) < .005) return;
-      if (Math.abs(f - .5) < .01) delete cotas[g.dataset.cota]; else cotas[g.dataset.cota] = Math.round(f * 1000) / 1000;
+      if (!arr) return; const { g, f, f0, d, d0 } = arr; arr = null; g.classList.remove('arrastre');
+      const lejos = Math.abs(d - d0) >= .3; // en mm de la hoja
+      if (Math.abs(f - f0) < .005 && !lejos) return;
+      const dd = Math.round(d * 10) / 10, ff = Math.abs(f - .5) < .01 ? .5 : Math.round(f * 1000) / 1000;
+      if (!dd && ff === .5) delete cotas[g.dataset.cota]; else cotas[g.dataset.cota] = dd ? [ff, dd] : ff;
       modelo.cubierta_cotas = cotas; guardar({ cubierta_cotas: JSON.stringify(cotas) }, 'medidas de la lámina de cubiertas');
-      decir('Medida movida. Se guardó en el borrador.');
+      if (lejos) redibujar('Cota movida. Se guardó en el borrador.'); else decir('Medida movida. Se guardó en el borrador.');
     };
     doc.addEventListener('pointerup', soltar); doc.addEventListener('pointercancel', soltar);
     doc.addEventListener('keydown', (e) => {
@@ -244,9 +251,9 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
 
   // Cortes de la cubierta (dueño, 2026-12-10): se elige un corte y con Supr las 2 piezas quedan como una
   async function cubiertas() {
-    const { modelo, d, cfg } = await cargar();
+    const { modelo, d, cfg, sel } = await cargar();
     unidos ||= [...(modelo.cubierta_fusiones || [])];
-    const ver = () => cortesCubierta(modelo, d, { cfg, seleccion: proyecto.seleccion, fusiones: unidos });
+    const ver = () => cortesCubierta(modelo, d, { cfg, seleccion: sel, fusiones: unidos });
     if (!ver().piezas.length) { mensaje('Este modelo no tiene cubiertas.'); return; }
     const dlg = document.createElement('dialog'); dlg.className = 'pdialog pe-cub';
     document.body.append(dlg);
