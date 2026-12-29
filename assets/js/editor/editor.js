@@ -5329,14 +5329,15 @@ window.addEventListener('keydown', (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? rehacer() : deshacer(); return; }
   if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); rehacer(); return; }
-  if (ctrl) return;
+  const alt = e.altKey || e.getModifierState?.('AltGraph'); // el Alt de la derecha (AltGr) llega como Ctrl + Alt
+  if (ctrl && !alt) return;
   // Flechas del teclado = flechas en pantalla (.ed-mover2d): mueven la vista en Planta y Frente cuando no hay nada elegido,
   // en «Ver solo este mueble» o con Alt (con algo elegido, las flechas siguen moviendo la pieza)
-  if (e.key.startsWith('Arrow') && (vista === 'planta' || vista === 'frente') && (!sel || aislado || e.altKey)) {
+  if (e.key.startsWith('Arrow') && (vista === 'planta' || vista === 'frente') && (!sel || aislado || alt)) {
     const m = { ArrowUp: '0,1', ArrowDown: '0,-1', ArrowLeft: '-1,0', ArrowRight: '1,0' }[e.key], b = pad2d.querySelector(`[data-m="${m}"]`);
     if (b) { e.preventDefault(); for (let i = 0; i < (e.shiftKey ? 3 : 1); i++) b.click(); b.classList.add('ed-tecla'); setTimeout(() => b.classList.remove('ed-tecla'), 120); return; }
   }
-  if (e.altKey && e.key.startsWith('Arrow') && vista === '3d' && !v34) { // Alt + flecha en 3D: las flechas en pantalla del 3D (desplazar la cámara)
+  if (alt && e.key.startsWith('Arrow') && vista === '3d' && !v34) { // Alt + flecha en 3D: las flechas en pantalla del 3D (desplazar la cámara)
     const m = { ArrowUp: '0,1', ArrowDown: '0,-1', ArrowLeft: '-1,0', ArrowRight: '1,0' }[e.key], b = lienzo.querySelector(`.c3-mover:not(.ed-mover2d):not([hidden]) [data-m="${m}"]`);
     if (b) { e.preventDefault(); for (let i = 0; i < (e.shiftKey ? 3 : 1); i++) b.click(); return; }
   }
