@@ -455,6 +455,13 @@ export function dibujarEsquinero(G, m, o) {
       const baja = o.sin.reg - ct, gs = o.sin.g;
       if (baja > .05) { B(-u.finA, xl, H - baja, H, f - gs, f, tex, `${id}|cubierta`); B(xl, xl + gs, H - baja, H, f, L + u.finB, tex, `${id}|cubierta`); B(xl + gs, xm, H - baja, H, L + u.finB - gs, L + u.finB, tex, `${id}|cubierta`); }
     }
+    // rebordes por canto (dueño, 2026-12-29): faldón bajo el canto elegido (mín. 4 cm, máx. 30); el regrueso del sinterizado ya cubre los frentes
+    const gr2 = o.sin ? o.sin.g : 2, rb = (k) => { const v = +m.cubierta_reborde?.[k]; return v > 0 ? Math.min(30, Math.max(4, v)) : 0; };
+    for (const [k, fr, x0, x1, z0, z1] of [['a', 1, -u.finA, xl, f - gr2, f], ['b', 1, xl, xl + gr2, f, L + u.finB], ['fin_b', 1, xl + gr2, xm, L + u.finB - gr2, L + u.finB], ['atras_a', 0, -u.finA, xm, -u.atrasA, -u.atrasA + gr2], ['atras_b', 0, xm - gr2, xm, -u.atrasA + gr2, L + u.finB], ['fin_a', 0, -u.finA, -u.finA + gr2, -u.atrasA + gr2, f - gr2]]) {
+      const r = rb(k), baja = r - ct; if (!r || baja <= .05 || (fr && o.sin && o.sin.reg >= r)) continue;
+      if (k === 'fin_b' && !puntaLibre(m, 'b') || k === 'fin_a' && !puntaLibre(m, 'a')) continue;
+      B(x0, x1, H - baja, H, z0, z1, tex, `${id}|cubierta`);
+    }
     if (o.respaldo) { // respaldo (dueño, 2026-12-26): una tira contra cada muro de la L; se juntan en el rincón y siguen con el de los vecinos
       const { al, g: gr } = o.respaldo;
       B(-u.finA, xm, H + ct, H + ct + al, -u.atrasA, -u.atrasA + gr, tex, `${id}|cubierta`); B(xm - gr, xm, H + ct, H + ct + al, -u.atrasA + gr, L + u.finB, tex, `${id}|cubierta`);
