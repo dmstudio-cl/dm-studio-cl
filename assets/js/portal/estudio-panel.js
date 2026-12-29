@@ -174,6 +174,9 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
     document.querySelector('#ptab-insumos')?.removeAttribute('hidden');
     const n = document.querySelector('.pvistas [data-vista="datos"] b'); if (n) n.textContent = '4';
   }
+  // valor fijado por mueble (dueño, 2026-12-29): reemplaza al calculado; el cliente ve solo ese. Se guarda en el borrador
+  document.addEventListener('dm-precio-fijo', (e) => { const { id: mid, valor, nombre } = e.detail || {};
+    persistir((base) => ({ modulos: (base.modulos || []).map((m) => { if (m.id !== mid) return m; const { precio_fijo, ...r } = m; return valor > 0 ? { ...r, precio_fijo: valor } : r; }) }), valor > 0 ? `valor de «${nombre}»: $${valor}` : `valor de «${nombre}» vuelve al calculado`); });
   if (insumosCaja) import('./estudio-insumos.js').then((M) => { insumos = M.iniciarInsumos({ caja: insumosCaja, proyecto, foco, cotizacion, recotizar,
     desglose: async (mid) => (await herr()).desglose(mid),
     guardar: (mid, lista, nom) => persistir((base) => ({ modulos: (base.modulos || []).map((m) => { if (m.id !== mid) return m; const r = { ...m }; if (lista) r.insumos_extra = lista; else delete r.insumos_extra; return r; }) }), `insumos de «${nom}»`) });
