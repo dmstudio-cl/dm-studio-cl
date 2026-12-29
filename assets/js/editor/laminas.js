@@ -68,7 +68,8 @@ function hoja(cuerpo, p, num, total, datos, grano) {
   s += ln(232, y, 232, 203, .25) + `<image href="${datos.logo}" x="236" y="188" width="13" height="13"/>` + txt(252, 194, 'DM Studio', 3.8, { peso: 700, color: ROJO }) + txt(252, 199, datos.pie || 'Uso interno de taller', 2.3, { color: GRIS });
   s += txt(12, 15, p.titulo.toUpperCase(), 4.2, { peso: 700, color: ROJO, esp: .6 }) + (p.subt ? txt(12, 20.5, p.subt, 2.6, { color: GRIS }) : '');
   // planta de cubiertas en el estudio (dueño, 2026-12-14): «Editar» arriba de la hoja → elegir cubiertas → «Fusionar»
-  const editar = p.editar ? `<div class="lam-edit no-print"><button type="button" data-lam="editar" aria-pressed="false">Editar</button><span data-lam-solo-edit hidden><button type="button" class="lam-rojo" data-lam="fusionar" disabled>Fusionar (Supr)</button><button type="button" data-lam="separar" disabled>Separar</button><button type="button" data-lam="todos">Poner todos los cortes</button></span></div>` : '';
+  const editar = p.editar ? `<div class="lam-edit no-print"><button type="button" data-lam="editar" aria-pressed="false">Editar</button><span data-lam-solo-edit hidden><button type="button" class="lam-rojo" data-lam="fusionar" disabled>Fusionar (Supr)</button><button type="button" data-lam="separar" disabled>Separar</button><button type="button" data-lam="todos">Poner todos los cortes</button><button type="button" data-lam="corte-mas" title="Agrega un corte al medio de la cubierta elegida; después escribes su cota">+ Corte</button></span></div>
+    <div class="lam-corte-panel no-print" data-lam-corte hidden><span data-lam-corte-txt></span><input type="number" min="0" step="0.1" data-lam-largo aria-label="Distancia desde el inicio de la tira (cm)"><span>cm</span><button type="button" data-lam="corte-ok">Mover</button><button type="button" data-lam="corte-quitar">Quitar corte</button></div>` : '';
   return `<section${p.cubierta ? ' data-cub' : ''}>${editar}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210" width="297mm" height="210mm" font-family="Segoe UI, Arial, sans-serif">${s}${cuerpo}<image href="${grano}" width="297" height="210" preserveAspectRatio="none" pointer-events="none"/></svg></section>`;
 }
 
@@ -279,7 +280,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         const a = [P.X(c.p0[0]), P.Y(c.p0[1])], b = [P.X(c.p1[0]), P.Y(c.p1[1])];
         // en el estudio, cada corte se puede elegir (un trazo ancho e invisible facilita tocarlo)
         const toque = interactivo ? `<line class="lam-toque" x1="${n(a[0])}" y1="${n(a[1])}" x2="${n(b[0])}" y2="${n(b[1])}" stroke="transparent" stroke-width="4"/>` : '';
-        const abre = interactivo ? `<g class="lam-corte" data-corte="${esc(c.id)}" data-entre="${esc(c.entre.join(' '))}"${c.fijo ? ' data-fijo' : ''}${c.fusionado ? ' data-fus' : ''} data-desc="${esc(c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color' : c.tipo === 'modulo' ? 'Unión entre 2 muebles' : 'Corte por el largo máximo del material')}">` : '';
+        const abre = interactivo ? `<g class="lam-corte" data-corte="${esc(c.id)}" data-entre="${esc(c.entre.join(' '))}"${c.movible ? ` data-movible data-s="${c.s}" data-ini="${c.ini}" data-fin="${c.fin}"` : ''}${c.manual ? ' data-manual' : ''}${c.fijo ? ' data-fijo' : ''}${c.fusionado ? ' data-fus' : ''} data-desc="${esc(c.tipo === 'rincon' ? `Unión del rincón en ${c.grados}°` : c.tipo === 'material' ? 'Cambio de color' : c.tipo === 'modulo' ? 'Unión entre 2 muebles' : c.manual ? 'Corte agregado por el estudio' : 'Corte por el largo máximo del material')}">` : '';
         const cierra = interactivo ? `${toque}</g>` : '';
         if (c.fusionado) continue; // fusionadas son una sola cubierta: el corte antiguo no se dibuja
         const d_ = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = [b[0] + (b[0] - a[0]) / d_ * 4, b[1] + (b[1] - a[1]) / d_ * 4];
@@ -845,6 +846,7 @@ const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;backgr
   section[data-cub]{position:relative}.lam-edit{position:absolute;top:8mm;right:9mm;z-index:2;display:flex;gap:6px;font:12px system-ui,sans-serif}
   .lam-edit span{display:flex;gap:6px}.lam-edit span[hidden]{display:none}
   .lam-edit button{font:inherit;padding:5px 11px;border-radius:6px;border:1px solid #6b6660;background:#2a2826;color:#ece7dd;cursor:pointer}
+  .lam-corte-panel{position:absolute;top:19mm;right:9mm;z-index:2;display:flex;align-items:center;gap:6px;font:12px system-ui,sans-serif;background:#2a2826;color:#ece7dd;padding:5px 9px;border-radius:6px}.lam-corte-panel[hidden]{display:none}.lam-corte-panel input{width:6em;font:inherit;padding:3px 5px;border-radius:4px;border:1px solid #6b6660;background:#141414;color:#ece7dd}.lam-corte-panel button{font:inherit;padding:4px 9px;border-radius:6px;border:1px solid #6b6660;background:#3a3735;color:#ece7dd;cursor:pointer}
   .lam-edit button[disabled]{opacity:.4;cursor:default}.lam-edit button.lam-rojo{background:#5a0101;border-color:#b4322e}.lam-edit button[aria-pressed=true]{background:#ece7dd;color:#141414}
   section.lam-editando [data-pieza]:hover{fill:#d9c3bd}
   .lam-corte,.lam-mas,.lam-quitar,section.lam-editando [data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
