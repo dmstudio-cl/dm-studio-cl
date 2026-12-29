@@ -5336,6 +5336,10 @@ window.addEventListener('keydown', (e) => {
     const m = { ArrowUp: '0,1', ArrowDown: '0,-1', ArrowLeft: '-1,0', ArrowRight: '1,0' }[e.key], b = pad2d.querySelector(`[data-m="${m}"]`);
     if (b) { e.preventDefault(); for (let i = 0; i < (e.shiftKey ? 3 : 1); i++) b.click(); b.classList.add('ed-tecla'); setTimeout(() => b.classList.remove('ed-tecla'), 120); return; }
   }
+  if (e.altKey && e.key.startsWith('Arrow') && vista === '3d' && !v34) { // Alt + flecha en 3D: las flechas en pantalla del 3D (desplazar la cámara)
+    const m = { ArrowUp: '0,1', ArrowDown: '0,-1', ArrowLeft: '-1,0', ArrowRight: '1,0' }[e.key], b = lienzo.querySelector(`.c3-mover:not(.ed-mover2d):not([hidden]) [data-m="${m}"]`);
+    if (b) { e.preventDefault(); for (let i = 0; i < (e.shiftKey ? 3 : 1); i++) b.click(); return; }
+  }
   const k = e.key.toLowerCase();
   if (k === '1') setVista('3d');
   else if (k === '2') setVista('frente');
