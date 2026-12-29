@@ -82,8 +82,11 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
       else tramos.push({ id: c.id, c, a: u ? Math.min(Math.max(u.b, p.s0), p.s1 - 1) : p.s0, b: p.s1,
       partes: [p], color: !!u && u.id !== c.id, antes: u?.partes[0].m });
     }
-    let anterior = null;
-    tramos.forEach((tr) => {
+    // Los cortes mandan, no los muebles (dueño, 2026-12-29): en la tira, las piezas son los espacios entre cortes y cada pieza toma
+    // lo que haya bajo ella (de 1 o varios muebles). Se mueven los cortes entre muebles y los de largo (cubierta_cortes.mover[id])
+    // y se agregan otros (cubierta_cortes.extra); solo el cambio de color queda fijo. Entre cortes, 10 cm o más.
+    const mov = modelo.cubierta_cortes?.mover || {}, puntos = [];
+    tramos.forEach((tr, ti) => {
       const largo = tr.b - tr.a, lmax = +tr.c.material?.largo_max_sin_union || 0;
       const n = lmax && largo + 2 > lmax ? Math.floor((largo + 2) / lmax) : 0; // misma cuenta que el precio
       const bordes = tr.partes.flatMap((p) => [p.s0, p.s1]).filter((x) => x > tr.a + 1 && x < tr.b - 1);
@@ -98,27 +101,29 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
         const cerca = (lista) => lista.filter(sirve).sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal))[0];
         donde.push(cerca(bordes) ?? cerca([ideal, ...zonas.flat()]) ?? ideal); // si nada sirve, queda a la mitad y se avisa
       }
-      // cortes del dueño (2026-12-29): uno automático por largo se puede mover (cubierta_cortes.mover[id] = posición en cm) y se
-      // pueden agregar otros (cubierta_cortes.extra = [{ id, rot, v, s }]); entre sí quedan a 10 cm o más
-      const m0 = tr.partes[0].m, mov = modelo.cubierta_cortes?.mover || {};
-      const puntos = donde.map((x0, i) => { const id = `largo:${m0}:${i + 1}`, x = +mov[id]; return { id, x: x > tr.a + MIN_PIEZA && x < tr.b - MIN_PIEZA ? x : x0 }; });
-      for (const e of modelo.cubierta_cortes?.extra || []) if (e && +e.rot === rot && Math.abs(+e.v - v) < .6 && +e.s > tr.a + MIN_PIEZA && +e.s < tr.b - MIN_PIEZA) puntos.push({ id: String(e.id), x: +e.s, manual: true });
-      puntos.sort((p, q) => p.x - q.x);
-      const limites = [tr.a, ...puntos.map((p) => p.x), tr.b];
-      limites.slice(1).forEach((hasta, k) => {
-        const desde = limites[k];
-        const rects = tr.partes.filter((p) => p.s1 > desde + .5 && p.s0 < hasta - .5).map((p) => ({ m: p.m, rot, v, s0: Math.max(p.s0, desde), s1: Math.min(p.s1, hasta), ancho: p.ancho, p }));
-        const pieza = { rects, color: tr.c };
-        base.push(pieza);
-        if (anterior) {
-          const esColor = k === 0 && tr.color, esModulo = k === 0 && !tr.color, ancho = Math.max(...rects.map((r) => r.ancho));
-          const pt = k > 0 ? puntos[k - 1] : null;
-          cortes.push({ id: esModulo ? `modulo:${tr.antes}|${tr.partes[0].m}` : pt ? pt.id : `${esColor ? 'color' : 'largo'}:${tr.partes[0].m}:${k}`, tipo: esColor ? 'material' : esModulo ? 'modulo' : 'largo', grados: '90', fijo: esColor,
-            p0: punto(rot, desde, v), p1: punto(rot, desde, v + ancho), a: anterior, b: pieza,
-            s: desde, ini: tr.a, fin: tr.b, prevX: limites[k - 1] ?? tr.a, nextX: limites[k + 1] ?? tr.b, rot, v, movible: !!pt, manual: !!pt?.manual });
-        }
-        anterior = pieza;
-      });
+      const m0 = tr.partes[0].m;
+      if (ti > 0) puntos.push({ id: tr.color ? `color:${m0}:0` : `modulo:${tr.antes}|${m0}`, x: tr.a, tipo: tr.color ? 'material' : 'modulo', fijo: tr.color });
+      donde.forEach((x0, i) => puntos.push({ id: `largo:${m0}:${i + 1}`, x: x0, tipo: 'largo', auto: true }));
+    });
+    const lo = tramos[0].a, hi = Math.max(...tramos.map((q) => q.b));
+    for (const e of modelo.cubierta_cortes?.extra || []) if (e && +e.rot === rot && Math.abs(+e.v - v) < .6 && +e.s > lo + MIN_PIEZA && +e.s < hi - MIN_PIEZA) puntos.push({ id: String(e.id), x: +e.s, tipo: 'largo', manual: true });
+    for (const p of puntos) { const x = +mov[p.id]; if (!p.fijo && x > lo + MIN_PIEZA && x < hi - MIN_PIEZA) p.x = x; }
+    puntos.sort((p, q) => p.x - q.x);
+    const limites = [lo, ...puntos.map((p) => p.x), hi];
+    let anterior = null;
+    limites.slice(1).forEach((hasta, k) => {
+      const desde = limites[k], medio = (desde + hasta) / 2;
+      const rects = partes.filter((p) => p.s1 > desde + .5 && p.s0 < hasta - .5).map((p) => ({ m: p.m, rot, v, s0: Math.max(p.s0, desde), s1: Math.min(p.s1, hasta), ancho: p.ancho, p }));
+      if (!rects.length) return;
+      const tr = tramos.find((q) => medio >= q.a - .01 && medio <= q.b + .01) || tramos[0];
+      const pieza = { rects, color: tr.c };
+      base.push(pieza);
+      if (anterior) {
+        const pt = puntos[k - 1], ancho = Math.max(...rects.map((r) => r.ancho));
+        cortes.push({ id: pt.id, tipo: pt.tipo, grados: '90', fijo: !!pt.fijo, p0: punto(rot, desde, v), p1: punto(rot, desde, v + ancho), a: anterior, b: pieza,
+          s: desde, ini: lo, fin: hi, prevX: limites[k - 1] ?? lo, nextX: limites[k + 1] ?? hi, rot, v, movible: !pt.fijo, manual: !!pt.manual });
+      }
+      anterior = pieza;
     });
   });
   // rincón de cada esquinero: el brazo 2 parte donde termina el fondo del brazo 1
@@ -294,7 +299,7 @@ const clonarCortes = (modelo) => ({ mover: { ...(modelo.cubierta_cortes?.mover |
 export function moverCorte(modelo, d, id, desdeInicio, opciones = {}) {
   const c = cortesCubierta(modelo, d, opciones).cortes.find((x) => x.id === id);
   if (!c) return { error: 'No encuentro ese corte.' };
-  if (!c.movible) return { error: 'Este corte lo define la geometría (rincón, cambio de color o encuentro de muebles): no se mueve.' };
+  if (!c.movible) return { error: 'Este corte lo define la geometría (rincón o cambio de color): no se mueve.' };
   const largo = +desdeInicio; if (!(largo > 0)) return { error: 'Escribe una distancia en cm.' };
   const s = r1(c.ini + largo);
   if (s < c.prevX + MIN_PIEZA - .05) return { error: `Quedaría una pieza de ${cmCub(s - c.prevX)} cm: el mínimo es ${MIN_PIEZA}.` };
@@ -323,5 +328,5 @@ export function quitarCorteManual(modelo, id) {
 // Líneas de unión para el 3D (dueño, 2026-12-29): los cortes por largo (automáticos, movidos y agregados) como segmentos del plano.
 // Se guardan en cubierta_cortes.lineas al editar en la lámina; así el 3D los dibuja sin recalcular el despiece.
 export function lineasCortes(modelo, d, opciones = {}) {
-  return cortesCubierta(modelo, d, opciones).cortes.filter((c) => c.tipo === 'largo' && !c.fusionado).map((c) => ({ p0: c.p0.map(r1), p1: c.p1.map(r1) }));
+  return cortesCubierta(modelo, d, opciones).cortes.filter((c) => (c.tipo === 'largo' || c.tipo === 'modulo') && !c.fusionado).map((c) => ({ p0: c.p0.map(r1), p1: c.p1.map(r1) }));
 }

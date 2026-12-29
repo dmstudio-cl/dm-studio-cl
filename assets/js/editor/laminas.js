@@ -71,7 +71,7 @@ function hoja(cuerpo, p, num, total, datos, grano) {
   s += ln(232, y, 232, 203, .25) + `<image href="${datos.logo}" x="236" y="188" width="13" height="13"/>` + txt(252, 194, 'DM Studio', 3.8, { peso: 700, color: ROJO }) + txt(252, 199, datos.pie || 'Uso interno de taller', 2.3, { color: GRIS });
   s += txt(12, 15, p.titulo.toUpperCase(), 4.2, { peso: 700, color: ROJO, esp: .6 }) + (p.subt ? txt(12, 20.5, p.subt, 2.6, { color: GRIS }) : '');
   // planta de cubiertas en el estudio (dueño, 2026-12-14): «Editar» arriba de la hoja → elegir cubiertas → «Fusionar»
-  const editar = p.editar ? `<div class="lam-edit no-print"><button type="button" data-lam="editar" aria-pressed="false">Editar</button><span data-lam-solo-edit hidden><button type="button" class="lam-rojo" data-lam="fusionar" disabled>Fusionar (Supr)</button><button type="button" data-lam="separar" disabled>Separar</button><button type="button" data-lam="todos">Poner todos los cortes</button><button type="button" data-lam="corte-mas" title="Agrega un corte al medio de la cubierta elegida; después escribes su cota">+ Corte</button></span></div>
+  const editar = p.editar ? `<div class="lam-edit no-print"><button type="button" data-lam="editar" aria-pressed="false">Editar</button><span data-lam-solo-edit hidden><button type="button" class="lam-rojo" data-lam="fusionar" disabled>Fusionar (Supr)</button><button type="button" data-lam="separar" disabled>Separar</button><button type="button" data-lam="todos">Poner todos los cortes</button><button type="button" data-lam="corte-mas" title="Agrega un corte al medio de la cubierta elegida; después escribes su cota">+ Corte</button><button type="button" data-lam="cotas-ver" title="Vuelve a mostrar las cotas borradas con Supr">Mostrar cotas borradas</button></span></div>
     <div class="lam-corte-panel no-print" data-lam-corte hidden><span data-lam-corte-txt></span><input type="number" min="0" step="0.1" data-lam-largo aria-label="Distancia desde el inicio de la tira (cm)"><span>cm</span><button type="button" data-lam="corte-ok">Mover</button><button type="button" data-lam="corte-quitar">Quitar corte</button></div>` : '';
   return `<section${p.cubierta ? ' data-cub' : ''}>${editar}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210" width="297mm" height="210mm" font-family="Segoe UI, Arial, sans-serif">${s}${cuerpo}<image href="${grano}" width="297" height="210" preserveAspectRatio="none" pointer-events="none"/></svg></section>`;
 }
@@ -256,9 +256,11 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       const guardada = (k_) => { const v = (modelo.cubierta_cotas || {})[k_]; return Array.isArray(v) ? v : [v, 0]; };
       const posCota = (k_) => { const f = +guardada(k_)[0]; return f > 0 && f < 1 ? f : .5; };
       const sueltaCota = (k_) => +guardada(k_)[1] || 0;
+      const oculta = (k_) => (modelo.cubierta_cotas || {})[k_] === 'x'; // cota borrada con Supr en el estudio (dueño, 2026-12-29)
       for (const p of piezas) for (const q of p.lados) { // largo de cada lado, por fuera del muro
         const r = { rot: q.rot, v: q.v - 18 - 4 / k, s0: q.s0, s1: q.s1, ancho: q.ancho }, [c0, c1] = esquinas(r), [r0, r1] = esquinas({ ...r, v: q.v });
         const A = [P.X(c0[0]), P.Y(c0[1])], B = [P.X(c1[0]), P.Y(c1[1])], k_ = claveCota('l', r0, r1);
+        if (oculta(k_)) continue;
         infoCota = JSON.stringify({ p: p.nombre, rot: q.rot, v: q.v, s0: q.s0, s1: q.s1, largo: q.largo });
         s += Math.abs(A[1] - B[1]) < .1 ? cotaH(Math.min(A[0], B[0]), Math.max(A[0], B[0]), A[1], cm(q.largo), P.Y(r0[1]), 2.4, posCota(k_), interactivo && k_, sueltaCota(k_)) : cotaV(Math.min(A[1], B[1]), Math.max(A[1], B[1]), A[0], cm(q.largo), P.X(r1[0]), 2.4, posCota(k_), interactivo && k_, sueltaCota(k_));
         infoCota = '';
@@ -277,6 +279,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 3) continue;
         const A2 = [P.X(a[0] + nr[0] * off), P.Y(a[1] + nr[1] * off)], B2 = [P.X(b[0] + nr[0] * off), P.Y(b[1] + nr[1] * off)];
         const k_ = claveCota('p', a, b), f = posCota(k_), mv = interactivo && k_;
+        if (oculta(k_)) continue;
         if (Math.abs(A2[1] - B2[1]) < .1) s += cotaH(Math.min(A2[0], B2[0]), Math.max(A2[0], B2[0]), A2[1], cm(largo), A[1], 2.4, f, mv, sueltaCota(k_));
         else if (Math.abs(A2[0] - B2[0]) < .1) s += cotaV(Math.min(A2[1], B2[1]), Math.max(A2[1], B2[1]), A2[0], cm(largo), A[0], 2.4, f, mv, sueltaCota(k_));
         else { const [P1, P2] = A2[0] <= B2[0] ? [A2, B2] : [B2, A2]; s += cotaMovil(txt(P1[0] + (P2[0] - P1[0]) * f, P1[1] + (P2[1] - P1[1]) * f, cm(largo), 2.4, { ancla: 'middle', color: ROJO, mono: true, halo: true }), mv, P1[0], P1[1], P2[0], P2[1], f); }
@@ -856,7 +859,7 @@ const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;backgr
   section.lam-editando [data-pieza]:hover{fill:#d9c3bd}
   .lam-corte,.lam-mas,.lam-quitar,section.lam-editando [data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
   [data-pieza].sel{fill:#cfa79f}
-  section[data-cub] .lam-cota-t text{pointer-events:auto;cursor:ew-resize}section[data-cub] .lam-cota-t[data-p="1 0"] text{cursor:ns-resize}section[data-cub] .lam-cota-lin[data-p="0 1"]{cursor:ns-resize}section[data-cub] .lam-cota-lin[data-p="1 0"]{cursor:ew-resize}section[data-cub] .lam-cota-lin:hover line{stroke:#d1281f}section[data-cub] .lam-cota-t:hover text,section[data-cub] .lam-cota-t.arrastre text{fill:#d1281f}
+  section[data-cub] .lam-cota-t text{pointer-events:auto;cursor:ew-resize}section[data-cub] .lam-cota-t[data-p="1 0"] text{cursor:ns-resize}section[data-cub] .lam-cota-lin[data-p="0 1"]{cursor:ns-resize}section[data-cub] .lam-cota-lin[data-p="1 0"]{cursor:ew-resize}section[data-cub] .lam-cota-lin:hover line{stroke:#d1281f}section[data-cub] .lam-cota-sel text{fill:#d1281f;font-weight:700}section[data-cub] .lam-cota-sel line{stroke:#d1281f}section[data-cub] .lam-cota-t:hover text,section[data-cub] .lam-cota-t.arrastre text{fill:#d1281f}
   section[data-cub] text,section[data-cub] circle{pointer-events:none}section[data-cub] .lam-mas circle,section[data-cub] .lam-mas text,section[data-cub] .lam-quitar circle,section[data-cub] .lam-quitar text{pointer-events:auto}
   .lam-dlg{width:min(94vw,620px);max-height:80vh;border:0;border-radius:10px;padding:16px;font:14px system-ui,sans-serif}
   .lam-dlg input{width:100%;box-sizing:border-box;padding:8px;margin:8px 0;font:inherit}
