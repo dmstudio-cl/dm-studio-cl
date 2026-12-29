@@ -2320,7 +2320,7 @@ function seguirRincon(m) {
   if (!antes || antes.length !== ahora.length) return;
   const ult = ahora.length - 1, resta = (i) => (i > 0 ? .15 : 0) + (i < ult ? .15 : 0);
   m.columnas.forEach((c, col) => {
-    const f = c.frentes?.find(esRincon); if (!f || c.frentes.length !== 1) return;
+    const f = c.frentes?.find(esRincon); if (!f || c.frentes.length !== 1 || f.rincon.division) return;
     const j = puertaDe(m, col, f); if (j == null) return;
     if (Math.abs((ahora[col] - resta(col)) - (ahora[j] - resta(j))) <= .45) return; // ya son iguales
     const dp = Math.abs(ahora[col] - antes[col]), dq = Math.abs(ahora[j] - antes[j]);
@@ -2333,9 +2333,39 @@ function seguirRincon(m) {
 }
 function igualarDelRincon(m, col, ancho) { // placa y puerta iguales; la puerta queda con 1 tirador en el canto que abre
   const no = igualarRincon(m, col, ancho); if (no) return no;
+  if (m.columnas[col]?.frentes?.find(esRincon)?.rincon?.division) return ''; // división: la puerta conserva su tirador
   m.tiradores = (m.tiradores || []).filter((t) => t.col !== col); // la placa es fija: sin tirador
   for (const j of puertasRincon(m)) if ((m.tiradores || []).filter((t) => t.col === j).length > 1) rehacerTiradores(m, j, 0);
   return '';
+}
+// Panel fijo: placa de frente ↔ división (dueño, 2026-12-29)
+function aDivision(m, col) {
+  const P = m.columnas[col], f = P?.frentes?.[0];
+  if (!f || f.tipo !== 'panel' || !f.rincon?.lateral) return 'Solo los carros en L pueden llevar el panel fijo como división.';
+  const j = puertaDe(m, col, f); if (j == null) return 'Al lado de la placa debe ir una puerta.';
+  const suma = +P.ancho + +m.columnas[j].ancho;
+  if (suma > PUERTA_MAX + .35) return `Sin placa de frente la puerta mediría ${cm(suma)} cm: es de 1 hoja y llega a ${PUERTA_MAX}. Achica placa y puerta antes.`;
+  const lado = j > col ? 'izq' : 'der'; // la división queda donde estaba la placa
+  reindexar(m, () => {
+    const Q = m.columnas[j], q = Q.frentes[0], r = { ...f.rincon, division: lado }; delete r.hacia;
+    Q.ancho = Math.round(suma * 1000) / 1000; q.rincon = r; q.tipo = 'puerta'; delete q.hojas; q.bisagra = lado === 'izq' ? 'derecha' : 'izquierda';
+    m.columnas = m.columnas.filter((c, i) => i !== col);
+  });
+  m.puertas_manual = true; sel = { ...sel, col: j > col ? j - 1 : j }; return '';
+}
+function aPlaca(m, col) {
+  const Q = m.columnas[col], q = Q?.frentes?.[0];
+  if (!q?.rincon?.division) return 'Esta puerta no tiene el panel fijo como división.';
+  const w = +Q.ancho, mitad = Math.round((w / 2) * 1000) / 1000;
+  if (mitad < PLACA_MIN) return `Placa y puerta quedarían de ${cm(mitad)} cm: el mínimo es ${PLACA_MIN}. Ensancha la puerta antes.`;
+  const lado = q.rincon.division; let iP;
+  reindexar(m, (copiar) => {
+    const r = { ...q.rincon }; delete r.division; delete q.rincon;
+    const placa = { ancho: mitad, frentes: [{ ...copiar(q), tipo: 'panel', bisagra: 'izquierda', hojas: 2, rincon: r }] };
+    Q.ancho = Math.round((w - mitad) * 1000) / 1000; iP = lado === 'izq' ? col : col + 1; m.columnas.splice(iP, 0, placa);
+  });
+  const no = igualarDelRincon(m, iP); if (no) return no;
+  sel = { ...sel, col: iP }; return '';
 }
 // Esquina con cajones escondidos (dueño, 2026-12-01): se activa en la placa fija que tapa el rincón
 function bloqueRincon(m, col, f) {
@@ -2344,13 +2374,15 @@ function bloqueRincon(m, col, f) {
   const noCabe = (n) => { const k = structuredClone(m), q = k.columnas[col]?.frentes?.[0]; if (!q) return ''; q.rincon = { ...(f.rincon?.lateral ? f.rincon : {}), repisas: n, lateral: true }; delete q.rincon.atras; return /No hay alto/.test(rincones(k, traseraMelamina(k) ? tablero(k) : 0).find((x) => x.col === col)?.error || '') ? ' (no cabe)' : ''; };
   const campos = `${opciones('f.rincon', 'Solución del rincón (escondida)', f.rincon?.repisas ? (f.rincon.lateral ? 'l' : f.rincon.video ? 'v' : 'r') + f.rincon.repisas : String(f.rincon?.cajones || ''), { '': 'No', 2: '2 cajones', 3: '3 cajones', r2: '2 repisas con correderas', r3: '3 repisas con correderas', l1: `Carros en L: 1 bandeja (la de la base)${noCabe(1)}`, l2: `Carros en L: 2 bandejas${noCabe(2)}`, l3: `Carros en L: 3 bandejas${noCabe(3)}` }, 'ancho2')}
     ${f.rincon?.lateral ? `${opciones('f.rinc_atras', 'Cajones de atrás', String(f.rincon.atras || ''), { '': 'Igual que adelante', 1: '1', 2: '2', 3: '3' })}${opciones('f.rinc_corredera', 'Largo de correderas', String(f.rincon.corredera || ''), { '': 'La más larga que quepa', ...Object.fromEntries(CORREDERAS_LATERAL.map((l) => [l, `${l} cm`])) })}${num('f.rinc_borde', 'Alto de bandejas', +f.rincon.borde || BORDE_LATERAL.def, { min: BORDE_LATERAL.min })}${num('f.rinc_arriba', 'Libre arriba (cubeta)', +f.rincon.arriba || 0, { min: 0 })}${num('f.rinc_aire', 'Aire con la puerta', f.rincon.aire ?? 1, { min: 0 })}` : ''}
-    ${f.rincon && js.length > 1 ? opciones('f.hacia', 'Su puerta está a la', r?.puerta < col ? 'izq' : 'der', { der: 'Derecha', izq: 'Izquierda' }, 'ancho2') : ''}
-    ${r && !r.error ? num('f.placa', 'Ancho de la placa y de su puerta', Math.round(r.placa * 10) / 10, { cls: 'ancho2', min: PLACA_MIN }) : ''}`;
+    ${f.rincon?.lateral ? opciones('f.pmodo', 'Panel fijo', f.rincon.division ? 'div' : 'placa', { placa: 'Placa de frente', div: 'División (la puerta cubre todo)' }, 'ancho2') : ''}
+    ${f.rincon && !f.rincon.division && js.length > 1 ? opciones('f.hacia', 'Su puerta está a la', r?.puerta < col ? 'izq' : 'der', { der: 'Derecha', izq: 'Izquierda' }, 'ancho2') : ''}
+    ${r && !r.error && !r.division ? num('f.placa', 'Ancho de la placa y de su puerta', Math.round(r.placa * 10) / 10, { cls: 'ancho2', min: PLACA_MIN }) : ''}`;
   let info = '<p class="ed-ayuda">Placa fija que tapa el rincón. Al lado va 1 puerta que abre 180°; detrás de ella una jaula con cajones que sale y se corre, y detrás de la placa una base con cajones que pasa a su lugar.</p>';
   if (r?.error) info = `<p class="ed-ayuda" style="color:#e0766f">${esc(r.error)}</p>${r.arreglar ? '<div class="ed-botones"><button data-a="rincon-igualar">Dejar la puerta como corresponde</button></div>' : ''}`;
   else if (r?.modo === 'lateral') {
     const c = r.frente, a = r.atras;
     info = `${r.avisos.includes('desigual') ? '<p class="ed-ayuda" style="color:#e0766f">La puerta y la placa no miden igual.</p><div class="ed-botones"><button data-a="rincon-igualar">Igualar puerta y placa</button></div>' : ''}
+      ${r.division ? `<p class="ed-ayuda"><b>Panel fijo = división</b>: la división de ${r.s > 0 ? 'la izquierda' : 'la derecha'} (15 mm, tapacanto solo al frente) cierra este compartimento. La puerta cubre los 2 lados: el carro de atrás espera en la mitad pegada a la división (${cm(r.esc[1] - r.esc[0])} cm) y se corre hacia la otra.</p>` : ''}
       ${(m.artefactos || []).some((x) => /^lavaplatos/.test(x.tipo)) && !r.arriba ? '<p class="ed-ayuda" style="color:#e0766f">Este mueble tiene lavaplatos: mide cuánto bajan la cubeta y el sifón y anótalo en «Libre arriba (cubeta)».</p>' : ''}
       <p class="ed-ayuda"><b>1. Puerta</b>: 1 hoja con 2 bisagras de 180°.<br><b>2. Carro de adelante</b> (en L): ${c.n} bandeja${c.n > 1 ? 's' : ''} de ${cm(c.ancho)} × ${cm(c.fondo)} unidas a un costado; sale al frente con 3 rieles de ${r.corr}.<br><b>3. Carro de atrás</b> (en U, ${cm(a.ancho)} de ancho): se corre ${cm(r.viaje)} cm hacia la puerta y se lleva al de adelante, sobre 2 correderas de ${r.abajo} puestas de canto entre 4 listones.<br><b>4. Cajones de atrás</b>: ${a.n} de ${cm(a.cajon.ancho)} × ${cm(a.cajon.fondo)}, salen al frente.<br><b>Correderas</b>: ${r.pares} juegos de ${r.corr} (los 3 rieles se cobran como 2).${r.libre > 1 ? `<br>Quedan ${cm(r.libre)} cm sin usar al fondo del rincón: la U no puede ser más ancha que lo que corre su corredera.` : ''}</p>
       <p class="ed-ayuda">Para verlo en 3D: toca la puerta, el carro de adelante, la placa y después cada cajón. Tocar la puerta abierta guarda todo.</p>`;
@@ -2978,6 +3010,17 @@ function dividir3d(e, s) {
   cambiar(() => (herr === 'div-v' ? dividirV(m, s.col, s.fila, lx - cu.dx) : dividirH(m, s.col, s.fila, ly)));
   sel = trasCortar(m, s.col, s.fila); render();
 }
+// Dibujar división en Planta (dueño, 2026-12-29): clic dentro del módulo = línea recta que corta solo la sección tocada
+function dividirPlanta(id, p) {
+  const m = modulo(id); if (!m || m.artefacto) return;
+  if (m.tipo === 'esquinero') { aviso('El esquinero se divide en Frente o en su vista 3/4, por hoja.'); return; }
+  const cu = cuerpoDe(m), [lx] = girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0)), x = lx - cu.dx, c = celdas(m).find((k) => x >= k.x0 && x <= k.x1);
+  if (!c) return;
+  const col = m.columnas[c.col];
+  if (!col || (col.frentes || []).length !== 1) { aviso('Esa columna tiene varias filas: desde arriba no se sabe cuál cortar. Divídela en Frente o en 3D.'); return; }
+  cambiar(() => dividirV(m, c.col, c.fila, x));
+  sel = trasCortar(m, c.col, c.fila); render();
+}
 // Arma la puerta de un lado del esquinero como un basal y, en el mismo paso, hace lo pedido (ej. cortarla en filas)
 function armarBrazoEd(e, l, luego = null) {
   let r = {};
@@ -3034,7 +3077,7 @@ function ponerSets(abierto) {
 }
 function mostrarSets(abierto) { ponerSets(abierto); setTimeout(() => { render({ panel: false }); encuadrar(true); dibujarPlano(); }, 260); } // el dibujo toma el espacio nuevo
 function verBotonSets() {
-  const hay = !!aislado && (vista === '3d' || vista === 'frente') && !v34;
+  const hay = !!aislado && (vista === '3d' || vista === 'frente' || vista === 'planta') && !v34;
   botonSets.hidden = !hay; if (!hay && !panelSets.hidden) ponerSets(false);
 }
 for (const ev of ['pointerdown', 'pointerup', 'wheel']) botonSets.addEventListener(ev, (e) => e.stopPropagation());
@@ -3042,6 +3085,12 @@ botonSets.addEventListener('click', (e) => { e.stopPropagation(); mostrarSets(pa
 // Sección bajo el cursor: en Frente, la celda; en 3D, la que contiene el punto tocado (también en un hueco abierto)
 function destinoSet(ev) {
   const bajo = st.bajo(ev.clientX, ev.clientY); if (!bajo || !lienzo.contains(bajo)) return null;
+  if (vista === 'planta') { // soltar un set en Planta (dueño, 2026-12-29): cae en la columna que se toca; con varias filas, en la primera
+    const h = bajo.closest('[data-tipo="huella"],[data-tipo="huella-solo"]'), m = h && modulo(h.dataset.m); if (!m || m.tipo === 'esquinero' || m.artefacto || !grupoAislado().some((x) => x.id === m.id)) return null;
+    const r = plano.getBoundingClientRect(), [wx, wz] = mundo2d(ev.clientX - r.left, ev.clientY - r.top);
+    const [lx] = girar(wx - +m.x, wz - +m.z, -(+m.rotacion || 0)), x = lx - cuerpoDe(m).dx, c = celdas(m).filter((k) => x >= k.x0 - .5 && x <= k.x1 + .5).sort((a, b) => a.fila - b.fila)[0];
+    return c ? { m: m.id, col: c.col, fila: c.fila, x } : null;
+  }
   const celda = bajo.closest('[data-tipo="celda"]');
   if (celda) {
     const m = modulo(celda.dataset.m), r = plano.getBoundingClientRect();
@@ -3137,11 +3186,29 @@ function aplicarSetRincon(set, d) {
   // Brazo de un esquinero (dueño, 2026-12-29): la placa fija va hacia el rincón del esquinero y la puerta del lado contrario;
   // un brazo de una sola columna se parte en 2 para poder armarlo
   const brazo = !!m.anexo?.brazo, haciaRincon = brazo ? ladoRincon(cuerpoDe(m).m) : null;
+  const cD = brazo && set.lateral && m.columnas[d.col]; // en un brazo, el panel fijo es una división (dueño, 2026-12-29): la puerta se queda con su ancho
+  if (cD && +cD.ancho >= 50 && +cD.ancho <= PUERTA_MAX + .35) {
+    const lado = haciaRincon === 'der' ? 'izq' : 'der', base = m.tiradores?.[0], limpia = (f) => { for (const k of ['hojas', 'escondida', 'bolsillo', 'tira', 'caja', 'travesano', 'niveles', 'montaje', 'pistones', 'rincon', 'una']) delete f[k]; return f; };
+    cambiar(() => {
+      reindexar(m, () => {
+        const alto = cD.frentes.reduce((s, f) => s + (+f.alto || 0), 0), fp = limpia(cD.frentes[0]);
+        Object.assign(fp, { tipo: 'puerta', alto, bisagra: lado === 'izq' ? 'derecha' : 'izquierda', rincon: { repisas: set.rincon, lateral: true, division: lado } }); cD.frentes = [fp];
+      });
+      normalizar(m); m.puertas_manual = true;
+      if (base) rehacerTiradores(m, d.col, 0, base);
+    });
+    sel = { tipo: 'frente', m: m.id, col: d.col, fila: 0 }; render();
+    aviso(`Carros en L con el panel fijo como división: la puerta de ${cm(+cD.ancho)} cm cubre los 2 compartimentos y se queda con su ancho. Cambia a placa de frente en el panel de la puerta; Ctrl+Z deshace.`);
+    return;
+  }
   let partido = false;
   if (brazo && m.columnas.length === 1) { const c0 = celdas(m).find((k) => k.col === 0 && k.fila === 0); if (c0) { cambiar(() => dividirV(m, 0, 0, c0.x)); partido = true; } }
   if (partido) d = { ...d, col: haciaRincon === 'der' ? 0 : m.columnas.length - 1 };
   const cs = m.columnas, j = d.col, n = cs.length, ancho = (a, b) => cs.slice(a, b).reduce((s, c) => s + +c.ancho, 0);
-  const lados = [['der', ancho(j + 1, n)], ['izq', ancho(0, j)]].filter(([lado, w]) => w > .5 && (!brazo || lado === haciaRincon)).map(([lado, w]) => ({ lado, w, mitad: (w + +cs[j].ancho) / 2 }));
+  // brazo (dueño, 2026-12-29): la placa es solo la columna de al lado, siempre hacia el rincón (las demás, como el cajón o especiero
+  // de 24,5 junto al refrigerador, se quedan)
+  const vecino = (lado) => (lado === 'der' ? (j + 1 < n ? +cs[j + 1].ancho : 0) : (j > 0 ? +cs[j - 1].ancho : 0));
+  const lados = (brazo ? [['der', vecino('der')], ['izq', vecino('izq')]] : [['der', ancho(j + 1, n)], ['izq', ancho(0, j)]]).filter(([lado, w]) => w > .5 && (!brazo || lado === haciaRincon)).map(([lado, w]) => ({ lado, w, mitad: (w + +cs[j].ancho) / 2 }));
   if (!lados.length) { avisoSets('La placa fija va entre la puerta y el rincón: esta sección está en el extremo y no hay mueble hacia ese lado. Ponla sobre una puerta que tenga otra sección al lado.'); return; }
   const buenos = lados.filter((o) => o.mitad >= PLACA_MIN && o.mitad <= PUERTA_MAX - .2);
   if (!buenos.length) { avisoSets(`Placa y puerta quedan iguales y juntas suman ${cm(lados[0].w + +cs[j].ancho)} cm: cada una debe medir entre ${PLACA_MIN} y ${PUERTA_MAX} cm. Cambia el ancho del mueble o prueba en otra sección.`); return; }
@@ -3151,7 +3218,7 @@ function aplicarSetRincon(set, d) {
   let ref, puerta;
   cambiar(() => {
     reindexar(m, () => {
-      const cols = m.columnas, idxs = cols.map((_, i) => i).filter((i) => (der ? i > j : i < j));
+      const cols = m.columnas, idxs = cols.map((_, i) => i).filter((i) => (brazo ? i === (der ? j + 1 : j - 1) : (der ? i > j : i < j)));
       puerta = cols[j]; ref = cols[der ? j + 1 : j - 1];
       const alto = puerta.frentes.reduce((s, f) => s + (+f.alto || 0), 0), total = idxs.reduce((s, i) => s + +cols[i].ancho, 0);
       const fp = limpiar(puerta.frentes[0]); Object.assign(fp, { tipo: 'puerta', alto, bisagra: der ? 'derecha' : 'izquierda' }); puerta.frentes = [fp];
@@ -3727,11 +3794,11 @@ function props() {
         ${f.tipo === 'cajon' ? opciones('f.montaje', 'Frente del cajón', f.montaje || 'sobre', { sobre: 'Sobre los cantos (como una puerta)', dentro: 'Dentro de las separaciones' }, 'ancho2') : ''}
         ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', u.padre ? 'Ancho de esta parte' : 'Ancho de columna', col.ancho)}
       </div>
-      ${f.tipo === 'panel' && m.tipo === 'base' && !m.anexo && !u.padre ? bloqueRincon(m, sel.col, f) : ''}
+      ${(f.tipo === 'panel' || f.rincon?.division) && (m.tipo === 'base' && (!m.anexo || m.anexo.brazo)) && !u.padre ? bloqueRincon(m, sel.col, f) : ''}
       ${esc2 ? avisoEscondida(m, sel.col, sel.fila) : ''}
       ${esEspeciero(f) ? '<p class="ed-ayuda">Especiero: base, una repisa por nivel con una baranda a cada lado, pieza de atrás y un travesaño arriba para el tercer riel. Se cobran 2 juegos de correderas. Cada pieza y su medida está en la lista de abajo.</p>' : ''}
       ${tieneBis && !esc2 ? `<p class="ed-ayuda">${ab ? (f.bisagra === 'arriba' ? 'Bisagras arriba: se levanta, con pistones a gas.' : 'Bisagras abajo: se abre hacia abajo.') + ' Cada hoja mide máximo 45 cm de ancho: si la sección es más ancha lleva varias, una al lado de otra.' : f.tipo === 'puerta_doble' ? 'Las hojas abren hacia los lados desde el centro. En Planta se ve el arco de apertura.' : `Bisagra = el lado donde van las bisagras: la puerta abre hacia el otro lado (${f.bisagra === 'derecha' ? 'esta abre hacia la izquierda' : 'esta abre hacia la derecha'}). En Planta se ve el arco de apertura y se puede tocar.`}</p>` : ''}
-      ${f.tipo !== 'cajon' && !(f.tipo === 'panel' && f.rincon) ? (() => {
+      ${f.tipo !== 'cajon' && !esRincon(f) ? (() => {
         const rincon = esquineroDelRincon(modelo, m, sel.col, sel.fila); // puerta del rincón del space corner
         const n = rincon ? repisasTrap(rincon) : celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.repisas || 0;
         return `<div class="ed-repisas"><span>${rincon ? 'Repisas del trapecio' : 'Repisas'}</span><button data-a="rep-" title="Quitar una repisa">−</button><b>${n}</b><button data-a="rep+" title="Agregar una repisa">+</button>
@@ -4039,7 +4106,7 @@ function bloqueAislar(m) {
     ${conG ? `<div class="ed-botones"><button data-a="aislar"${aisladoG ? '' : ' class="ed-primario"'}>Solo este mueble</button><button data-a="aislar-grupo"${aisladoG ? ' class="ed-primario"' : ''}>Solo este grupo</button></div>` : ''}
     ${vista === '3d' ? '<div class="ed-botones"><button data-a="lado:frente">Frente</button><button data-a="lado:atras">Atrás</button><button data-a="lado:izq">Izquierda</button><button data-a="lado:der">Derecha</button></div>' : ''}
     <div class="ed-botones">${vista !== 'frente' ? '<button data-a="aislar-plano" class="ed-primario">Editar en Frente</button>' : ''}${vista !== '3d' ? '<button data-a="aislar-3d">Verlo en 3D</button>' : ''}${vista !== 'planta' ? '<button data-a="aislar-planta">Medir en Planta</button>' : ''}<button data-a="aislar-salir">Volver al proyecto (Esc)</button></div>
-    <p class="ed-ayuda">${vista === 'planta' ? 'Planta solo para medir: ancho de cada columna, fondo sin y con puertas, cubierta, bolsillos y hacia dónde abren las puertas. Con la Huincha tomas otras medidas. Las soluciones se ponen en Frente o en 3D.' : vista === '3d' ? 'Aquí mismo: Dividir | o Dividir — de la barra y clic en una puerta o cajón lo parte donde tocas (imán a la mitad); toca una sección para cambiarla a puerta, cajón o abierta, y una división + Supr para quitarla. En el plano (Frente) además hay cotas y se arrastran las divisiones.' : 'Usa Dividir | y Dividir — de la barra, arrastra las divisiones o escribe las cotas.'}${aisladoG && vista === 'frente' ? ' En el plano se ve el mueble elegido del grupo; toca otro en 3D para editarlo.' : ''}${m.tipo === 'esquinero' || m.anexo ? ' Las secciones de los lados del esquinero se eligen en su panel y se editan una a una.' : ''}</p></div>`;
+    <p class="ed-ayuda">${vista === 'planta' ? 'Planta solo para medir: ancho de cada columna, fondo sin y con puertas, cubierta, bolsillos y hacia dónde abren las puertas. Con la Huincha tomas otras medidas, con «Dividir |» dibujas divisiones rectas y desde el panel de sets sueltas soluciones sobre el mueble.' : vista === '3d' ? 'Aquí mismo: Dividir | o Dividir — de la barra y clic en una puerta o cajón lo parte donde tocas (imán a la mitad); toca una sección para cambiarla a puerta, cajón o abierta, y una división + Supr para quitarla. En el plano (Frente) además hay cotas y se arrastran las divisiones.' : 'Usa Dividir | y Dividir — de la barra, arrastra las divisiones o escribe las cotas.'}${aisladoG && vista === 'frente' ? ' En el plano se ve el mueble elegido del grupo; toca otro en 3D para editarlo.' : ''}${m.tipo === 'esquinero' || m.anexo ? ' Las secciones de los lados del esquinero se eligen en su panel y se editan una a una.' : ''}</p></div>`;
 }
 function verLado(m, lado) { // gira la cámara para mirar esa cara del mueble (por el camino corto)
   const r = +m.rotacion || 0, obj = { frente: -r, atras: 180 - r, izq: 90 - r, der: -90 - r }[lado];
@@ -4049,7 +4116,7 @@ function verLado(m, lado) { // gira la cámara para mirar esa cara del mueble (p
 // Deja a la vista solo ese mueble (botón del panel y «Solo mueble» de la barra de vistas)
 function aislarMueble(m) {
   aisladoG = false; aislado = m.id;
-  if (vista === 'planta') { pan2d.planta = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en Planta, para medir. Las soluciones se ponen en Frente o en 3D. Esc vuelve al proyecto.`); return; }
+  if (vista === 'planta') { pan2d.planta = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en Planta: mide, dibuja divisiones rectas («Dividir |») y suelta soluciones desde el panel de sets. Esc vuelve al proyecto.`); return; }
   if (vista === 'frente') { pan2d.frente = [0, 0]; zoom = 1; render(); encuadrar(true); dibujarPlano(); aviso(`Solo «${m.nombre}» en el plano: divídelo y agrégale puertas, cajones o repisas. Esc vuelve al proyecto.`); return; }
   render(); encuadrar(true); verLado(m, 'frente'); aviso(`Solo «${m.nombre}»: míralo desde sus 4 lados; Dividir | o Dividir — y clic en una puerta o cajón lo parte aquí mismo. Esc vuelve al proyecto.`); return;
 }
@@ -4272,12 +4339,13 @@ function aplicarCampo(m, k, v, s = {}) {
     if (k === 'f.rincon') {
       if (!v) { delete fr[i].rincon; return; }
       if (fr.length !== 1) return aviso('La placa fija debe ocupar todo el alto de su columna.');
-      if (!columnasPuerta(m, s.col).length) return aviso('Al lado de la placa debe ir una puerta de todo el alto.');
+      if (!fr[i].rincon?.division && !columnasPuerta(m, s.col).length) return aviso('Al lado de la placa debe ir una puerta de todo el alto.');
       const antes = fr[i].rincon || {}, nuevo = !fr[i].rincon, repisas = /^[rvl]/.test(String(v)), lat = String(v)[0] === 'l';
       const afinado = Object.fromEntries(['borde', 'arriba', 'aire', 'atras', 'corredera'].filter((n) => lat && antes[n] != null).map((n) => [n, antes[n]]));
-      fr[i].rincon = { ...(antes.hacia ? { hacia: antes.hacia } : {}), ...(repisas ? { repisas: +String(v).slice(1), ...(String(v)[0] === 'v' ? { video: true } : {}), ...(lat ? { lateral: true, ...afinado } : {}) } : { cajones: +v }) };
-      if (nuevo) { const no = igualarDelRincon(m, s.col); if (no) { delete fr[i].rincon; return aviso(no); } setTimeout(() => aviso('La puerta quedó de la misma medida que la placa y entre ambas se quita la división. Ctrl+Z deshace.'), 0); }
+      fr[i].rincon = { ...(antes.hacia ? { hacia: antes.hacia } : {}), ...(antes.division ? { division: antes.division } : {}), ...(repisas ? { repisas: +String(v).slice(1), ...(String(v)[0] === 'v' ? { video: true } : {}), ...(lat ? { lateral: true, ...afinado } : {}) } : { cajones: +v }) };
+      if (nuevo && !antes.division) { const no = igualarDelRincon(m, s.col); if (no) { delete fr[i].rincon; return aviso(no); } setTimeout(() => aviso('La puerta quedó de la misma medida que la placa y entre ambas se quita la división. Ctrl+Z deshace.'), 0); }
     }
+    if (k === 'f.pmodo') { const no = v === 'div' ? aDivision(m, s.col) : aPlaca(m, s.col); if (no) return aviso(no); setTimeout(() => aviso(v === 'div' ? 'Panel fijo como división: la puerta cubre los 2 lados y no hay placa de frente. Ctrl+Z deshace.' : 'Panel fijo como placa de frente, igual que la puerta. Ctrl+Z deshace.'), 0); }
     if (k === 'f.hacia') { if (fr[i].rincon) { fr[i].rincon.hacia = v; const no = igualarDelRincon(m, s.col); if (no) return aviso(no); } }
     if (/^f\.rinc_/.test(k) && fr[i].rincon?.lateral) { // perillas del carro que se corre
       const n = k.slice(7);
@@ -4835,7 +4903,7 @@ function setVista(v) {
   if (pad2d) pad2d.hidden = !(v === 'planta' || v === 'frente'); // flechas para mover la vista
   planta.cancelar();
   if (v === 'frente') { st.lock(true); st.limits(-89, 89); st.ortho(true); st.set(0, 0); if (herr === 'muros') setHerr('sel'); }
-  else if (v === 'planta') { st.lock(true); st.limits(-90, 90); st.ortho(true); st.set(-90, 0); if (herr.startsWith('div')) setHerr('sel'); }
+  else if (v === 'planta') { st.lock(true); st.limits(-90, 90); st.ortho(true); st.set(-90, 0); if (herr.startsWith('div') && herr !== 'div-v') setHerr('sel'); } // en Planta solo se dibujan divisiones rectas: «Dividir |»
   else if (v === 'inferior') { st.lock(true); st.limits(-90, 90); st.ortho(true); st.set(90, 0); if (herr !== 'sel') setHerr('sel'); }
   else { st.lock(false); st.limits(-70, INCLINA); st.ortho(true); st.set(-30, -34); if (herr !== 'sel') setHerr('sel'); }
   render({ panel: salia34 }); // al salir de la vista 3/4 el panel vuelve a mostrar «Ver por dentro»
@@ -4853,14 +4921,15 @@ function setHerr(h) {
   if (h.startsWith('div') && (sel?.tipo === 'muro' || sel?.tipo === 'vano') && murosDe(modelo.espacio)[sel.i] && !murosDe(modelo.espacio)[sel.i].oculto && muroFrente !== sel.i) {
     muroFrente = sel.i; opcionesMuroFrente(); if (vista === 'frente') { render(); encuadrar(true); } // dividir el muro elegido
   }
-  const necesita = h === 'muros' ? 'planta' : h.startsWith('div') ? 'frente' : (h === 'dibujar' || h === 'medir') && vista === '3d' ? (h === 'medir' ? 'planta' : 'frente') : null;
+  const necesita = h === 'muros' ? 'planta' : h === 'div-v' && vista === 'planta' ? null : h.startsWith('div') ? 'frente' : (h === 'dibujar' || h === 'medir') && vista === '3d' ? (h === 'medir' ? 'planta' : 'frente') : null;
   if (necesita && vista !== necesita && !(h.startsWith('div') && aislado && vista === '3d')) setVista(necesita); // en el 3D de «Ver solo este mueble» se divide ahí mismo
   estadoEl.textContent = ayuda();
 }
 function ayuda() {
+  if (vista === 'planta' && herr === 'div-v') return 'Dibujar división: clic dentro del módulo, donde va la línea recta (imán a la mitad); corta solo la sección donde haces clic · Esc o V vuelve a seleccionar';
   if (vista === '3d' && herr.startsWith('div')) return `Clic en una puerta o cajón para dividirlo en ${herr === 'div-v' ? 'columnas' : 'filas'} donde tocas (imán a la mitad) · Esc o V vuelve a seleccionar`;
   if (vista === '3d') return 'Arrastra para girar · clic para seleccionar · rueda para acercar';
-  if (vista === 'planta' && aislado) return 'Planta de un solo mueble, para medir (Huincha) · las soluciones se ponen en Frente o en 3D · Esc vuelve al proyecto';
+  if (vista === 'planta' && aislado) return 'Planta de un solo mueble: Huincha para medir · «Dividir |» para dibujar divisiones rectas · arrastra una solución del panel de sets sobre el mueble · Esc vuelve al proyecto';
   if (vista === 'inferior') return 'Vista desde abajo · arrastra un lado del zócalo para cambiar su retiro, o el centro para moverlo · clic en una cota para escribirla';
   if (vista === 'planta') return {
     sel: 'Arrastra un mueble para moverlo (imán a los muros, Alt sin imán) · R gira · clic en una cota para escribirla · clic derecho y arrastrar (o Espacio) mueve la vista',
@@ -5503,6 +5572,7 @@ const planta = crearPlanta({
   apoyar: (o) => apoyar(o),
   soltarObjeto: (id, ev) => proponerSitios(id, ev),
   alternar: (id) => alternar(id),
+  dividirPlanta: (id, p) => dividirPlanta(id, p),
   solo: () => (aislado && vista === 'planta' ? grupoAislado() : null), // «Ver solo este mueble»: Planta para medir
   estado: (t) => { estadoEl.textContent = `${ayuda()}   ·   ${t}`; },
   sugerencia: () => (verSugerencia ? revision?.sug || [] : []), // revisión de la cocina: plantilla semitransparente

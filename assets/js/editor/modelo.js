@@ -1330,7 +1330,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     // el brazo de un esquinero va con él: al enfocar el esquinero, sus puertas y cajones también se abren (dueño, 2026-12-07)
     const abre = (abrir?.id === id || (!!m.anexo?.brazo && m.anexo.esq === abrir?.id)) && !m.artefacto, abiertos = abrir?.abiertos || [], grupos = {};
     // esquina con cajones escondidos: entre la placa y su puerta no va división ni repisas
-    const rinc = rincones(orig, zT).filter((r) => !r.error), sinDiv = new Set(rinc.map((r) => Math.min(r.col, r.puerta))), sinRep = new Set(rinc.flatMap((r) => [r.col, r.puerta]));
+    const rinc = rincones(orig, zT).filter((r) => !r.error), sinDiv = new Set(rinc.filter((r) => !r.division).map((r) => Math.min(r.col, r.puerta))), sinRep = new Set(rinc.flatMap((r) => [r.col, r.puerta]));
     const placaZ = (p) => B({ w: p.x1 - p.x0, h: Z, d: p.z1 - p.z0, x: (p.x0 + p.x1) / 2, y: Z / 2, z: (p.z0 + p.z1) / 2 }, deMaterial(p.v) || M.zocalo, `${id}|zocalo|${p.cara}`);
     const MZ = (pinturaZocalo(m) && propio('zocalo')) || (fab ? PINO : M.zocalo); // el pino: a la vista o pintado
     if (anexo) { /* sin zócalo propio: va el del esquinero */ } else if (ver('zocalo') && Z > 0 && uA) { // mueble en L: un solo zócalo en L (6 tablas) bajo los dos
