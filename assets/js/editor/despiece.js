@@ -336,7 +336,7 @@ export function despiece(modelo) {
         const vMax = Math.max(uv.a, uv.b, uv.finA, uv.finB);
         const P = (lx, lz) => { const [dx, dz] = girar(lx, lz, r); return [+orig.x + dx, +orig.z + dz]; }, alto = (+orig.elevacion || 0) + +orig.alto;
         const xB = izq ? -uv.atrasB : W + uv.atrasB; // el rincón, con lo que sale por atrás del lado 2
-        segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(izq ? xB : -uv.finA, -uv.atrasA), b: P(izq ? W + uv.finA : xB, -uv.atrasA), alto, ancho: r1(fa + T2 + uv.a + uv.atrasA), sobrepuestos: artE.length - bajoE, bajo: bajoE, encimeras: artE.filter((x) => !String(x.tipo).startsWith('lavaplatos')).length, calados: caladosDe(artE), respaldo: !!orig.cubierta_respaldo && !orig.cubierta_respaldo_sin?.a, resp_alto: orig.cubierta_respaldo && !orig.cubierta_respaldo_sin?.a ? respaldoAlto(orig) : 0, sin: sinterizada(orig) ? regruesoDe(orig) : 0, vuelo_max: vMax, union_esquina: m.id });
+        segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(izq ? xB : -uv.finA, -uv.atrasA), b: P(izq ? W + uv.finA : xB, -uv.atrasA), alto, ancho: r1(fa + T2 + uv.a + uv.atrasA), sobrepuestos: artE.filter((x) => !ARTEFACTOS[x.tipo]?.agujero).length - bajoE, bajo: bajoE, encimeras: artE.filter((x) => !String(x.tipo).startsWith('lavaplatos') && !ARTEFACTOS[x.tipo]?.agujero).length, calados: caladosDe(artE), respaldo: !!orig.cubierta_respaldo && !orig.cubierta_respaldo_sin?.a, resp_alto: orig.cubierta_respaldo && !orig.cubierta_respaldo_sin?.a ? respaldoAlto(orig) : 0, sin: sinterizada(orig) ? regruesoDe(orig) : 0, vuelo_max: vMax, union_esquina: m.id });
         segCub.push({ m: m.id, mueble: m.nombre, rot: r + (izq ? 90 : 270), a: P(xB, f), b: P(xB, Lb + uv.finB), alto, ancho: r1(fb + T2 + uv.b + uv.atrasB), sobrepuestos: 0, bajo: 0, encimeras: 0, respaldo: !!orig.cubierta_respaldo && !orig.cubierta_respaldo_sin?.b, resp_alto: orig.cubierta_respaldo && !orig.cubierta_respaldo_sin?.b ? respaldoAlto(orig) : 0, sin: sinterizada(orig) ? regruesoDe(orig) : 0, vuelo_max: vMax, esquina: m.id });
       }
       const corE = {}; for (const [l, n] of Object.entries(herrajes.correderas)) { const d = n - (h0.c[l] || 0); if (d) corE[l] = d; }
@@ -562,11 +562,11 @@ export function despiece(modelo) {
     if (m.cubierta) {
       const cb = cubiertaDe(orig), arts = Array.isArray(m.artefactos) ? m.artefactos : [];
       const bajo = arts.filter((a) => String(a.tipo).startsWith('lavaplatos') && a.montaje === 'bajo').length;
-      const encimeras = arts.filter((a) => !String(a.tipo).startsWith('lavaplatos')).length;
+      const encimeras = arts.filter((a) => !String(a.tipo).startsWith('lavaplatos') && !ARTEFACTOS[a.tipo]?.agujero).length;
       const calados = caladosDe(arts);
       // vuelo_max: el mayor vuelo (cm) para las reglas físicas de cada material (sobre su máximo pide refuerzo o no sirve)
       const r = +m.rotacion || 0, P = (lx, lz) => { const [dx, dz] = girar(lx, lz, r); return [+orig.x + dx, +orig.z + dz]; };
-      segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(cb.x0, cb.z0), b: P(cb.x1, cb.z0), alto: (+orig.elevacion || 0) + +orig.alto, ancho: r1(cb.z1 - cb.z0), sobrepuestos: arts.length - bajo, bajo, encimeras, calados,
+      segCub.push({ m: m.id, mueble: m.nombre, rot: r, a: P(cb.x0, cb.z0), b: P(cb.x1, cb.z0), alto: (+orig.elevacion || 0) + +orig.alto, ancho: r1(cb.z1 - cb.z0), sobrepuestos: arts.filter((a) => !ARTEFACTOS[a.tipo]?.agujero).length - bajo, bajo, encimeras, calados,
         respaldo: !!m.cubierta_respaldo, resp_alto: m.cubierta_respaldo ? respaldoAlto(m) : 0, sin: sinterizada(m) ? regruesoDe(m) : 0, vuelo_max: r1(Math.max(cb.v.frente, cb.v.atras, cb.v.izq, cb.v.der)) });
     }
     // ---- zócalo: marco de pino bajo la base (frente y atrás de largo completo; costados entre ambos)

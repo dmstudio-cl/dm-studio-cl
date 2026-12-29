@@ -3,7 +3,7 @@
 // corte y se borra (Supr): las dos piezas quedan como una; o se eligen piezas seguidas y se fusionan (fusionarPiezas). Lo usan el estudio y la lámina «Cubiertas».
 // Solo dibuja y mide: no cambia el precio.
 import { girar, artefactosDe } from './modelo.js';
-import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
+import { ARTEFACTOS, caladosDeArtefacto } from './artefactos.js';
 
 export const slugCub = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -14,9 +14,9 @@ const LIBRE_CALADO = 15;
 function caladosEnPlano(m) {
   return artefactosDe(m).flatMap((a) => {
     const def = ARTEFACTOS[a.tipo];
-    const cajas = def?.cubas ? caladosLavaplatos(a, def).map((c) => [a.x0 + c.x0, a.x0 + c.x1, a.z0 + c.z0, a.z0 + c.z1]) : [[a.x0, a.x1, a.z0, a.z1]];
+    const cajas = def?.cubas || def?.agujero ? caladosDeArtefacto(a, def).map((c) => [a.x0 + c.x0, a.x0 + c.x1, a.z0 + c.z0, a.z0 + c.z1]) : [[a.x0, a.x1, a.z0, a.z1]];
     return cajas.map(([x0, x1, z0, z1]) => Object.assign([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => { const [dx, dz] = girar(x, z, +m.rotacion || 0); return [+m.x + dx, +m.z + dz]; }),
-      { cuba: !!def?.cubas, nombre: def?.nombre || 'Artefacto' }));
+      { cuba: !!def?.cubas, agujero: !!def?.agujero, nombre: def?.nombre || 'Artefacto' }));
   });
 }
 // distancia de una línea (p0-p1) a un calado (su caja)
