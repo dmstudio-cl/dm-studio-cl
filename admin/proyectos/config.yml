@@ -403,7 +403,7 @@ collections:
               - { label: Torre, name: torre, widget: number, value_type: float, required: false, default: 2.3 }
               - { label: Isla, name: isla, widget: number, value_type: float, required: false, default: 2.9 }
               - { label: Esquinero, name: esquinero, widget: number, value_type: float, required: false, default: 3.0 }
-          - { label: Terceros de cubierta (instalación y despacho de la piedra), name: terceros_cubierta, widget: number, value_type: float, required: false, default: 0.2, hint: "0.2 = 20 % sobre el costo de las cubiertas que hace un tercero (no las de taller). Se cobra aparte, sin margen y no cuenta como tu mano de obra. Cada proyecto puede tener el suyo." }
+          - { label: Terceros de cubierta (instalación y despacho de la piedra), name: terceros_cubierta, widget: number, value_type: float, required: false, default: 0, hint: "Desde el 29-12-2026 en 0: las cubiertas ya se cotizan con los costos reales de los terceros (corte, fabricación, retiro, transporte e instalación). Un valor aquí (0.2 = 20 %) se suma sobre el costo de las cubiertas que hace un tercero, sin margen y sin contar como tu mano de obra. Cada proyecto puede tener el suyo." }
           - { label: Cubiertas solo de catálogo (no cuentan en el precio), name: cubiertas_solo_catalogo, widget: boolean, required: false, default: true, hint: "Activado: el color de cubierta (Brescia, La Marma, Arredondo) es solo para presentar el modelo y NO suma al precio ni bloquea por reglas o stock; el precio queda solo con tu trabajo (muebles). Desactívalo cuando estén todos los valores de las cubiertas." }
           - { label: Soluciones de esquina que ve el cliente, name: esquinas_cliente, widget: select, multiple: true, required: false, options: [{ label: "Puerta giratoria", value: "1" }, { label: "Puertas con repisa fija en L", value: "2a" }, { label: "Puertas con repisas intercaladas", value: "2b" }, { label: "Puerta doble plegable", value: "2c" }, { label: "Cajón space corner", value: "3" }], hint: "Las que el cliente puede elegir en su portal (también se cambian en el estudio). Vacío = todas. Ocultar no borra nada: el tipo que ya tiene un esquinero o que el cliente ya eligió se sigue viendo." }
           - label: Gastos fijos de cada proyecto
@@ -629,6 +629,23 @@ collections:
               - { label: Fabricante o proveedor (lo ve el cliente), name: fabricante, widget: string, required: false, hint: "Ej. Cubiertas Arredondo, Cubiertas Brescia. Se muestra junto al nombre del material." }
               - { label: Características (las ve el cliente), name: caracteristicas, widget: text, required: false, hint: "Frases cortas separadas por ·" }
               - { label: Reglas de instalación (internas), name: reglas_instalacion, widget: text, required: false }
+              - { label: Cobrar por plancha entera o media (sinterizado), name: cobro_por_plancha, widget: boolean, default: false, required: false, hint: "Para la piedra sinterizada: el material se cobra por planchas del formato de abajo, enteras o medias (m² de piezas × merma, subido a la media plancha), como lo vende La Marma. Con esto, la mano de obra de abajo reemplaza a la instalación, los sacados, las uniones y el respaldo de arriba." }
+              - label: Mano de obra de la cubierta (solo con cobro por plancha)
+                name: mano_obra
+                widget: object
+                required: false
+                collapsed: true
+                hint: "Valores con IVA (cotizaciones netas × 1,19). Cada línea es de un proveedor distinto: el corte lo hace la marmolería y la fabricación e instalación, don Juan (CAM Mármoles)."
+                fields:
+                  - { label: Quién corta, name: proveedor_corte, widget: string, required: false }
+                  - { label: Corte 90° por metro lineal (CLP), name: corte_ml, widget: number, value_type: int, default: 0, required: false, hint: "Se multiplica por el perímetro de las piezas (cubierta, regrueso y respaldo). La Marma 29-12-2026: $4.000 neto = $4.760 con IVA." }
+                  - { label: Corte 45° por metro lineal (CLP), name: corte_45_ml, widget: number, value_type: int, default: 0, required: false, hint: "Aún sin valor: mientras sea 0 no suma." }
+                  - { label: Quién fabrica e instala, name: proveedor_instalacion, widget: string, required: false }
+                  - { label: Fabricación e instalación por m² de pieza (CLP), name: fabricacion_instalacion_m2, widget: number, value_type: int, default: 0, required: false, hint: "Por m² real de cada pieza (cubierta, regrueso y respaldo), sin el ancho mínimo de 60 cm. CAM Mármoles 29-12-2026: $80.000 neto = $95.200 con IVA." }
+                  - { label: Lavaplatos bajo cubierta (CLP por unidad), name: lavaplatos_bajo, widget: number, value_type: int, default: 0, required: false, hint: "CAM Mármoles: $90.000 neto = $107.100 con IVA." }
+                  - { label: Sacado lavaplatos sobrepuesto (CLP por unidad), name: sacado_sobrepuesto, widget: number, value_type: int, default: 0, required: false }
+                  - { label: Sacado encimera (CLP por unidad), name: sacado_encimera, widget: number, value_type: int, default: 0, required: false }
+                  - { label: Retiro y transporte fijo (CLP), name: retiro_transporte, widget: number, value_type: int, default: 0, required: false, hint: "Si don Juan lo cobra aparte de la instalación. Hoy va dentro de su valor por m²." }
               - { label: Formato de plancha (largo x ancho, mm), name: formato, widget: string, required: false }
               - { label: Confianza del dato, name: confianza, widget: select, required: false, options: [alta, media, baja] }
               - { label: Fuentes, name: fuentes, widget: text, required: false }
