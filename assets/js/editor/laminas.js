@@ -35,16 +35,19 @@ function marcaVista(x, y, letra, dx, dy) {
 const globo = (x, y, t) => circ(x, y, 3, '#f1eee7', ROJO, .35) + txt(x, y + .9, t, 2.4, { ancla: 'middle', peso: 700, color: ROJO });
 const tope = (x, y) => ln(x - .8, y + .8, x + .8, y - .8, .35, ROJO);
 // f: dónde va la medida a lo largo de la línea (0,5 = al medio); mover: en el estudio, la medida se arrastra (dueño, 2026-12-14)
-const cotaMovil = (texto, mover, x1, y1, x2, y2, f = .5, perp = '') => (mover ? `<g class="lam-cota-t" data-cota="${esc(mover)}" data-f="${f}"${perp ? ` data-p="${perp}"` : ''} data-l="${n(x1)} ${n(y1)} ${n(x2)} ${n(y2)}">${texto}</g>` : texto);
+let infoCota = ''; // a qué pieza y tira pertenece la cota que se está dibujando (para escribir su largo en el estudio)
+const cotaMovil = (texto, mover, x1, y1, x2, y2, f = .5, perp = '') => (mover ? `<g class="lam-cota-t" data-cota="${esc(mover)}" data-f="${f}"${perp ? ` data-p="${perp}"` : ''}${infoCota ? ` data-info="${esc(infoCota)}"` : ''} data-l="${n(x1)} ${n(y1)} ${n(x2)} ${n(y2)}">${texto}</g>` : texto);
 // dd: cuánto se corrió la cota entera hacia la cubierta o lejos de ella (dueño, 2026-12-29); sus líneas de referencia la siguen
 function cotaH(x1, x2, y, t, ref = null, s = 2.4, f = .5, mover = '', dd = 0) {
   y += dd;
-  return (ref != null ? ln(x1, ref, x1, y, .1, ROJO) + ln(x2, ref, x2, y, .1, ROJO) : '') + ln(x1, y, x2, y, .18, ROJO) + tope(x1, y) + tope(x2, y)
+  const lineas = (ref != null ? ln(x1, ref, x1, y, .1, ROJO) + ln(x2, ref, x2, y, .1, ROJO) : '') + ln(x1, y, x2, y, .18, ROJO) + tope(x1, y) + tope(x2, y);
+  return (mover ? `<g class="lam-cota-lin" data-cota="${esc(mover)}" data-p="0 1">${lineas}<line x1="${n(x1)}" y1="${n(y)}" x2="${n(x2)}" y2="${n(y)}" stroke="transparent" stroke-width="3"/></g>` : lineas)
     + cotaMovil(txt(x1 + (x2 - x1) * f, y - .8, t, s, { ancla: 'middle', color: ROJO, mono: true }), mover, x1, y, x2, y, f, '0 1');
 }
 function cotaV(y1, y2, x, t, ref = null, s = 2.4, f = .5, mover = '', dd = 0) {
   x += dd;
-  return (ref != null ? ln(ref, y1, x, y1, .1, ROJO) + ln(ref, y2, x, y2, .1, ROJO) : '') + ln(x, y1, x, y2, .18, ROJO) + tope(x, y1) + tope(x, y2)
+  const lineas = (ref != null ? ln(ref, y1, x, y1, .1, ROJO) + ln(ref, y2, x, y2, .1, ROJO) : '') + ln(x, y1, x, y2, .18, ROJO) + tope(x, y1) + tope(x, y2);
+  return (mover ? `<g class="lam-cota-lin" data-cota="${esc(mover)}" data-p="1 0">${lineas}<line x1="${n(x)}" y1="${n(y1)}" x2="${n(x)}" y2="${n(y2)}" stroke="transparent" stroke-width="3"/></g>` : lineas)
     + cotaMovil(txt(x - .8, y1 + (y2 - y1) * f, t, s, { ancla: 'middle', color: ROJO, giro: -90, mono: true }), mover, x, y1, x, y2, f, '1 0');
 }
 // cadena de cotas horizontales entre los cortes dados (en cm)
@@ -256,7 +259,9 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       for (const p of piezas) for (const q of p.lados) { // largo de cada lado, por fuera del muro
         const r = { rot: q.rot, v: q.v - 18 - 4 / k, s0: q.s0, s1: q.s1, ancho: q.ancho }, [c0, c1] = esquinas(r), [r0, r1] = esquinas({ ...r, v: q.v });
         const A = [P.X(c0[0]), P.Y(c0[1])], B = [P.X(c1[0]), P.Y(c1[1])], k_ = claveCota('l', r0, r1);
+        infoCota = JSON.stringify({ p: p.nombre, rot: q.rot, v: q.v, s0: q.s0, s1: q.s1, largo: q.largo });
         s += Math.abs(A[1] - B[1]) < .1 ? cotaH(Math.min(A[0], B[0]), Math.max(A[0], B[0]), A[1], cm(q.largo), P.Y(r0[1]), 2.4, posCota(k_), interactivo && k_, sueltaCota(k_)) : cotaV(Math.min(A[1], B[1]), Math.max(A[1], B[1]), A[0], cm(q.largo), P.X(r1[0]), 2.4, posCota(k_), interactivo && k_, sueltaCota(k_));
+        infoCota = '';
       }
       // todas las cotas de cada pieza (dueño, 2026-12-14): cada lado de su contorno, por fuera de la pieza; el lado del muro ya
       // va arriba (por fuera del muro) y un lado que es corte contra otra pieza no se acota (lo mide la pieza de al lado)
@@ -851,7 +856,7 @@ const CSS = `@page{size:297mm 210mm;margin:0}html,body{margin:0;padding:0;backgr
   section.lam-editando [data-pieza]:hover{fill:#d9c3bd}
   .lam-corte,.lam-mas,.lam-quitar,section.lam-editando [data-pieza]{cursor:pointer}.lam-corte:hover line:first-child,.lam-corte.sel line:first-child{stroke:#d1281f;stroke-width:1.2}
   [data-pieza].sel{fill:#cfa79f}
-  section[data-cub] .lam-cota-t text{pointer-events:auto;cursor:ew-resize}section[data-cub] .lam-cota-t:hover text,section[data-cub] .lam-cota-t.arrastre text{fill:#d1281f}
+  section[data-cub] .lam-cota-t text{pointer-events:auto;cursor:ew-resize}section[data-cub] .lam-cota-t[data-p="1 0"] text{cursor:ns-resize}section[data-cub] .lam-cota-lin[data-p="0 1"]{cursor:ns-resize}section[data-cub] .lam-cota-lin[data-p="1 0"]{cursor:ew-resize}section[data-cub] .lam-cota-lin:hover line{stroke:#d1281f}section[data-cub] .lam-cota-t:hover text,section[data-cub] .lam-cota-t.arrastre text{fill:#d1281f}
   section[data-cub] text,section[data-cub] circle{pointer-events:none}section[data-cub] .lam-mas circle,section[data-cub] .lam-mas text,section[data-cub] .lam-quitar circle,section[data-cub] .lam-quitar text{pointer-events:auto}
   .lam-dlg{width:min(94vw,620px);max-height:80vh;border:0;border-radius:10px;padding:16px;font:14px system-ui,sans-serif}
   .lam-dlg input{width:100%;box-sizing:border-box;padding:8px;margin:8px 0;font:inherit}
