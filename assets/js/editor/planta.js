@@ -543,6 +543,10 @@ export function crearPlanta(ctx) {
     const p = punto(e), modelo = ctx.modelo(), herr = ctx.herr();
     const cota = e.target.closest('[data-pcota]');
     if (cota) { e.preventDefault(); editar(cota); return; }
+    if (ctx.solo?.() && herr === 'sel') { // un mueble solo: arrastrar una solución (columna) a otro lugar del mismo mueble
+      const t = e.target.closest('[data-tipo="huella-solo"]'); if (!t) return;
+      plano.setPointerCapture(e.pointerId); gesto = { tipo: 'sol', m: t.dataset.m, a: p }; return;
+    }
     if (ctx.solo?.() && herr !== 'medir' && herr !== 'div-v') return; // un mueble solo en Planta: no se mueve ni se dibuja, solo se mide
     plano.setPointerCapture(e.pointerId);
     if (herr === 'muros') { // 2 clics = un muro; las puntas se pegan a las de otros muros
@@ -615,6 +619,7 @@ export function crearPlanta(ctx) {
     if (dib) { const v = imanPunta(p, modelo.espacio || {}); cursor = v ? { x: v.x, z: v.z } : siguiente(p, e.shiftKey); dibujar(); return; }
     if (med) { cursor = imanHuincha(p); dibujar(); return; }
     if (!gesto) return;
+    if (gesto.tipo === 'sol') { ctx.estado(Math.abs(p.x - gesto.a.x) + Math.abs(p.z - gesto.a.z) > 3 ? 'Suelta donde quieres la solución: se mueve completa y mantiene sus medidas' : ''); return; }
     if (gesto.tipo === 'nuevo') { gesto.b = { x: snap(p.x), z: snap(p.z) }; dibujar(); return; }
     if (gesto.tipo === 'marco') {
       gesto.b = p; dibujar();
@@ -686,6 +691,7 @@ export function crearPlanta(ctx) {
   function up(e) {
     if (!gesto) return;
     const g = gesto; gesto = null;
+    if (g.tipo === 'sol') { const p = punto(e); if (Math.hypot(p.x - g.a.x, p.z - g.a.z) > 3) ctx.moverSolucion(g.m, g.a, p); return; }
     if (g.tipo === 'marco') {
       const M = mapa();
       if (!g.b || Math.hypot((g.b.x - g.a.x) * M.s, (g.b.z - g.a.z) * M.s) < 4) { if (!g.suma) { ctx.setSel(null); ctx.render(); } else dibujar(); return; }
