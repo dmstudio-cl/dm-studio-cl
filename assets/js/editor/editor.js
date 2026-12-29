@@ -710,7 +710,11 @@ function bloqueTechoSoportes(m) {
 // o melamina 15 mm, también por detrás (cualquier color, va a la plancha de esa melamina; el interior pierde 1,5 cm)
 function bloqueTrasera(m) {
   if (m.tipo === 'isla' || m.tipo === 'esquinero' || m.anexo) return '';
-  return `<div class="ed-campos">${opciones('trasera', 'Trasera', m.trasera === 'melamina' ? 'melamina' : '', { '': 'Cholguán 3 mm (por detrás)', melamina: 'Melamina 15 mm (por detrás)' }, 'ancho2')}</div>
+  // placa trasera fija (dueño, 2026-12-29): una melamina de 15 mm sobre los cantos de atrás, a ras con la trasera de los muebles vecinos;
+  // sirve también cuando el fondo está quitado (ej. el mueble sobre la conservadora)
+  const pa = (m.placas || []).find((p) => p.lado === 'atras');
+  const placaAtras = `<div class="ed-botones" style="margin-top:6px">${pa ? `<button type="button" data-a="placa-atras-quitar">Quitar la placa trasera</button>` : `<button type="button" data-a="placa-atras">Agregar placa trasera fija de 15 mm</button>`}</div><p class="ed-ayuda">Placa trasera fija: una melamina de 15 mm por detrás, sobre los bordes, del piso a la cubierta y de costado a costado. Queda dentro de la medida del mueble (el cuerpo pierde 1,5 cm de fondo). Su color se cambia en «Materiales» o soltándolo sobre ella.</p>`;
+  return placaAtras + `<div class="ed-campos">${opciones('trasera', 'Trasera', m.trasera === 'melamina' ? 'melamina' : '', { '': 'Cholguán 3 mm (por detrás)', melamina: 'Melamina 15 mm (por detrás)' }, 'ancho2')}</div>
     <p class="ed-ayuda">${m.trasera === 'melamina' ? 'Melamina: acepta cualquier color y se cotiza en la plancha de esa melamina. Va como un costado, sobre la base y por dentro de los costados: base, techo y costados llegan hasta el muro. No lleva tapacanto (suelta un material sobre un canto si alguno queda a la vista).' : 'Cholguán: se atornilla por detrás de los costados, desde abajo del cuerpo hasta arriba, y tapa el soporte de pino. Solo acepta colores que existen en cholguán (blanco, carvalo, cerezo, nogal amazónico…).'} En 3D, los números sobre la trasera son sus medidas: tócalos para dejar espacio por un lado.</p>`;
 }
 // Repisas de cada sección del mueble (sin cajones), con − y + (también se cambian tocando la sección)
@@ -4634,6 +4638,12 @@ function alClicPanel(e) {
     return;
   }
   if (b.dataset.a.startsWith('art:')) { agregarArtefacto(b.dataset.a.slice(4)); return; }
+  if (b.dataset.a === 'placa-atras' || b.dataset.a === 'placa-atras-quitar') { // placa trasera fija desde el panel del mueble
+    const m = sel?.m && modulo(sel.m); if (!m) return;
+    if (b.dataset.a === 'placa-atras') agregarPlaca(m.id, 'atras', m.materiales?.['cuerpo|izq'] || m.materiales?.cuerpo || BLANCA);
+    else { const pa = (m.placas || []).find((p) => p.lado === 'atras'); if (pa) quitarPlaca(m.id, pa.id); }
+    return;
+  }
   if (b.dataset.a.startsWith('apoyar:')) { const y = +b.dataset.a.slice(7); cambiarObjeto((o) => { o.elevacion = y; }); return; }
   if (b.dataset.a === 'obj-link-add') { cambiarObjeto((o) => { o.links = [...(o.links || []), { nombre: '', tienda: '', url: '' }].slice(0, 6); }); props(); return; }
   if (b.dataset.a.startsWith('obj-link-del:')) { const i = +b.dataset.a.slice(13); cambiarObjeto((o) => { o.links = (o.links || []).filter((_, j) => j !== i); if (!o.links.length) delete o.links; }); props(); return; }
