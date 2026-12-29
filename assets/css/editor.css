@@ -769,3 +769,5 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-cotas-muros text:hover { fill: #fff; stroke: var(--red, #5a0101); opacity: 1; }
 .ed-plano .cota text.pano, #plano .cota text.pano { font-size: 10px; }
 .ed-plano .cota text.hasta { font: 400 9px/1 var(--mono); fill: rgba(236, 231, 221, .6); letter-spacing: 0; }
+
+.ed-mover2d button.ed-tecla { background: rgba(236, 231, 221, .22); border-color: rgba(236, 231, 221, .6); }

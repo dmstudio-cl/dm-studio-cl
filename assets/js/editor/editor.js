@@ -5330,6 +5330,12 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? rehacer() : deshacer(); return; }
   if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); rehacer(); return; }
   if (ctrl) return;
+  // Flechas del teclado = flechas en pantalla (.ed-mover2d): mueven la vista en Planta y Frente cuando no hay nada elegido,
+  // en «Ver solo este mueble» o con Alt (con algo elegido, las flechas siguen moviendo la pieza)
+  if (e.key.startsWith('Arrow') && (vista === 'planta' || vista === 'frente') && (!sel || aislado || e.altKey)) {
+    const m = { ArrowUp: '0,1', ArrowDown: '0,-1', ArrowLeft: '-1,0', ArrowRight: '1,0' }[e.key], b = pad2d.querySelector(`[data-m="${m}"]`);
+    if (b) { e.preventDefault(); for (let i = 0; i < (e.shiftKey ? 3 : 1); i++) b.click(); b.classList.add('ed-tecla'); setTimeout(() => b.classList.remove('ed-tecla'), 120); return; }
+  }
   const k = e.key.toLowerCase();
   if (k === '1') setVista('3d');
   else if (k === '2') setVista('frente');
