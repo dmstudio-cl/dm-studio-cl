@@ -3010,6 +3010,30 @@ function dividir3d(e, s) {
   cambiar(() => (herr === 'div-v' ? dividirV(m, s.col, s.fila, lx - cu.dx) : dividirH(m, s.col, s.fila, ly)));
   sel = trasCortar(m, s.col, s.fila); render();
 }
+// Mover una solución en Planta (dueño, 2026-12-29): se arrastra la columna (o la placa fija y su puerta, juntas) a otro lugar del mismo mueble.
+// Se mueve completa y mantiene sus medidas; si el resultado no cumple las reglas del rincón, no cambia nada y se avisa.
+function moverSolucion(id, a, b) {
+  const m = modulo(id); if (!m || m.tipo === 'esquinero' || m.artefacto) return;
+  const cu = cuerpoDe(m), local = (p) => girar(p.x - +m.x, p.z - +m.z, -(+m.rotacion || 0))[0] - cu.dx;
+  const en = (x) => celdas(m).find((k) => x >= k.x0 - .5 && x <= k.x1 + .5);
+  const ca = en(local(a)), cb = en(local(b)); if (!ca || !cb || ca.col === cb.col) return;
+  const n = m.columnas.length, grupo = new Set([ca.col]);
+  for (let i = 0; i < n; i++) { const f = m.columnas[i].frentes?.find(esRincon); if (f && !f.rincon.division) { const j = puertaDe(m, i, f); if (i === ca.col || j === ca.col) { grupo.add(i); if (j != null) grupo.add(j); } } }
+  if (grupo.has(cb.col)) { aviso('Eso es parte de la misma solución: suéltala sobre otra sección.'); return; }
+  const idx = [...grupo].sort((p, q) => p - q), antes = local(b) < (cb.x0 + cb.x1) / 2;
+  const orden = (mm) => {
+    const cols = mm.columnas, mover = idx.map((i) => cols[i]), resto = cols.filter((_, i) => !grupo.has(i)), ref = cols[cb.col], k = resto.indexOf(ref);
+    reindexar(mm, () => { mm.columnas = [...resto.slice(0, antes ? k : k + 1), ...mover, ...resto.slice(antes ? k : k + 1)]; });
+    mm.puertas_manual = true;
+  };
+  const prueba = structuredClone(m); orden(prueba);
+  const mal = rincones(prueba, traseraMelamina(prueba) ? tablero(prueba) : 0).find((r) => r.error);
+  if (mal) { aviso(`No cabe ahí, no cambió nada: ${mal.error}`); return; }
+  const primero = m.columnas[idx[0]];
+  cambiar(() => orden(m));
+  sel = { tipo: 'frente', m: m.id, col: Math.max(0, m.columnas.indexOf(primero)), fila: 0 }; render();
+  aviso('Solución movida completa, con sus medidas. Ctrl+Z deshace.');
+}
 // Dibujar división en Planta (dueño, 2026-12-29): clic dentro del módulo = línea recta que corta solo la sección tocada
 function dividirPlanta(id, p) {
   const m = modulo(id); if (!m || m.artefacto) return;
@@ -5573,6 +5597,7 @@ const planta = crearPlanta({
   soltarObjeto: (id, ev) => proponerSitios(id, ev),
   alternar: (id) => alternar(id),
   dividirPlanta: (id, p) => dividirPlanta(id, p),
+  moverSolucion: (id, a, b) => moverSolucion(id, a, b),
   solo: () => (aislado && vista === 'planta' ? grupoAislado() : null), // «Ver solo este mueble»: Planta para medir
   estado: (t) => { estadoEl.textContent = `${ayuda()}   ·   ${t}`; },
   sugerencia: () => (verSugerencia ? revision?.sug || [] : []), // revisión de la cocina: plantilla semitransparente
