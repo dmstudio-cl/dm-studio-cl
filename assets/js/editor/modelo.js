@@ -1571,6 +1571,15 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         const CTm = espesorCub(orig);
         B({ w: cb.x1 - cb.x0 + .4, h: CTm, d: cb.z1 - cb.z0, x: (cb.x0 + cb.x1) / 2, y: H + CTm / 2, z: (cb.z0 + cb.z1) / 2 }, texC, `${id}|cubierta`);
         dibujarRegruesoRespaldo(G, orig, cb, H, texC, id);
+        // juntas de los cortes de cubierta (dueño, 2026-12-29): una línea fina oscura donde la losa se une a la siguiente
+        for (const [i, L] of (modelo.cubierta_cortes?.lineas || []).entries()) {
+          const rot = +orig.rotacion || 0, a = girar(+L.p0[0] - +orig.x, +L.p0[1] - +orig.z, -rot), b = girar(+L.p1[0] - +orig.x, +L.p1[1] - +orig.z, -rot);
+          const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+          if (!(mx > cb.x0 - .6 && mx < cb.x1 + .6 && mz > cb.z0 - .6 && mz < cb.z1 + .6)) continue;
+          const vert = Math.abs(b[0] - a[0]) < Math.abs(b[1] - a[1]);
+          if (vert) B({ w: .3, h: .12, d: Math.min(cb.z1, Math.max(a[1], b[1])) - Math.max(cb.z0, Math.min(a[1], b[1])), x: mx, y: H + CTm + .06, z: (Math.min(cb.z1, Math.max(a[1], b[1])) + Math.max(cb.z0, Math.min(a[1], b[1]))) / 2 }, { bg: '#3b3834' }, `${id}|junta|${i}`);
+          else B({ w: Math.min(cb.x1, Math.max(a[0], b[0])) - Math.max(cb.x0, Math.min(a[0], b[0])), h: .12, d: .3, x: (Math.min(cb.x1, Math.max(a[0], b[0])) + Math.max(cb.x0, Math.min(a[0], b[0]))) / 2, y: H + CTm + .06, z: mz }, { bg: '#3b3834' }, `${id}|junta|${i}`);
+        }
         for (const a of artefactosDe(orig)) dibujarArtefacto(G, a, H + CTm, `${id}|a|${a.id}`, M);
       }
     }

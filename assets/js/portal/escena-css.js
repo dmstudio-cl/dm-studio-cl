@@ -72,6 +72,7 @@ export function createScene(el) {
     return {
       espacio: espacioPortal(proyecto.espacio),
       objetos: solo ? [] : proyecto.objetos || [], // «Solo muebles»: sin electrodomésticos ni referencias
+      cubierta_cortes: proyecto.cubierta_cortes, // líneas de unión de las cubiertas (las deja el estudio en la lámina)
       modulos: aplicarRepisas(conVariantes(proyecto.modulos || [], s).map((m, i) => (m.id ? m : { ...m, id: `m${i}` })), s.repisas).map((m, i) => ({ m, i })).filter(({ m, i }) => !(solo && m.artefacto) && visible(m, i)).map(({ m, i }) => ({
         ...m, id: m.id || `m${i}`,
         ...(solo ? { artefactos: [] } : {}), // sin encimeras ni lavaplatos de referencia
