@@ -742,18 +742,18 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
   // de los 2 apoyos del pistón (medidas desde el eje de la bisagra) calculadas con `pistones.js`.
   function laminaPistones(orig) {
     if (!tapaSube(orig)) return [];
-    const pl = pistonDe(orig), cb = cubiertaDe(orig), D = cb.z1 - cb.z0, gr = pl.grados;
+    const pl = pistonDe(orig), cb = cubiertaDe(orig), D = cb.z1, Z0 = Math.min(0, cb.z0), gr = pl.grados;
     let real = gr, freno = '';
     try { // hasta dónde abre de verdad con lo que hay alrededor (revisor de aperturas)
       const r = fisicaDe(modelo, orig.id, {}).limite(`${orig.id}|tapa`, 0, 1, new Map());
       if (r && r.t < .999) { real = Math.floor(r.t * gr); freno = r.con?.ref ? ' (frena lo que tiene encima)' : ''; }
     } catch (e) { /* sin revisor: queda la apertura de diseño */ }
-    const K = 1.4, X1 = (z) => 22 + z * K, Y1 = (y) => 168 - (y + 30) * K, P1 = (pt) => `${n(X1(pt.z))},${n(Y1(pt.y))}`;
+    const K = 1.4, X1 = (z) => 22 + (z - Z0) * K, Y1 = (y) => 168 - (y + 30) * K, P1 = (pt) => `${n(X1(pt.z))},${n(Y1(pt.y))}`;
     let s = rotulo(14, 28, 'CORTE LATERAL · CERRADA Y ABIERTA') + txt(14, 32.5, `Escala 1:${cm(10 / K)} · bisagra arriba y atrás`, 2.2, { color: GRIS });
     // mueble (costado) y cubierta cerrada
-    s += rc(X1(0), Y1(-CT), D * K, (30 - CT) * K, .3, '#e1ded6') + rc(X1(0), Y1(0), D * K, CT * K, .3, '#b6afa3');
+    s += rc(X1(0), Y1(-CT), (+orig.profundidad || D) * K, (30 - CT) * K, .3, '#e1ded6') + rc(X1(Z0), Y1(0), (D - Z0) * K, CT * K, .3, '#b6afa3');
     // cubierta abierta: el rectángulo del granito girado
-    const cuad = [{ z: 0, y: 0 }, { z: D, y: 0 }, { z: D, y: -CT }, { z: 0, y: -CT }].map((q) => girarPunto(q, real));
+    const cuad = [{ z: Z0, y: 0 }, { z: D, y: 0 }, { z: D, y: -CT }, { z: Z0, y: -CT }].map((q) => girarPunto(q, real));
     s += `<polygon points="${cuad.map(P1).join(' ')}" fill="#b6afa3" fill-opacity=".55" stroke="${TINTA}" stroke-width=".3"/>`;
     const A = pl.A, B0 = pl.B, B1 = girarPunto(B0, real);
     s += ln(X1(A.z), Y1(A.y), X1(B0.z), Y1(B0.y), .5, GRIS, '1.2 .8') + ln(X1(A.z), Y1(A.y), X1(B1.z), Y1(B1.y), .8, TINTA);

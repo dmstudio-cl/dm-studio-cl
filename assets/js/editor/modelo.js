@@ -1632,34 +1632,14 @@ export const TAPA_GRADOS = 80; // apertura de diseño (dueño, 2026-12-12): 80°
 export const tapaSube = (m) => !!m?.tapa_sube && !!m.cubierta && !m.artefacto && m.tipo !== 'esquinero' && m.tipo !== 'isla';
 // Pistones a gas: sus 2 medidas (extendido y comprimido) y el apoyo de abajo se eligen en el panel; el de arriba se calcula con la
 // fórmula del coseno de `pistones.js`, para que el pistón mida justo lo comprimido cerrada y lo extendido en la apertura de diseño.
-// Con vuelo hacia atrás (la cubierta sale por detrás del mueble y sube entera, dueño 2026-12-29) la bisagra queda fuera del mueble, pero los
-// pistones van DENTRO de él: se busca el pistón más corto y el apoyo que lo permiten (apoyo de arriba al menos 2 cm dentro del mueble).
-const memoPiston = new Map();
-function pistonConVuelo(atras, grados, kg, fondo) {
-  const k = `${atras.toFixed(1)}|${grados}|${Math.round(kg)}|${Math.round(fondo)}`;
-  if (!memoPiston.has(k)) {
-    let mejor = null;
-    for (const La of [25, 30, 35, 40, 45, 50, 60]) {
-      for (const dz of [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 50, 60]) for (const dy of [-18, -10, -6]) {
-        const pl = planPiston({ largo: La, comprimido: La === 25 ? PISTON_25.comprimido : La * .67, grados, abajo: { dz: atras + dz, dy }, peso: kg, cg: fondo / 2, n: 2 });
-        if (pl.ok && pl.B.z >= atras + 2 && pl.B.y >= -10 && pl.B.y <= 0 && (!mejor || pl.necesarios.sostener < mejor.f)) mejor = { La, dz: atras + dz, dy, f: pl.necesarios.sostener };
-      }
-      if (mejor) break; // el más corto que alcanza
-    }
-    memoPiston.set(k, mejor);
-  }
-  return memoPiston.get(k);
-}
 export function pistonDe(m) {
   const cb = m.cubierta ? cubiertaDe(m) : null, ancho = cb ? cb.x1 - cb.x0 : +m.ancho || 60, fondo = cb ? cb.z1 - cb.z0 : 60;
-  const atras = cb ? Math.max(0, -cb.z0) : 0, grados0 = Math.max(5, Math.min(110, +m.tapa_grados || TAPA_GRADOS));
-  const esp0 = +m.tapa_espesor > 0 ? +m.tapa_espesor : 3, dens0 = +m.tapa_densidad > 0 ? +m.tapa_densidad : 2700, extra0 = +m.tapa_extra > 0 ? +m.tapa_extra : 0;
-  const sug = atras > 1 && m.tapa_piston == null && m.tapa_abajo_dz == null && m.tapa_abajo_dy == null && m.tapa_comprimido == null ? pistonConVuelo(atras, grados0, ancho * fondo * esp0 * dens0 / 1e6 + extra0, fondo) : null;
-  const abajo = { dz: m.tapa_abajo_dz != null ? +m.tapa_abajo_dz : sug ? sug.dz : APOYO_ABAJO.dz, dy: m.tapa_abajo_dy != null ? +m.tapa_abajo_dy : sug ? sug.dy : APOYO_ABAJO.dy };
-  const largo = +m.tapa_piston > 0 ? +m.tapa_piston : sug ? sug.La : PISTON_25.largo;
+  const abajo = { dz: m.tapa_abajo_dz != null ? +m.tapa_abajo_dz : APOYO_ABAJO.dz, dy: m.tapa_abajo_dy != null ? +m.tapa_abajo_dy : APOYO_ABAJO.dy };
+  const largo = +m.tapa_piston > 0 ? +m.tapa_piston : PISTON_25.largo;
   // peso = ancho × fondo × espesor × densidad (de partida granito de 3 cm) + lo que sume el bastidor y la tapa de la conservadora
   const espesor = +m.tapa_espesor > 0 ? +m.tapa_espesor : 3, dens = +m.tapa_densidad > 0 ? +m.tapa_densidad : 2700, extra = +m.tapa_extra > 0 ? +m.tapa_extra : 0, kg = ancho * fondo * espesor * dens / 1e6 + extra;
-  const pl = planPiston({ largo, comprimido: +m.tapa_comprimido > 0 ? +m.tapa_comprimido : (largo === PISTON_25.largo ? PISTON_25.comprimido : largo * .67), grados: Math.max(5, Math.min(110, +m.tapa_grados || TAPA_GRADOS)), abajo, peso: kg, cg: fondo / 2, n: 2, fuerza: +m.tapa_fuerza > 0 ? +m.tapa_fuerza : 0 });
+  const pl = planPiston({ largo, comprimido: +m.tapa_comprimido > 0 ? +m.tapa_comprimido : (largo === PISTON_25.largo ? PISTON_25.comprimido : largo * .67), grados: Math.max(5, Math.min(110, +m.tapa_grados || TAPA_GRADOS)), abajo, peso: kg, cg: cb ? (cb.z0 + cb.z1) / 2 : fondo / 2, // centro de gravedad: desde la bisagra (la trasera del módulo)
+    n: 2, fuerza: +m.tapa_fuerza > 0 ? +m.tapa_fuerza : 0 });
   return { ...pl, dim: { ancho, fondo, espesor, dens, extra, kg } };
 }
 export const gradosTapa = (m) => pistonDe(m).grados;
@@ -1686,7 +1666,7 @@ function dibujarRegruesoRespaldo(G, m, cb, H, tex, id) {
   if (m.cubierta_respaldo) { const al = respaldoAlto(m); G.box({ w: ancho + .4, h: al, d: g, x: xm, y: H + ct + al / 2, z: cb.z0 + g / 2, tex, ref: `${id}|cubierta` }); }
 }
 function dibujarTapaSube(G0, m, cons, { id, H, cb, texC, M, abiertos }) {
-  const key = `${id}|tapa`, gr = gradosTapa(m), px = (cb.x0 + cb.x1) / 2, py = H + CT, pz = cb.z0; // bisagra: canto de arriba y de atrás de la cubierta (no entra en el muro al subir)
+  const key = `${id}|tapa`, gr = gradosTapa(m), px = (cb.x0 + cb.x1) / 2, py = H + CT, pz = Math.min(0, cb.z1 - 1); // bisagra: canto de arriba y de atrás del MÓDULO (dueño, 2026-12-29); el vuelo de la cubierta hacia atrás gira con ella
   // el eje de giro del motor es Z: se gira el grupo 90° para que quede a lo ancho del mueble y se vuelve a girar para dibujar con las medidas del mueble
   const mov = grupoMovil(G0.group({ x: px, y: py, z: pz, ry: 90 }), key, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, rz: -gr }, 1.6, abiertos);
   const R = mov.group({ ry: -90 }).group({ x: -px, y: -py, z: -pz });
