@@ -1329,6 +1329,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
     // sus cajones salen lo que mide su corredera. Cada parte que se mueve va en un grupo con su posición cerrada y abierta.
     // el brazo de un esquinero va con él: al enfocar el esquinero, sus puertas y cajones también se abren (dueño, 2026-12-07)
     const abre = (abrir?.id === id || (!!m.anexo?.brazo && m.anexo.esq === abrir?.id)) && !m.artefacto, abiertos = abrir?.abiertos || [], grupos = {};
+    const rielesTapa = []; // con la cubierta que sube, los soportes de arriba cuelgan de ella (bastidor): suben juntos con la tapa de la conservadora y no la frenan
     // esquina con cajones escondidos: entre la placa y su puerta no va división ni repisas
     const rinc = rincones(orig, zT).filter((r) => !r.error), sinDiv = new Set(rinc.filter((r) => !r.division).map((r) => Math.min(r.col, r.puerta))), sinRep = new Set(rinc.flatMap((r) => [r.col, r.puerta]));
     const placaZ = (p) => B({ w: p.x1 - p.x0, h: Z, d: p.z1 - p.z0, x: (p.x0 + p.x1) / 2, y: Z / 2, z: (p.z0 + p.z1) / 2 }, deMaterial(p.v) || M.zocalo, `${id}|zocalo|${p.cara}`);
@@ -1394,8 +1395,9 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         const uS = esBasal && (uA || uB), sL = uS ? soportesL(uS)[uA ? 'A' : 'B'] : null;
         const tramo = (k) => (sL ? sL[k] : { x0: TC, x1: W - TC });
         const tf = tramo('frente'), ta = tramo('atras');
-        if (!quitada('soporte')) B({ w: tf.x1 - tf.x0, h: SOPORTE, d: T, x: (tf.x0 + tf.x1) / 2, y: H - SOPORTE / 2, z: D - T / 2 }, propio('soporte') || (isla ? M.frente : M.cuerpo), `${id}|soporte|frente`); // color propio por mueble (en la isla se ve: color del frente)
-        B({ w: ta.x1 - ta.x0, h: SOPORTE, d: T, x: (ta.x0 + ta.x1) / 2, y: H - SOPORTE / 2, z: tm ? T + T / 2 : T / 2 }, propio('soporte_atras') || PINO, `${id}|soporte|atras`); // con trasera de melamina (isla), por delante de ella
+        const colgar = abre && tapaSube(orig), BS = (c, tex, ref) => (colgar ? rielesTapa.push({ ...c, tex, ref }) : B(c, tex, ref));
+        if (!quitada('soporte')) BS({ w: tf.x1 - tf.x0, h: SOPORTE, d: T, x: (tf.x0 + tf.x1) / 2, y: H - SOPORTE / 2, z: D - T / 2 }, propio('soporte') || (isla ? M.frente : M.cuerpo), `${id}|soporte|frente`); // color propio por mueble (en la isla se ve: color del frente)
+        BS({ w: ta.x1 - ta.x0, h: SOPORTE, d: T, x: (ta.x0 + ta.x1) / 2, y: H - SOPORTE / 2, z: tm ? T + T / 2 : T / 2 }, propio('soporte_atras') || PINO, `${id}|soporte|atras`); // con trasera de melamina (isla), por delante de ella
         const li = W - 2 * T;
         if (m.tipo === 'aereo') B({ w: li, h: SOPORTE, d: T, x: W / 2, y: Z + T + SOPORTE / 2, z: tm ? T + T / 2 : T / 2 }, propio('soporte_anclaje') || PINO, `${id}|soporte|anclaje`);
       }
@@ -1566,7 +1568,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
       // (dueño, 2026-11-25) el canto va del mismo material que la cubierta, como en el esquinero: sin la franja gris del
       // perfil de borde (el borde que elige el cliente se sigue guardando y se ve en su lista, con su ícono)
       const MCub = propio('cubierta') || M.cubiertaDe?.(orig) || M.cubierta, texC = MCub, cb = cubiertaDe(orig);
-      if (abre && tapaSube(orig)) dibujarTapaSube(G0, orig, conservadorasBajo(modelo, orig), { id, H, cb, texC, M, abiertos }); // la cubierta sube con sus pistones y arrastra la tapa de la conservadora
+      if (abre && tapaSube(orig)) dibujarTapaSube(G0, orig, conservadorasBajo(modelo, orig), { id, H, cb, texC, M, abiertos, rieles: rielesTapa }); // la cubierta sube con sus pistones y arrastra la tapa de la conservadora
       else {
         const CTm = espesorCub(orig);
         B({ w: cb.x1 - cb.x0 + .4, h: CTm, d: cb.z1 - cb.z0, x: (cb.x0 + cb.x1) / 2, y: H + CTm / 2, z: (cb.z0 + cb.z1) / 2 }, texC, `${id}|cubierta`);
@@ -1685,12 +1687,13 @@ function dibujarRegruesoRespaldo(G, m, cb, H, tex, id) {
   }
   if (m.cubierta_respaldo) { const al = respaldoAlto(m); G.box({ w: ancho + .4, h: al, d: g, x: xm, y: H + ct + al / 2, z: cb.z0 + g / 2, tex, ref: `${id}|cubierta` }); }
 }
-function dibujarTapaSube(G0, m, cons, { id, H, cb, texC, M, abiertos }) {
+function dibujarTapaSube(G0, m, cons, { id, H, cb, texC, M, abiertos, rieles = [] }) {
   const key = `${id}|tapa`, gr = gradosTapa(m), px = (cb.x0 + cb.x1) / 2, py = H + CT, pz = cb.z0; // bisagra: canto de arriba y de atrás de la cubierta (no entra en el muro al subir)
   // el eje de giro del motor es Z: se gira el grupo 90° para que quede a lo ancho del mueble y se vuelve a girar para dibujar con las medidas del mueble
   const mov = grupoMovil(G0.group({ x: px, y: py, z: pz, ry: 90 }), key, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, rz: -gr }, 1.6, abiertos);
   const R = mov.group({ ry: -90 }).group({ x: -px, y: -py, z: -pz });
   R.box({ w: cb.x1 - cb.x0 + .4, h: CT, d: cb.z1 - cb.z0, x: px, y: H + CT / 2, z: (cb.z0 + cb.z1) / 2, tex: texC, ref: `${id}|cubierta` });
+  for (const r of rieles) { const { w, h, d, x, y, z, tex, ref } = r; R.box({ w, h, d, x, y, z, tex, ref }); } // soportes de arriba: cuelgan de la cubierta
   for (const a of artefactosDe(m)) dibujarArtefacto(R, a, H + CT, `${id}|a|${a.id}`, M);
   for (const c of cons) dibujarTapaConservadora(R.group({ x: c.lx, y: c.y, z: c.lz, ry: c.ry }), c.o, `obj|${c.o.id}`, M.cocina); // la tapa cuelga y sube con la cubierta
   // 2 pistones a gas, uno a cada lado: el cilindro gira en su apoyo del mueble y el vástago en el bastidor; se alargan al subir
