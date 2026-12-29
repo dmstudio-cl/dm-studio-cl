@@ -89,9 +89,9 @@ export function repartirPuertas(m, n, divisiones = 'cada') {
 export const CT = 3.8;    // espesor de cubierta
 // Cubierta de sinterizado (dueño, 2026-12-25): terciado estructural de 15 mm + pegamento (~5 mm) + sinterizado de 12 mm = 3 cm.
 // Lleva una tira frontal (regrueso) de 4 cm como mínimo, unida a 45° con el sinterizado de la cubierta: al terciado se le
-// descuentan 12 mm donde hay regrueso. Los frentes bajan lo justo para dejar 1 cm de aire bajo la tira (arribaFrentes).
+// descuentan 12 mm donde hay regrueso. Los frentes bajan lo justo para dejar 2 cm de aire bajo la tira o el reborde (arribaFrentes).
 // El respaldo (opcional) mide 6 cm como mínimo y cada pieza cabe en la plancha de sinterizado de 320 × 160 cm.
-export const CT_SIN = 3, REGRUESO_MIN = 4, RESPALDO_MIN = 6, RESPALDO_STD = 10, LUZ_PUERTA_CUB = 1, GROSOR_SIN = 1.2;
+export const CT_SIN = 3, REGRUESO_MIN = 4, RESPALDO_MIN = 6, RESPALDO_STD = 10, LUZ_PUERTA_CUB = 2, GROSOR_SIN = 1.2;
 export const PLANCHA_SIN = { largo: 320, ancho: 160 };
 export const sinterizada = (m) => !!m?.cubierta && !m.artefacto && !!m.cubierta_sinterizada;
 export const espesorCub = (m) => (sinterizada(m) ? CT_SIN : CT);
@@ -104,7 +104,14 @@ export const respaldoAlto = (m) => Math.max(RESPALDO_MIN, +m?.cubierta_respaldo_
 // cuánto bajan los frentes del borde superior: 7 cm bajo una cubierta común, 1 cm sin cubierta; con sinterizado, lo que sobresale
 // la tira (regrueso − 3 cm de cubierta) más 1 cm de aire
 // Una sección dentro de un esquinero con sinterizado trae `anexo.sin_regrueso` (el regrueso del esquinero): sus frentes suben igual que los del esquinero
-export const arribaFrentes = (m, anexo) => (m?.cubierta || anexo?.bajo_cubierta ? (sinterizada(m) ? Math.round((regruesoDe(m) - CT_SIN + LUZ_PUERTA_CUB) * 10) / 10 : +anexo?.sin_regrueso > 0 ? Math.round((+anexo.sin_regrueso - CT_SIN + LUZ_PUERTA_CUB) * 10) / 10 : 7) : 1);
+export const arribaFrentes = (m, anexo) => {
+  if (!(m?.cubierta || anexo?.bajo_cubierta)) return 1;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  // lo que cuelga bajo el borde del mueble en el frente: regrueso (sinterizado) o reborde del canto delantero, el que baje más
+  const colgante = Math.max(sinterizada(m) ? regruesoDe(m) - CT_SIN : 0, m.tipo !== 'esquinero' && m.cubierta ? rebordeDe(m, 'frente') - espesorCub(m) : 0, +anexo?.sin_regrueso > 0 ? +anexo.sin_regrueso - CT_SIN : 0, 0);
+  // regla del dueño (2026-12-29): siempre 2 cm de aire bajo la línea de la cubierta o de su regrueso/reborde; sin nada colgando, 7 cm bajo una cubierta común
+  return r1(colgante > 0 ? Math.max(colgante + LUZ_PUERTA_CUB, sinterizada(m) || anexo?.sin_regrueso > 0 ? 0 : 7) : 7);
+};
 export const OVER = 6;    // vuelo frontal de la cubierta desde la cara de las puertas (regla del estudio: cubierta = cuerpo + 7,8 cm)
 export const CHOLGUAN = .3; // trasera de cholguán (3 mm), dentro de la profundidad del módulo
 
