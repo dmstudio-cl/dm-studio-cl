@@ -75,9 +75,11 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
     const tramos = [];
     for (const p of partes) {
       const c = col(p.m), u = tramos[tramos.length - 1];
+      if (u && u.partes[0].m !== p.m && p.s1 <= u.b + .5) continue; // entera bajo la cubierta anterior: no hay nada que cortar
       // una cubierta por módulo (dueño, 2026-12-14): se unen solo a mano («Editar» → «Fusionar» en la lámina)
       if (u && u.id === c.id && u.partes.every((q) => q.m === p.m)) { u.b = Math.max(u.b, p.s1); u.partes.push(p); }
-      else tramos.push({ id: c.id, c, a: u ? Math.max(u.b, p.s0) : p.s0, b: p.s1, partes: [p], color: !!u && u.id !== c.id, antes: u?.partes[0].m });
+      else tramos.push({ id: c.id, c, a: u ? Math.min(Math.max(u.b, p.s0), p.s1 - 1) : p.s0, b: p.s1,
+      partes: [p], color: !!u && u.id !== c.id, antes: u?.partes[0].m });
     }
     let anterior = null;
     tramos.forEach((tr) => {
@@ -157,7 +159,7 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
   const todos = [...huecos.values()].flat();
   for (const p of piezas) formaDe(p, piezas, cortes, todos);
   for (const p of piezas) { // el largo real de una pieza recta cuenta la punta del inglete
-    if (p.enL) continue;
+    if (p.enL || !p.lados[0]) continue;
     const q = p.lados[0], us = p.poligonos.flat().map(([x, z]) => girar(x, z, -q.rot)[0]);
     q.s0 = Math.min(...us); q.s1 = Math.max(...us); q.largo = r1(q.s1 - q.s0);
     p.medida = `${cmCub(q.largo)} × ${cmCub(q.ancho)}`;
