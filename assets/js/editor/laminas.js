@@ -4,7 +4,7 @@ import { carasDe, caraPlana, colorPlano, sombrearCaras, pintar, medir, cortar, l
 import { muros, huella, girar, celdas, espacioPortal, tablero, artefactosDe, traseraPorDetras, TIRADORES, tapaSube, pistonDe, cubiertaDe, CT } from './modelo.js';
 import { fisicaDe } from './fisica.js';
 import { girarPunto } from './pistones.js';
-import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
+import { ARTEFACTOS, caladosLavaplatos, agujeroDe } from './artefactos.js';
 import { matsColores, fondoCub } from './colores.js';
 import { despiece } from './despiece.js';
 import { optimizarTerciado } from './optimizador.js';
@@ -179,7 +179,10 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
         s += poligono(a.x0, a.x1, a.z0, a.z1);
         const def = ARTEFACTOS[a.tipo];
         if (def?.cubas) for (const c of caladosLavaplatos(a, def)) s += poligono(a.x0 + c.x0, a.x0 + c.x1, a.z0 + c.z0, a.z0 + c.z1);
-        else { // quemadores
+        else if (def?.agujero) { // agujero de la manguera: redondo, con su medida
+          const h = agujeroDe(a, def), [x, y] = pt(a.x0 + h.cx, a.z0 + h.cz), [x2, y2] = pt(a.x0 + h.cx + h.diametro / 2, a.z0 + h.cz);
+          s += circ(x, y, Math.hypot(x2 - x, y2 - y), 'none', ROJO, .3) + txt(x, y - Math.hypot(x2 - x, y2 - y) - 1.4, `Ø ${cm(h.diametro)}`, 2, { ancla: 'middle', color: ROJO, mono: true });
+        } else { // quemadores
           const fx = (a.x1 - a.x0) / 4, fz = (a.z1 - a.z0) / 4, radio = Math.min(fx, fz) * .7;
           for (const i of [1, 3]) for (const j of [1, 3]) { const [x, y] = pt(a.x0 + fx * i, a.z0 + fz * j), [x2, y2] = pt(a.x0 + fx * i + radio, a.z0 + fz * j); s += circ(x, y, Math.hypot(x2 - x, y2 - y), 'none', TINTA, .22); }
         }

@@ -22,7 +22,7 @@
 import { fondoAcabado } from '../css3d/acabados.js';
 import { ubicacionesTirador, margenTirador } from './tirador-auto.js';
 import { dibujarObjeto, dibujarTapaConservadora, OBJETOS } from './objetos.js';
-import { ARTEFACTOS, cubiertaCoccion, acabado, cubaDe, escurridorDe, partesLavaplatos, caladosLavaplatos, ajustarArtefacto } from './artefactos.js';
+import { ARTEFACTOS, cubiertaCoccion, acabado, cubaDe, escurridorDe, partesLavaplatos, caladosLavaplatos, ajustarArtefacto, agujeroDe } from './artefactos.js';
 import { dibujarEsquinero, geoEsquinero, zonasCubiertaEsq } from './esquinero.js';
 import { placasZocalo, marcoZocaloL, pinturaZocalo } from './zocalo.js';
 import { esSub, frenteDe, recorrer, codigoDivision } from './secciones.js';
@@ -1717,6 +1717,14 @@ function dibujarArtefacto(G, a, y, ref, M) {
   }
   const def = ARTEFACTOS[a.tipo] || ARTEFACTOS.encimera_gas, cx = (a.x0 + a.x1) / 2, cz = (a.z0 + a.z1) / 2;
   const caras = ['top', 'front', 'left', 'right', 'back'];
+  if (def.agujero) { // dispensador de agua: base redonda baja, columna y pico; el agujero de la manguera al lado
+    const blanco = { bg: '#f1efeb' }, h = agujeroDe(a, def);
+    G.box({ w: a.ancho, h: 3.5, d: a.fondo, x: cx, y: y + 1.75, z: cz, tex: blanco, ref, caras });
+    G.box({ w: 3, h: (def.alto || 22.5) - 3.5, d: 3, x: cx, y: y + 3.5 + ((def.alto || 22.5) - 3.5) / 2, z: a.z0 + 3.2, tex: blanco, ref, caras });
+    G.box({ w: 2.4, h: 2.4, d: 6, x: cx, y: y + (def.alto || 22.5) - 1.5, z: a.z0 + 6, tex: blanco, ref, caras });
+    G.box({ w: h.diametro, h: .1, d: h.diametro, x: a.x0 + h.cx, y: y + .06, z: a.z0 + h.cz, tex: { bg: '#0d0d0e' }, ref, caras: ['top'] });
+    return;
+  }
   if (!def.cubas) { // encimera: vidrio o acero negro casi a ras
     G.box({ w: a.ancho, h: .5, d: a.fondo, x: cx, y: y + .25, z: cz, tex: (c) => ({ bg: c === 'top' ? cubiertaCoccion(def, a.ancho, M.cocina) : '#151516' }), ref, caras });
     return;

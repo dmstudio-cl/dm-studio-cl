@@ -13,6 +13,8 @@ export const ARTEFACTOS = {
   encimera_2: { nombre: 'Encimera eléctrica 2 zonas', ancho: 30, fondo: 52, zona: 'cubierta', platos: 2 },
   lavaplatos_1: { nombre: 'Lavaplatos 1 cuba', ancho: 80, fondo: 50, zona: 'cubierta', cubas: 1 },
   lavaplatos_2: { nombre: 'Lavaplatos 2 cubas', ancho: 120, fondo: 50, zona: 'cubierta', cubas: 2 },
+  // Dispensador de agua Thor USB (ficha: 12 × 13,7 × 22,5 cm): se apoya en la cubierta y su manguera baja por un agujero al lado
+  dispensador_agua: { nombre: 'Dispensador de agua (Thor USB)', ancho: 12, fondo: 13.7, alto: 22.5, zona: 'cubierta', agujero: true },
   cocina4: { nombre: 'Cocina de piso 4 platos', ancho: 56, alto: 85, fondo: 60, zona: 'piso', platos: 4, gas: true },
   cocina6: { nombre: 'Cocina de piso 6 platos', ancho: 76, alto: 85, fondo: 60, zona: 'piso', platos: 6, gas: true },
 };
@@ -80,6 +82,20 @@ export function caladosLavaplatos(a, def) {
     return { x0: cx - ancho / 2, x1: cx + ancho / 2, z0, z1: z0 + fondo, ancho, fondo };
   });
 }
+
+// Agujero de la manguera del dispensador (dueño, 2026-12-29): redondo, al lado del aparato (derecha de partida, a 3 cm de su base,
+// diámetro 3 cm). Se cambia con a.hoyo_diametro, a.hoyo_lado ('derecha' | 'izquierda' | 'atras' | 'frente') y a.hoyo_dist (cm).
+// Medidas en cm desde el borde izquierdo y desde el borde de atrás del aparato, como los calados del lavaplatos.
+export function agujeroDe(a, def) {
+  if (!def?.agujero) return null;
+  const W = +a.ancho || def.ancho, F = +a.fondo || def.fondo, d = Math.min(Math.max(+a.hoyo_diametro > 0 ? +a.hoyo_diametro : 3, 1), 10);
+  const dist = a.hoyo_dist != null && a.hoyo_dist !== '' && +a.hoyo_dist >= 0 ? +a.hoyo_dist : 3, lado = a.hoyo_lado || 'derecha';
+  let cx = W / 2, cz = F / 2;
+  if (lado === 'derecha') cx = W + dist + d / 2; else if (lado === 'izquierda') cx = -dist - d / 2; else if (lado === 'atras') cz = -dist - d / 2; else if (lado === 'frente') cz = F + dist + d / 2;
+  return { x0: cx - d / 2, x1: cx + d / 2, z0: cz - d / 2, z1: cz + d / 2, ancho: d, fondo: d, diametro: d, cx, cz, redondo: true };
+}
+// calados de la cubierta de un artefacto: las cubas del lavaplatos o el agujero del dispensador
+export const caladosDeArtefacto = (a, def) => (def?.cubas ? caladosLavaplatos(a, def) : def?.agujero ? [agujeroDe(a, def)] : []);
 
 // Medidas válidas de un artefacto sobre una cubierta de ancho W y fondo Dc
 export function ajustarArtefacto(a, W, Dc) {

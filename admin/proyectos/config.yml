@@ -176,6 +176,9 @@ collections:
               - { label: Calado de la cuba, ancho por cuba (cm), name: calado_ancho, widget: number, value_type: float, required: false, hint: "Vacío = la cuba menos 2 cm; lo llena el editor" }
               - { label: Calado de la cuba, fondo (cm), name: calado_fondo, widget: number, value_type: float, required: false }
               - { label: Una sola cuba de todo el largo, name: cuba_unica, widget: boolean, required: false }
+              - { label: Agujero de la manguera, lado, name: hoyo_lado, widget: string, required: false }
+              - { label: Agujero de la manguera, diámetro (cm), name: hoyo_diametro, widget: number, value_type: float, required: false }
+              - { label: Agujero de la manguera, distancia al aparato (cm), name: hoyo_dist, widget: number, value_type: float, required: false }
               - { label: Pestaña de atrás del calado (cm), name: calado_atras, widget: number, value_type: float, required: false }
               - { label: Pestaña de adelante del calado (cm), name: calado_frente, widget: number, value_type: float, required: false }
           - label: Columnas (de izquierda a derecha)

@@ -5,7 +5,7 @@ import { SOL, solDeMuro, MATS_LAMINA, usarLamina } from '../css3d/lamina.js';
 import { PATRONES, normalizar as normalizarAcab, fondoAcabado, colorValido, mosaico } from '../css3d/acabados.js';
 import { bolsillos, esEscondida, BOLSILLO, TIRA, esTablas, esEspeciero, esExtraible, nivelesEspeciero, TRAVESANO, divisionesV, filasDe, nivelesRepisa, esAbatible, repartirPuertas, GAP, MAX_HOJA, MAX_HOJA_BRAZO, ladoRincon, hojasDe, artefactosDe, zonasCubierta, moverArtefacto, centroArtefacto, cubiertaDe, CT, hojasMin, marcoZocalo, tablero, fondoTotal, vuelosDe, tapaSube, pistonDe, conservadorasBajo, TONOS_LUZ, LADOS_LUZ, CARAS_LUZ, POSICIONES_LUZ, ejesLuz } from './modelo.js';
 import { esSub, frenteDe, ubicar, nombreFila, rutaDe, reindexar, leerDivision, idParte, MAX_PARTES, filaQueCambia, altoMinimoFila } from './secciones.js';
-import { ARTEFACTOS, DE_CUBIERTA, caladosLavaplatos } from './artefactos.js';
+import { ARTEFACTOS, DE_CUBIERTA, caladosLavaplatos, agujeroDe } from './artefactos.js';
 import { OBJETOS } from './objetos.js';
 import { sitiosDe, cercanos, ubicarEn, noCabe, sitioDe, centrarEn } from './sitios.js';
 import { despiece, medidaFrente, cantosPorColor } from './despiece.js';
@@ -1474,7 +1474,7 @@ function agregarArtefacto(tipo) {
     // (también el esquinero) en Planta, Frente o 3D; después se mueve libre por las cubiertas.
     const m = sel?.m && modulo(sel.m);
     if (!m || m.artefacto) { aviso('Selecciona un mueble con cubierta (en Planta, Frente o 3D) y luego elige la encimera o el lavaplatos.'); return; }
-    if (!m.cubierta) { aviso(`«${m.nombre}» no tiene cubierta: el ${def.cubas ? 'lavaplatos' : 'encimera'} necesita una. Márcala en el panel del mueble («Lleva cubierta») y vuelve a intentarlo.`); return; }
+    if (!m.cubierta) { aviso(`«${m.nombre}» no tiene cubierta: el ${def.cubas ? 'lavaplatos' : def.agujero ? 'dispensador' : 'encimera'} necesita una. Márcala en el panel del mueble («Lleva cubierta») y vuelve a intentarlo.`); return; }
     const zs = zonasCubierta(m), z1 = zs[0], Dc = z1.z1, esq = m.tipo === 'esquinero';
     const largo = esq ? Math.abs((m.esquina === 'izq' ? z1.x1 - zs[1].x1 : zs[1].x0 - z1.x0)) : z1.x1 - z1.x0; // brazo 1 sin el rincón
     const ancho = Math.min(def.ancho, Math.max(30, largo)), fondo = Math.min(def.fondo, Dc - 2);
@@ -3654,6 +3654,7 @@ function props() {
         ${num('a.ancho', 'Ancho', a.ancho)}${num('a.fondo', 'Fondo', a.fondo)}
         ${esq ? '' : `${num('a.desde', 'Al costado izq.', a.desde, { min: -999 })}${num('a.hasta', 'Al costado der.', r1(W - a.x1), { min: -999 })}
         ${num('a.frente', 'Al canto (frente)', a.frente)}${num('a.atras', 'A la pared (fondo)', r1(a.z0))}`}
+        ${def.agujero ? `${opciones('a.hoyo_lado', 'Agujero de la manguera', a.hoyo_lado || 'derecha', { derecha: 'A la derecha del aparato', izquierda: 'A la izquierda', atras: 'Atrás', frente: 'Adelante' }, 'ancho2')}${num('a.hoyo_diametro', 'Agujero: diámetro', agujeroDe(a, def).diametro)}${num('a.hoyo_dist', 'Agujero: distancia al aparato', r1(+a.hoyo_dist >= 0 && a.hoyo_dist !== undefined && a.hoyo_dist !== '' ? +a.hoyo_dist : 3), { min: 0 })}` : ''}
         ${def.cubas ? opciones('a.lado', 'Escurridor', a.lado || 'derecha', { derecha: 'A la derecha', izquierda: 'A la izquierda' }, 'ancho2') : ''}
         ${def.cubas ? opciones('a.montaje', 'Montaje (sacado en la cubierta)', a.montaje || 'sobrepuesto', { sobrepuesto: 'Sobrepuesto', bajo: 'Bajo cubierta (pulido)' }, 'ancho2') : ''}
         ${def.cubas ? opciones('a.cuba_unica', 'Cuba', a.cuba_unica ? 'si' : 'no', { no: 'Según el modelo (con escurridor)', si: 'Una sola, de todo el largo' }, 'ancho2') : ''}
@@ -4567,7 +4568,7 @@ function alCambiarPanel(e) {
   if (s.tipo === 'artefacto') {
     cambiarArtefacto((a, m, { W, Dc }) => {
       const v0 = artefactosDe(m).find((x) => x.id === a.id);
-      if (k === 'a.tipo' && ARTEFACTOS[v]) { a.tipo = v; delete a.calado_ancho; delete a.calado_fondo; delete a.calado_atras; delete a.calado_frente; delete a.cuba_unica; a.ancho = Math.min(ARTEFACTOS[v].ancho, W); a.fondo = Math.min(ARTEFACTOS[v].fondo, Dc - 2); if (ARTEFACTOS[v].cubas && !a.lado) a.lado = 'derecha'; }
+      if (k === 'a.tipo' && ARTEFACTOS[v]) { a.tipo = v; delete a.calado_ancho; delete a.calado_fondo; delete a.calado_atras; delete a.calado_frente; delete a.cuba_unica; delete a.hoyo_lado; delete a.hoyo_diametro; delete a.hoyo_dist; a.ancho = Math.min(ARTEFACTOS[v].ancho, W); a.fondo = Math.min(ARTEFACTOS[v].fondo, Dc - 2); if (ARTEFACTOS[v].cubas && !a.lado) a.lado = 'derecha'; }
       if (k === 'a.ancho' && v > 0) a.ancho = v;
       if (k === 'a.fondo' && v > 0) a.fondo = v;
       if (k === 'a.desde' && v >= 0) a.desde = v;
@@ -4575,6 +4576,9 @@ function alCambiarPanel(e) {
       if (k === 'a.frente' && v >= 0) a.frente = v;
       if (k === 'a.atras' && v >= 0) a.frente = Dc - v0.fondo - v;
       if (k === 'a.lado') a.lado = v;
+      if (k === 'a.hoyo_lado') a.hoyo_lado = v;
+      if (k === 'a.hoyo_diametro' && v > 0) a.hoyo_diametro = v;
+      if (k === 'a.hoyo_dist' && v >= 0) a.hoyo_dist = v;
       if (k === 'a.montaje') a.montaje = v;
       if (k === 'a.calado_ancho' && v > 0) a.calado_ancho = v;
       if (k === 'a.calado_fondo' && v > 0) a.calado_fondo = v;
