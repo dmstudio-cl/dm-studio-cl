@@ -4324,6 +4324,21 @@ function alternar34(key) {
 }
 // Cambia el largo del lado 1 de un esquinero sin mover el rincón (con el rincón a la derecha, el origen se corre)
 // Agrega un esquinero en el primer rincón libre del espacio (dos muros en escuadra que se tocan)
+// Módulo para freezer (dueño, 2026-12-29): basal con la cubierta que sube con pistones, la conservadora arrimada al fondo y la placa trasera fija
+function agregarFreezer() {
+  const def = OBJETOS.conservadora, W = 64.5, P = 60, L = limites(modelo, { conMuros: false });
+  const m = nuevoModulo({ x: r1(L.x1 + 10), pz: 0, rotacion: 0, ancho: W, alto: 90, profundidad: P });
+  Object.assign(m, { nombre: 'Módulo para freezer', quitar: ['fondo'], tapa_sube: true, cubierta: true, vuelo_atras: 20, vuelo_frente: 4 });
+  m.columnas = [{ ancho: W, frentes: [{ tipo: 'panel', alto: 90 - m.zocalo }] }];
+  const o = { id: uid('o'), tipo: 'conservadora', nombre: def.nombre, ancho: 54.5, alto: 83, fondo: 47, elevacion: 0, rotacion: 0 };
+  const [dx, dz] = girar(W / 2, 1.5 + o.fondo / 2, 0); o.x = r1(m.x + dx); o.z = r1(m.z + dz); // pegada al fondo, junto a la placa trasera
+  cambiar((d) => { d.modulos.push(m); d.objetos = [...(d.objetos || []), o]; });
+  sel = { tipo: 'modulo', m: m.id };
+  agregarPlaca(m.id, 'atras', BLANCA);
+  if (vista === 'frente') setVista('planta');
+  render(); encuadrar(true);
+  aviso('Módulo para freezer agregado: cubierta que sube con pistones, placa trasera fija y conservadora al fondo. Cambia las medidas de la conservadora en Planta; revisa su ventilación.');
+}
 function agregarEsquinero(aereo = false) {
   const ws = murosDe(modelo.espacio).filter((w) => !w.oculto), cerca = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 3;
   const ocupado = (p) => modelo.modulos.some((x) => x.tipo === 'esquinero' && !!x.aereo === aereo && huella(x).some((q) => cerca(q, p)));
@@ -5591,6 +5606,7 @@ function regenerarPlantilla(gid, tipo, p) {
 $('#plantillas').addEventListener('click', (e) => {
   if (e.target.closest('[data-esquinero]')) { agregarEsquinero(); return; }
   if (e.target.closest('[data-esquinero-aereo]')) { agregarEsquinero(true); return; }
+  if (e.target.closest('[data-freezer]')) { agregarFreezer(); return; }
   const t = e.target.closest('[data-plantilla]')?.dataset.plantilla; if (!t) return;
   const nuevos = generar(t, parametrosIniciales(t, modelo.espacio));
   cambiar((d) => { d.modulos.push(...nuevos); if (nuevos.objetos?.length) d.objetos = [...(d.objetos || []), ...nuevos.objetos]; });
