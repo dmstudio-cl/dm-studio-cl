@@ -95,6 +95,10 @@ export const CT_SIN = 3, REGRUESO_MIN = 4, RESPALDO_MIN = 6, RESPALDO_STD = 10, 
 export const PLANCHA_SIN = { largo: 320, ancho: 160 };
 export const sinterizada = (m) => !!m?.cubierta && !m.artefacto && !!m.cubierta_sinterizada;
 export const espesorCub = (m) => (sinterizada(m) ? CT_SIN : CT);
+// Reborde por canto (dueño, 2026-12-29): faldón que cuelga bajo el canto elegido de la cubierta; alto total visible desde 4 cm
+// (como el regrueso) hasta 30; 0 = sin reborde. m.cubierta_reborde = { frente, atras, izq, der }. Por ahora solo dibujo: no cobra.
+export const REBORDE_MIN = 4, REBORDE_MAX = 30;
+export const rebordeDe = (m, lado) => { const v = +m?.cubierta_reborde?.[lado]; return v > 0 ? Math.min(REBORDE_MAX, Math.max(REBORDE_MIN, v)) : 0; };
 export const regruesoDe = (m) => Math.max(REGRUESO_MIN, +m?.cubierta_regrueso || REGRUESO_MIN);
 export const respaldoAlto = (m) => Math.max(RESPALDO_MIN, +m?.cubierta_respaldo_alto || RESPALDO_STD);
 // cuánto bajan los frentes del borde superior: 7 cm bajo una cubierta común, 1 cm sin cubierta; con sinterizado, lo que sobresale
@@ -1068,7 +1072,8 @@ export function vanosDe(w) {
     const alto = Math.min(Math.max(10, +v.alto || def.alto), w.alto);
     const antepecho = def.puerta ? 0 : Math.min(Math.max(0, +v.antepecho || 0), w.alto - alto);
     const desde = Math.min(Math.max(0, +v.desde || 0), w.largo - ancho);
-    return { id: v.id || '', tipo: VANOS[v.tipo] ? v.tipo : 'vano', ancho, alto, antepecho, desde, ...(v.material ? { material: v.material } : {}) };
+    // abre / bisagra (dueño, 2026-12-29): hacia dónde abre una puerta del muro (de partida adentro, bisagra a la izquierda: como se dibujaba)
+    return { id: v.id || '', tipo: VANOS[v.tipo] ? v.tipo : 'vano', ancho, alto, antepecho, desde, abre: v.abre === 'afuera' ? 'afuera' : 'adentro', bisagra: v.bisagra === 'der' ? 'der' : 'izq', ...(v.material ? { material: v.material } : {}) };
   });
 }
 
@@ -1643,6 +1648,11 @@ export function conservadorasBajo(modelo, m) {
 function dibujarRegruesoRespaldo(G, m, cb, H, tex, id) {
   const sin = sinterizada(m), ct = espesorCub(m), ancho = cb.x1 - cb.x0, xm = (cb.x0 + cb.x1) / 2, g = sin ? GROSOR_SIN : 2;
   if (sin) { const baja = regruesoDe(m) - ct; if (baja > .05) G.box({ w: ancho + .4, h: baja, d: GROSOR_SIN, x: xm, y: H - baja / 2, z: cb.z1 - GROSOR_SIN / 2, tex, ref: `${id}|cubierta` }); }
+  if (m.tipo !== 'esquinero') for (const l of ['frente', 'atras', 'izq', 'der']) { // rebordes elegidos por canto
+    const r = rebordeDe(m, l), baja = r - ct; if (!r || baja <= .05 || (l === 'frente' && sin && regruesoDe(m) >= r)) continue;
+    const lx = l === 'izq' || l === 'der', largo = lx ? cb.z1 - cb.z0 : ancho + .4;
+    G.box({ w: lx ? g : largo, h: baja, d: lx ? largo : g, x: l === 'izq' ? cb.x0 + g / 2 : l === 'der' ? cb.x1 - g / 2 : xm, y: H - baja / 2, z: l === 'frente' ? cb.z1 - g / 2 : l === 'atras' ? cb.z0 + g / 2 : (cb.z0 + cb.z1) / 2, tex, ref: `${id}|cubierta` });
+  }
   if (m.cubierta_respaldo) { const al = respaldoAlto(m); G.box({ w: ancho + .4, h: al, d: g, x: xm, y: H + ct + al / 2, z: cb.z0 + g / 2, tex, ref: `${id}|cubierta` }); }
 }
 function dibujarTapaSube(G0, m, cons, { id, H, cb, texC, M, abiertos }) {

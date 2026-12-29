@@ -312,7 +312,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   function refrescarCubVis() {
     const c = caja.querySelector('#pe-cubvis-cuerpo'); if (!c || !cvCat) return;
     const total = cvCat.cubiertas.length, n = cvSel.size;
-    c.querySelector('#pe-cv-n').textContent = n === total ? `El cliente ve todas las cubiertas (${total}).` : `El cliente ve ${n} de ${total} cubiertas.`;
+    c.querySelector('#pe-cv-n').textContent = n === total ? `El cliente ve todas las cubiertas (${total}).` : `El cliente ve ${n} de ${total} cubiertas.`; c.querySelector('#pe-cv-n').textContent += ' Se guarda solo en el borrador: el cliente lo ve cuando publiques.';
     c.querySelectorAll('[data-cv]').forEach((b) => b.setAttribute('aria-pressed', String(cvSel.has(b.dataset.cv))));
     c.querySelectorAll('[data-cvm]').forEach((g) => {
       const idsG = [...g.querySelectorAll('[data-cv]')].map((b) => b.dataset.cv), k = idsG.filter((i) => cvSel.has(i)).length, ck = g.querySelector('[data-cvg]');

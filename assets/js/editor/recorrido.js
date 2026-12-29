@@ -5,7 +5,7 @@
 //
 // El fondo de la puerta del horno y del lavavajillas abiertos lo escribe el dueño en cada proyecto
 // (modelo.recorrido); sin la medida no se revisan: no se inventa ninguna.
-import { artefactosDe, celdas, cubiertaDe, fondoTotal, girar, huella, muros } from './modelo.js';
+import { artefactosDe, celdas, cubiertaDe, fondoTotal, girar, huella, muros, ejeMuro, vanosDe, VANOS, desfasesDe, desfaseEn } from './modelo.js';
 import { frentesPlanta, geoEsquinero } from './esquinero.js';
 import { OBJETOS } from './objetos.js';
 import { CORREDERAS } from './despiece.js';
@@ -59,10 +59,10 @@ function seCruzan(A, B, holgura = 1) { // dos polígonos convexos se meten más 
 }
 
 // ---------- lo que está en el piso
-function obstaculos(modelo) {
+function obstaculos(modelo, todo = false) { // todo: también lo que está en alto (una puerta del muro, de 2 m, lo topa)
   const out = [];
   for (const m of modelo.modulos || []) {
-    if (!m || (+m.elevacion || 0) >= ALTO_PASO) continue;
+    if (!m || (!todo && (+m.elevacion || 0) >= ALTO_PASO)) continue;
     const nombre = nombreMueble(m), poner = (poly) => out.push({ tipo: 'mueble', m: m.id, nombre, poly });
     if (m.tipo === 'esquinero') {
       const g = geoEsquinero(m);
@@ -74,7 +74,7 @@ function obstaculos(modelo) {
     if (m.cubierta) { const c = cubiertaDe(m); poner(rect(m, c.x0, c.x1, c.z0, c.z1)); } // la barra de la cubierta también estorba
   }
   for (const o of modelo.objetos || []) {
-    if (!o || OBJETOS[o.tipo]?.apoyo !== 'piso' || (+o.elevacion || 0) >= ALTO_PASO) continue;
+    if (!o || (!todo && (OBJETOS[o.tipo]?.apoyo !== 'piso' || (+o.elevacion || 0) >= ALTO_PASO))) continue;
     const w = +o.ancho / 2, f = +o.fondo / 2;
     out.push({ tipo: 'objeto', o: o.id, nombre: nombreObjeto(o), poly: rectObjeto(o, -w, w, -f, f) });
   }
@@ -291,11 +291,57 @@ function recorridos(modelo, cfg, obs, rec, avisos) {
   return out;
 }
 
+// ---------- puertas del muro (dueño, 2026-12-29): cada hoja gira de 0 a 90° hacia adentro o afuera, con la bisagra a la izquierda o la
+// derecha. Se mide, mientras abre, lo que queda entre su canto y lo más cercano (muebles, electrodomésticos y otros muros,
+// no el muro donde está) y se prueban las otras formas de abrirla para sugerir la que deja más paso.
+const GROSOR_HOJA = 4;
+function barrido(w, v, E, FD, abre, bisagra) {
+  const a = v.desde, b = v.desde + v.ancho, off = desfaseEn(FD, a + v.ancho / 2), doble = VANOS[v.tipo].hojas === 2;
+  const sg = abre === 'afuera' ? -1 : 1, fuera = sg < 0 ? off + w.espesor : off; // hacia afuera, la bisagra queda en la cara de afuera del muro
+  const P = (d) => [E.O[0] + d * E.u[0] - w.n[0] * fuera, E.O[1] + d * E.u[1] - w.n[1] * fuera];
+  const hojas = doble ? [[a, v.ancho / 2, 1], [b, v.ancho / 2, -1]] : bisagra === 'der' ? [[b, v.ancho, -1]] : [[a, v.ancho, 1]];
+  return hojas.map(([d, r, su]) => ({ r, bis: P(d), en: (g) => { const c = Math.cos(g), s = Math.sin(g); return [su * E.u[0] * c + sg * w.n[0] * s, su * E.u[1] * c + sg * w.n[1] * s]; } }));
+}
+function medirPuerta(hojas, obs, w) {
+  let mejor = { d: Infinity, ob: null };
+  for (const h of hojas) for (let g = 10; g <= 90; g += 10) {
+    const dir = h.en(g * Math.PI / 180), n = Math.max(2, Math.ceil(h.r / 3));
+    for (let i = 0; i <= n; i++) {
+      const q = [h.bis[0] + dir[0] * h.r * i / n, h.bis[1] + dir[1] * h.r * i / n];
+      for (const o of obs) { if (o.muro && o.muro.i === w.i) continue; const d = distPunto(q, o.poly); if (d < mejor.d) mejor = { d, ob: o }; }
+    }
+  }
+  return { d: Math.max(0, mejor.d - GROSOR_HOJA / 2), ob: mejor.ob };
+}
+function puertasDeMuro(modelo) {
+  const avisos = [], obs = obstaculos(modelo, true), Mayus = (t) => t[0].toUpperCase() + t.slice(1);
+  for (const w of muros(modelo.espacio).filter((x) => !x.oculto)) {
+    const E = ejeMuro(w), FD = desfasesDe(w);
+    vanosDe(w).forEach((v, k) => {
+      const def = VANOS[v.tipo]; if (!def?.puerta) return;
+      const doble = def.hojas === 2, quien = `la puerta del muro ${w.i + 1}${w.etiqueta ? ` «${w.etiqueta}»` : ''}`;
+      const actual = medirPuerta(barrido(w, v, E, FD, v.abre, v.bisagra), obs, w); if (!actual.ob || actual.d >= 300) return;
+      const nombreOb = actual.ob.nombre, id = v.id || String(k);
+      const otras = [['adentro', 'izq'], ['adentro', 'der'], ['afuera', 'izq'], ['afuera', 'der']].filter(([x, y]) => (x !== v.abre || y !== v.bisagra) && (!doble || y === 'izq'));
+      const alt = otras.map(([x, y]) => ({ x, y, ...medirPuerta(barrido(w, v, E, FD, x, y), obs, w) })).sort((p, q) => q.d - p.d)[0];
+      const sug = alt && alt.d > actual.d + 5 ? ` Si abre hacia ${alt.x}${doble ? '' : ` con la bisagra a la ${alt.y === 'der' ? 'derecha' : 'izquierda'}`}: ${alt.d >= 300 ? 'queda libre' : `quedan ${cm(alt.d)} cm`}. Se cambia tocando la puerta.` : '';
+      const sector = barrido(w, v, E, FD, v.abre, v.bisagra).map((h) => [h.bis, ...[0, 15, 30, 45, 60, 75, 90].map((g) => { const dir = h.en(g * Math.PI / 180); return [h.bis[0] + dir[0] * h.r, h.bis[1] + dir[1] * h.r]; })]);
+      const nivel = actual.d <= .5 ? 'rojo' : actual.d < PERSONA ? 'amarillo' : 'info';
+      const texto = nivel === 'rojo' ? `Al abrir ${quien} choca con ${nombreOb}.${sug}`
+        : nivel === 'amarillo' ? `${Mayus(quien)} abierta deja ${cm(actual.d)} cm hasta ${nombreOb}: para pasar hacen falta ${PERSONA}.${sug}`
+          : `${Mayus(quien)} abierta deja ${cm(actual.d)} cm libres hasta ${nombreOb}.`;
+      avisos.push({ id: `puerta-muro:${w.i}:${id}:${cm(actual.d)}:${v.abre}${v.bisagra}`, nivel, texto, ref: { vano: { i: w.i, v: v.id } }, zonas: sector, siempre: true });
+    });
+  }
+  return avisos;
+}
+
 /** Revisa paso y aperturas del modelo: { avisos, rutas, faltan: Set('horno'|'lavavajillas') } */
 export function revisarRecorrido(modelo, cfg) {
   const rec = modelo.recorrido || {}, faltan = new Set(), obs = obstaculos(modelo);
   const zonas = aperturas(modelo, rec, faltan);
   const avisos = revisarZonas(zonas, obs, modelo);
+  avisos.push(...puertasDeMuro(modelo));
   const rutas = recorridos(modelo, cfg, obs, rec, avisos);
   const orden = { rojo: 0, amarillo: 1, info: 2 };
   return { avisos: avisos.sort((a, b) => orden[a.nivel] - orden[b.nivel]), rutas, faltan };

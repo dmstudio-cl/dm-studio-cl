@@ -20,7 +20,7 @@ import { iniciarExtrusion } from './extruir3d.js';
 import { manejadores } from './manejadores.js';
 import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
-import { espesorCub, sinterizada, regruesoDe, respaldoAlto, arribaFrentes, desfasesDe, REGRUESO_MIN, RESPALDO_MIN, RESPALDO_STD, PLANCHA_SIN, CT_SIN } from './modelo.js';
+import { REBORDE_MIN, rebordeDe, espesorCub, sinterizada, regruesoDe, respaldoAlto, arribaFrentes, desfasesDe, REGRUESO_MIN, RESPALDO_MIN, RESPALDO_STD, PLANCHA_SIN, CT_SIN } from './modelo.js';
 import { crearPlanta } from './planta.js';
 import { SETS, filasDeSet, altoMinimo, silueta } from './sets.js';
 import { revisarSolucion, textoCondiciones, largoEn, setPorId } from './soluciones.js';
@@ -1770,7 +1770,7 @@ function programarPaso() {
   pasoT = setTimeout(() => {
     try { paso.r = revisarRecorrido(modelo, window.REGLAS_COCINA); }
     catch (e) { console.warn('Paso y aperturas:', e); paso.r = null; }
-    const A = paso.r?.avisos || [], nuevos = A.filter((a) => a.nivel !== 'info' && !pasoVistos.has(a.id));
+    const A = paso.r?.avisos || [], nuevos = A.filter((a) => (a.nivel !== 'info' || a.siempre) && !pasoVistos.has(a.id));
     pasoVistos = new Set(A.map((a) => a.id));
     if (pasoMarca && !pasoVistos.has(pasoMarca)) pasoMarca = '';
     nuevos.slice(0, 3).forEach(notificar);
@@ -1793,7 +1793,7 @@ function notificar(a) {
 function marcarPaso(id, siempre) {
   const a = paso.r?.avisos.find((x) => x.id === id); if (!a) return;
   pasoMarca = !siempre && pasoMarca === id ? '' : id;
-  if (pasoMarca && a.ref) sel = a.ref.o ? { tipo: 'objeto', o: a.ref.o } : { tipo: 'modulo', m: a.ref.m };
+  if (pasoMarca && a.ref) sel = a.ref.vano ? { tipo: 'vano', i: a.ref.vano.i, v: a.ref.vano.v } : a.ref.o ? { tipo: 'objeto', o: a.ref.o } : { tipo: 'modulo', m: a.ref.m };
   if (pasoMarca && vista !== 'planta') setVista('planta'); else render();
 }
 function htmlRecorrido() {
@@ -3593,6 +3593,10 @@ function props() {
         ${def.puerta ? '' : num('v.antepecho', 'Antepecho (desde el piso)', v.antepecho, { min: 0 })}
         ${num('v.desde', 'Desde el extremo izq.', v.desde, { min: 0 })}${num('v.hasta', 'Hasta el extremo der.', Math.round((w.largo - v.desde - v.ancho) * 10) / 10, { min: 0 })}
       </div>
+      ${def.puerta ? `<p class="sub" style="margin-top:12px">Hacia dónde abre</p>
+      <div class="ed-botones"><button data-a="vano-abre:adentro" class="${v.abre === 'adentro' ? 'ed-primario' : ''}">Hacia adentro</button><button data-a="vano-abre:afuera" class="${v.abre === 'afuera' ? 'ed-primario' : ''}">Hacia afuera</button></div>
+      ${def.hojas === 1 ? `<div class="ed-botones"><button data-a="vano-bis:izq" class="${v.bisagra === 'izq' ? 'ed-primario' : ''}">Bisagra a la izquierda</button><button data-a="vano-bis:der" class="${v.bisagra === 'der' ? 'ed-primario' : ''}">Bisagra a la derecha</button></div>` : ''}
+      <p class="ed-ayuda">Izquierda y derecha, mirando la puerta desde adentro. El editor avisa cuánto pasillo queda entre el canto de la puerta abierta y lo más cercano, y si te conviene abrirla hacia el otro lado.</p>` : ''}
       <div class="ed-botones"><button data-a="centrar-vano">Centrar en el muro</button><button data-a="borrar-vano" class="peligro">Eliminar</button></div>
       ${def.hojas ? `<p class="sub" style="margin-top:12px">${def.puerta ? 'Color de la puerta' : 'Color del marco'}</p>${bloqueMaterial()}` : ''}
       <p class="ed-ayuda">Medidas en cm. Arrástrala en la vista Frente del muro; las flechas la mueven (Mayús: 10 cm). Para cambiarle el color, arrastra un material de la pestaña «Materiales» sobre ella.</p></div>`;
@@ -3787,9 +3791,13 @@ function props() {
       <p class="ed-ayuda">Las repisas se reparten parejo en el alto de la sección.</p>${bloqueMaterial()}`;
   } else if (sel.tipo === 'cubierta') {
     const cb = cubiertaDe(m), lados = { frente: 'Frente', atras: 'Atrás', izq: 'Izquierda', der: 'Derecha' };
+    const ladosReb = m.tipo === 'esquinero' ? { a: 'Frente, lado 1', b: 'Frente, lado 2', atras_a: 'Atrás, lado 1', atras_b: 'Atrás, lado 2', ...(puntaLibre(m, 'a') ? { fin_a: 'Punta, lado 1' } : {}), ...(puntaLibre(m, 'b') ? { fin_b: 'Punta, lado 2' } : {}) } : lados;
     h = `<p class="tit">Cubierta</p><p class="sub">${esc(m.nombre)} · ${cm(cb.x1 - cb.x0)} × ${cm(cb.z1 - cb.z0)} cm</p>
       <p class="sub" style="margin-top:10px">Vuelos: cuánto sobresale del mueble${sel.cara ? ` · cara elegida: ${lados[sel.cara].toLowerCase()}` : ''}</p>
       <div class="ed-campos">${Object.entries(lados).map(([k, n]) => num(`v.${k}`, n, cb.v[k], { cls: sel.cara === k ? 'resaltado' : '' })).join('')}</div>
+      <p class="sub" style="margin-top:10px">Reborde por canto (0 = sin reborde, mín. ${REBORDE_MIN} cm)</p>
+      <div class="ed-campos">${Object.entries(ladosReb).map(([k, n]) => num(`reborde.${k}`, n, rebordeDe(m, k), { min: 0, step: .5, cls: sel.cara === k ? 'resaltado' : '' })).join('')}</div>
+      <p class="ed-ayuda">Un faldón que cuelga bajo el canto que elijas, del mismo material de la cubierta. La medida es el alto total que se ve del canto. Toca un canto de la cubierta para resaltarlo. Por ahora solo se dibuja: no cambia el precio.</p>
       <label class="ed-check"><input type="checkbox" data-k="cubierta_sinterizada"${m.cubierta_sinterizada ? ' checked' : ''}> Cubierta de sinterizado (terciado 15 mm + pegamento + sinterizado 12 mm = ${CT_SIN} cm)</label>
       ${sinterizada(m) ? `<div class="ed-campos">${num('cubierta_regrueso', `Regrueso (mín. ${REGRUESO_MIN})`, regruesoDe(m), { min: REGRUESO_MIN, step: .5 })}</div>
       <p class="ed-ayuda">Tira frontal de sinterizado unida a 45° con la cubierta: al terciado se le descuentan 12 mm de fondo. Las puertas y cajones de arriba bajan ${arribaFrentes(m)} cm del borde del mueble para dejar 1 cm de aire bajo la tira.</p>` : ''}
@@ -4091,6 +4099,7 @@ function panelEsquinero(m) {
     ${bloqueListaPiezas(m)}
     ${g.aereo ? '' : `<label class="ed-check"><input type="checkbox" data-k="cubierta"${m.cubierta ? ' checked' : ''}> Lleva cubierta (en L)</label>`}
     ${g.aereo || !m.cubierta ? '' : (() => { const u = vuelosEsquinero(m); return `<p class="ed-ayuda" style="margin:8px 0 4px"><b>Cuánto sale la cubierta del mueble</b> (también con las flechas, tocando la cubierta)</p><div class="ed-campos">${num('vuelo_a', 'Frente, lado 1', u.a)}${num('vuelo_b', 'Frente, lado 2', u.b)}${num('vuelo_atras_a', 'Atrás, lado 1', u.atrasA)}${num('vuelo_atras_b', 'Atrás, lado 2', u.atrasB)}${puntaLibre(m, 'a') ? num('vuelo_fin_a', 'Punta, lado 1', u.finA) : ''}${puntaLibre(m, 'b') ? num('vuelo_fin_b', 'Punta, lado 2', u.finB) : ''}</div>`; })()}
+    ${!m.cubierta ? '' : `<p class="ed-ayuda" style="margin:8px 0 4px"><b>Reborde por canto</b> (0 = sin reborde, mín. ${REBORDE_MIN} cm; faldón bajo el canto, solo dibujo)</p><div class="ed-campos">${Object.entries({ a: 'Frente, lado 1', b: 'Frente, lado 2', atras_a: 'Atrás, lado 1', atras_b: 'Atrás, lado 2', ...(puntaLibre(m, 'a') ? { fin_a: 'Punta, lado 1' } : {}), ...(puntaLibre(m, 'b') ? { fin_b: 'Punta, lado 2' } : {}) }).map(([k, n]) => num(`reborde.${k}`, n, rebordeDe(m, k), { min: 0, step: .5 })).join('')}</div>`}
     ${g.aereo || !m.cubierta ? '' : `<p class="ed-ayuda" style="margin:8px 0 4px"><b>Unión de la cubierta en el rincón</b></p><div class="ed-botones"><button data-a="union-cub:90"${modelo.union_cubierta !== '45' ? ' class="ed-primario"' : ''}>90° (recta estándar)</button><button data-a="union-cub:45"${modelo.union_cubierta === '45' ? ' class="ed-primario"' : ''}>45° (ingletada)</button></div>
     <p class="ed-ayuda">Vale para todo el proyecto y el cliente la puede cambiar en su portal (pestaña Cubierta). La 45° cuesta más (mecanizado y desperdicio en diagonal); si el material de la cubierta no la permite, se cobra en 90°. Cada brazo es una sola tira hasta donde terminan los muebles de ese muro.</p>`}
     ${g.aereo || !m.cubierta ? '' : `<label class="ed-check"><input type="checkbox" data-k="cubierta_sinterizada"${m.cubierta_sinterizada ? ' checked' : ''}> Cubierta de sinterizado (terciado 15 mm + pegamento + sinterizado 12 mm = ${CT_SIN} cm)</label>
@@ -4445,6 +4454,10 @@ function alCambiarPanel(e) {
   if (s.tipo === 'cubierta' && k === 'cubierta_regrueso') { cambiar(() => { modulo(s.m).cubierta_regrueso = Math.max(REGRUESO_MIN, Math.min(30, +v || REGRUESO_MIN)); }); return; }
   if (s.tipo === 'cubierta' && k === 'cubierta_respaldo_alto') { cambiar(() => { modulo(s.m).cubierta_respaldo_alto = Math.max(RESPALDO_MIN, Math.min(PLANCHA_SIN.ancho, +v || RESPALDO_STD)); }); return; }
   if (s.tipo === 'cubierta' && k === 'cubierta_respaldo') { cambiar(() => { modulo(s.m).cubierta_respaldo = !!v; }); return; }
+  if ((s.tipo === 'cubierta' || s.tipo === 'modulo') && k.startsWith('reborde.')) {
+    cambiar(() => { const m = modulo(s.m), l = k.slice(8), n = +v || 0; m.cubierta_reborde = { ...(m.cubierta_reborde || {}), [l]: n <= 0 ? 0 : Math.max(REBORDE_MIN, Math.min(30, n)) }; if (!Object.values(m.cubierta_reborde).some((x) => x > 0)) delete m.cubierta_reborde; });
+    return;
+  }
   if (s.tipo === 'cubierta' && k.startsWith('v.')) {
     cambiar(() => { modulo(s.m)[`vuelo_${k.slice(2)}`] = Math.max(0, Math.min(150, +v || 0)); });
     return;
@@ -4535,6 +4548,7 @@ function alClicPanel(e) {
   }
   if (b.dataset.a === 'quitar-material' && sel.tipo === 'vano') { const v = { i: sel.i, v: sel.v }; cambiar((d) => { delete vanoRaw(d, v).material; }); return; }
   if (b.dataset.a === 'ver-materiales' && sel.tipo === 'vano') { $('.ed-tabs [data-tab="mat"]').click(); return; }
+  if (/^vano-(abre|bis):/.test(b.dataset.a || '') && sel.tipo === 'vano') { const [k, val] = b.dataset.a.split(':'); cambiarVano((r) => { if (k === 'vano-abre') r.abre = val; else r.bisagra = val; }); return; }
   if (b.dataset.a === 'borrar-vano' || b.dataset.a === 'centrar-vano') {
     const s = { ...sel };
     if (b.dataset.a === 'borrar-vano') { cambiar((d) => { const m = metaMuro(d.espacio, s.i); m.vanos = (m.vanos || []).filter((x) => x.id !== s.v); }); sel = null; render(); }

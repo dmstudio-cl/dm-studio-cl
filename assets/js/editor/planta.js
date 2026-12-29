@@ -94,11 +94,11 @@ export function crearPlanta(ctx) {
         const gv = el('g', { class: `vano-planta${esSel ? ' sel' : ''}`, 'data-tipo': 'vano', 'data-i': w.i, 'data-v': v.id }, plano);
         el('polygon', { points: hueco.map(([x, z]) => `${M.X(x)},${M.Y(z)}`).join(' ') }, gv);
         if (def.puerta) { // hoja(s) abiertas hacia adentro con su arco
-          const hojas = def.hojas === 2 ? [[a, v.ancho / 2, 1], [b, v.ancho / 2, -1]] : [[a, v.ancho, 1]];
+          const hojas = def.hojas === 2 ? [[a, v.ancho / 2, 1], [b, v.ancho / 2, -1]] : v.bisagra === 'der' ? [[b, v.ancho, -1]] : [[a, v.ancho, 1]], sg = v.abre === 'afuera' ? -1 : 1; // sg: hacia adentro (+1) o afuera (−1) del muro
           for (const [d, r, s] of hojas) { const rr = desfaseEn(FDv, a + v.ancho / 2);
-            const bis = P(d, rr), punta = [bis[0] + w.n[0] * r, bis[1] + w.n[1] * r], cierre = P(d + s * r, rr);
+            const ro = sg < 0 ? rr + w.espesor : rr, bis = P(d, ro), punta = [bis[0] + sg * w.n[0] * r, bis[1] + sg * w.n[1] * r], cierre = P(d + s * r, ro);
             el('line', { x1: M.X(bis[0]), y1: M.Y(bis[1]), x2: M.X(punta[0]), y2: M.Y(punta[1]), class: 'hoja' }, gv);
-            el('path', { d: `M ${M.X(cierre[0])} ${M.Y(cierre[1])} A ${r * M.s} ${r * M.s} 0 0 ${s * (E.u[0] * w.n[1] - E.u[1] * w.n[0]) > 0 ? 1 : 0} ${M.X(punta[0])} ${M.Y(punta[1])}`, class: 'arco' }, gv);
+            el('path', { d: `M ${M.X(cierre[0])} ${M.Y(cierre[1])} A ${r * M.s} ${r * M.s} 0 0 ${sg * s * (E.u[0] * w.n[1] - E.u[1] * w.n[0]) > 0 ? 1 : 0} ${M.X(punta[0])} ${M.Y(punta[1])}`, class: 'arco' }, gv);
           }
         } else if (def.hojas) { // ventana: vidrio al centro del muro
           const p0 = P(a, w.espesor / 2 + r), p1 = P(b, w.espesor / 2 + r);
