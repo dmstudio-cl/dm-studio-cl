@@ -464,7 +464,8 @@ export function dibujarEsquinero(G, m, o) {
     }
     if (o.respaldo) { // respaldo (dueño, 2026-12-26): una tira contra cada muro de la L; se juntan en el rincón y siguen con el de los vecinos
       const { al, g: gr } = o.respaldo;
-      B(-u.finA, xm, H + ct, H + ct + al, -u.atrasA, -u.atrasA + gr, tex, `${id}|cubierta`); B(xm - gr, xm, H + ct, H + ct + al, -u.atrasA + gr, L + u.finB, tex, `${id}|cubierta`);
+      if (!o.respaldo.sinA) B(-u.finA, xm, H + ct, H + ct + al, -u.atrasA, -u.atrasA + gr, tex, `${id}|cubierta`);
+      if (!o.respaldo.sinB) B(xm - gr, xm, H + ct, H + ct + al, -u.atrasA + gr, L + u.finB, tex, `${id}|cubierta`); // se puede quitar una tira sola (dueño, 2026-12-29)
     }
   }
 }

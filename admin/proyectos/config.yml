@@ -122,6 +122,13 @@ collections:
           - { label: Giro en planta (grados), name: rotacion, widget: number, value_type: float, default: 0, hint: "Lo ajusta el editor. 90 = el frente mira hacia +X." }
           - { label: Lleva cubierta, name: cubierta, widget: boolean, default: false }
           - { label: Zócalo de cubierta (respaldo), name: cubierta_respaldo, widget: boolean, default: false, required: false }
+          - label: Tiras del respaldo que se quitan en el esquinero (lo elige el editor)
+            name: cubierta_respaldo_sin
+            widget: object
+            required: false
+            fields:
+              - { label: Quitar tira del lado 1, name: a, widget: boolean, default: false, required: false }
+              - { label: Quitar tira del lado 2, name: b, widget: boolean, default: false, required: false }
           - label: Reborde de la cubierta por canto (cm; 0 = sin; lo elige el editor)
             name: cubierta_reborde
             widget: object
