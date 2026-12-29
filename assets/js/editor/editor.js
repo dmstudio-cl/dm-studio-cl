@@ -32,7 +32,7 @@ import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
 import { iniciarProyectos, aModelo, conBorrador, leerProyecto, api, tokenGitHub, leerPrecios, aplicarCliente, incorporada, soloNuevo, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
 import { revisarRecorrido } from './recorrido.js';
-import { revisarModulo, textoFalla } from './fisica.js';
+import { revisarModulo, textoFalla, fisicaDe, nombreContra } from './fisica.js';
 import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo, esquineroDelRincon } from './vecinos.js';
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
@@ -4658,7 +4658,12 @@ function alClicPanel(e) {
     const m = sel?.m && modulo(sel.m), c = m && conservadorasBajo(modelo, m)[0]; if (!c) return;
     const def = OBJETOS.conservadora, giro = Math.abs(Math.round(c.ry / 90)) % 2, prof = giro ? (+c.o.ancho || def.ancho) : (+c.o.fondo || def.fondo), lz = ((m.placas || []).some((p) => p.lado === 'atras') ? 1.5 : 0) + prof / 2, [dx, dz] = girar(c.lx, lz, +m.rotacion || 0);
     cambiar((d) => { const o = (d.objetos || []).find((x) => x.id === c.o.id); if (o) { o.x = Math.round((+m.x + dx) * 10) / 10; o.z = Math.round((+m.z + dz) * 10) / 10; } });
-    aviso('Conservadora arrimada al fondo del mueble. Ctrl+Z la devuelve.'); return;
+    let libre = true, txt = '';
+    try { // ¿abre completa la cubierta? (los soportes de arriba son del mueble y no se mueven)
+      const fi = fisicaDe(modelo, m.id, {}), r = fi.limite(`${m.id}|tapa`, 0, 1);
+      if (r && r.t < .97) { libre = false; txt = ` Aun así la cubierta abre solo ${Math.round(r.t * 100)} %: choca con ${nombreContra(modelo, r.con, fi.propios)}. Si la conservadora es muy honda para este mueble, toca ese soporte y apreta Supr, o alarga el mueble.`; }
+    } catch (e) { /* sin revisor */ }
+    aviso(`Conservadora arrimada al fondo del mueble.${libre ? ' La cubierta abre completa.' : txt} Ctrl+Z la devuelve.`); return;
   }
   if (b.dataset.a === 'placa-atras' || b.dataset.a === 'placa-atras-quitar') { // placa trasera fija desde el panel del mueble
     const m = sel?.m && modulo(sel.m); if (!m) return;
