@@ -129,7 +129,7 @@ export function geoEsquinero(m) {
   const libreA = W - fb - T - AIRE_GIRO - (ana ? ana - T : 0), libreB = L - fa - T - AIRE_GIRO - (anb ? anb - T : 0);
   const hg = Math.round(Math.min(libreA, libreB, Math.max(20, Math.min(60, Math.floor(Math.min(fa, fb) - 1)))) * 10) / 10;
   const restA = sol === '1' ? Math.max(0, libreA - hg) : 0, restB = sol === '1' ? Math.max(0, libreB - hg) : 0;
-  return { hg, restA, restB, m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, bra, brb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? (m.cubierta_sinterizada ? Math.round((Math.max(4, +m.cubierta_regrueso || 4) - 3 + 1) * 10) / 10 : 7) : 1, X: (x) => (izq ? W - x : x) };
+  return { hg, restA, restB, m, T, W, L, H, Z, fa, fb, xb: W - fb, izq, sol, niveles, ld, sop, aereo, ana, anb, bra, brb, melA, melB, trA, trB, yTop: aereo ? H - T : H - sop, arriba: m.cubierta && !aereo ? (m.cubierta_sinterizada ? Math.round((Math.max(4, +m.cubierta_regrueso || 4) - 3 + 2) * 10) / 10 : 7) : 1, X: (x) => (izq ? W - x : x) };
 }
 
 // Tapas fijas junto a la puerta giratoria (dueño, 2026-12-07): son una advertencia del módulo que decide el estudio;
