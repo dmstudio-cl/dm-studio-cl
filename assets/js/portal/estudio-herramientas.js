@@ -256,26 +256,49 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     // la medida de una cota se arrastra a lo largo de su línea (dueño, 2026-12-14); se guarda la posición (0 a 1) en el borrador
     let arr = null;
     const enSvg = (svg, e) => new w.DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    // Un clic en el número escribe el largo (mueve el corte de uno de sus extremos); arrastrar el número lo corre a lo largo de la
+    // línea; arrastrar la línea (o el número hacia los lados) corre la cota entera hacia la cubierta o lejos de ella (dueño, 2026-12-29)
     doc.addEventListener('pointerdown', (e) => {
-      const g = e.target.closest('.lam-cota-t'); if (!g || ocupado) return;
-      const [x1, y1, x2, y2] = g.dataset.l.split(' ').map(Number), largo = Math.hypot(x2 - x1, y2 - y1); if (largo < 1) return;
+      const g = e.target.closest('.lam-cota-t, .lam-cota-lin'); if (!g || ocupado) return;
+      const lin = g.classList.contains('lam-cota-lin');
+      let u = [1, 0], largo = 1, base = .5;
+      if (!lin) { const [x1, y1, x2, y2] = g.dataset.l.split(' ').map(Number); largo = Math.hypot(x2 - x1, y2 - y1); if (largo < 1) return; u = [(x2 - x1) / largo, (y2 - y1) / largo]; base = +g.dataset.f || .5; }
       e.preventDefault(); g.setPointerCapture?.(e.pointerId); g.classList.add('arrastre');
-      const svg = g.ownerSVGElement, base = +g.dataset.f || .5, v0 = cotas[g.dataset.cota], f0 = +(Array.isArray(v0) ? v0[0] : v0) > 0 ? +(Array.isArray(v0) ? v0[0] : v0) : .5, d0 = Array.isArray(v0) ? +v0[1] || 0 : 0;
-      const pp = (g.dataset.p || '').split(' ').map(Number); // hacia dónde se corre la cota entera (la medida suelta vale solo a lo largo)
-      arr = { g, svg, u: [(x2 - x1) / largo, (y2 - y1) / largo], pp: pp.length === 2 ? pp : null, largo, base, f0, f: f0, d0, d: d0, p0: enSvg(svg, e) };
+      const svg = g.ownerSVGElement, v0 = cotas[g.dataset.cota], f0 = +(Array.isArray(v0) ? v0[0] : v0) > 0 ? +(Array.isArray(v0) ? v0[0] : v0) : .5, d0 = Array.isArray(v0) ? +v0[1] || 0 : 0;
+      const pp = (g.dataset.p || '').split(' ').map(Number); // hacia dónde se corre la cota entera
+      const sel = `[data-cota="${CSS.escape(g.dataset.cota)}"]`;
+      arr = { g, lin, svg, u, pp: pp.length === 2 ? pp : null, largo, base, f0, f: f0, d0, d: d0, p0: enSvg(svg, e), texto: doc.querySelector(`.lam-cota-t${sel}`), linea: doc.querySelector(`.lam-cota-lin${sel}`) };
     });
     doc.addEventListener('pointermove', (e) => {
       if (!arr) return;
       const p = enSvg(arr.svg, e), d = (p.x - arr.p0.x) * arr.u[0] + (p.y - arr.p0.y) * arr.u[1];
-      arr.f = Math.min(.95, Math.max(.05, arr.f0 + d / arr.largo));
-      arr.d = arr.pp ? arr.d0 + (p.x - arr.p0.x) * arr.pp[0] + (p.y - arr.p0.y) * arr.pp[1] : 0;
-      const m = (arr.f - arr.base) * arr.largo, q = arr.pp ? arr.d - arr.d0 : 0;
-      arr.g.setAttribute('transform', `translate(${(m * arr.u[0] + q * (arr.pp?.[0] || 0)).toFixed(2)} ${(m * arr.u[1] + q * (arr.pp?.[1] || 0)).toFixed(2)})`);
+      if (!arr.lin) arr.f = Math.min(.95, Math.max(.05, arr.f0 + d / arr.largo));
+      arr.d = arr.pp ? arr.d0 + (p.x - arr.p0.x) * arr.pp[0] + (p.y - arr.p0.y) * arr.pp[1] : arr.d0;
+      const m = arr.lin ? 0 : (arr.f - arr.base) * arr.largo, q = arr.pp ? arr.d - arr.d0 : 0, px = arr.pp?.[0] || 0, pz = arr.pp?.[1] || 0;
+      arr.texto?.setAttribute('transform', `translate(${(m * arr.u[0] + q * px).toFixed(2)} ${(m * arr.u[1] + q * pz).toFixed(2)})`);
+      arr.linea?.setAttribute('transform', `translate(${(q * px).toFixed(2)} ${(q * pz).toFixed(2)})`);
     });
+    // clic en el número de un largo: pide la medida y mueve el corte del extremo (el del final; si no hay, el del inicio)
+    function cambiarLargo(info, nuevo) {
+      if (!(nuevo > 0)) { decir('Escribe un largo en cm.'); return; }
+      const { d, op } = datos(), mismos = cortesCubierta(modelo, d, op).cortes.filter((c) => !c.fusionado && c.movible && c.rot === info.rot && Math.abs(c.v - info.v) < .6);
+      const alFin = mismos.find((c) => Math.abs(c.s - info.s1) < .6), c = alFin || mismos.find((c2) => Math.abs(c2.s - info.s0) < .6);
+      if (!c) { decir(`El largo de ${info.p} termina en el borde del mueble o en un corte que fija la geometría: cambia el mueble en el editor, o agrega un corte con «+ Corte».`); return; }
+      const r = moverCorte(modelo, d, c.id, (alFin ? info.s0 + nuevo : info.s1 - nuevo) - c.ini, op);
+      if (r.error) { decir(r.error); return; }
+      guardarCortes(r.cortes, `${info.p} ahora mide ${nuevo} cm (se movió el corte del ${alFin ? 'final' : 'inicio'}). Se guardó en el borrador.`);
+    }
     const soltar = () => {
-      if (!arr) return; const { g, f, f0, d, d0 } = arr; arr = null; g.classList.remove('arrastre');
+      if (!arr) return; const { g, lin, f, f0, d, d0 } = arr; arr = null; g.classList.remove('arrastre');
       const lejos = Math.abs(d - d0) >= .3; // en mm de la hoja
-      if (Math.abs(f - f0) < .005 && !lejos) return;
+      if (Math.abs(f - f0) < .005 && !lejos) {
+        g.ownerSVGElement.querySelectorAll('[transform]').forEach((n) => { if (n.dataset.cota === g.dataset.cota) n.removeAttribute('transform'); });
+        if (!lin && g.dataset.info) { // fue un clic: escribir el largo
+          const info = JSON.parse(g.dataset.info), v = w.prompt(`Largo de ${info.p} (cm). Se mueve el corte de uno de sus extremos:`, String(info.largo).replace('.', ','));
+          if (v != null) cambiarLargo(info, parseFloat(String(v).replace(',', '.')));
+        }
+        return;
+      }
       const dd = Math.round(d * 10) / 10, ff = Math.abs(f - .5) < .01 ? .5 : Math.round(f * 1000) / 1000;
       if (!dd && ff === .5) delete cotas[g.dataset.cota]; else cotas[g.dataset.cota] = dd ? [ff, dd] : ff;
       modelo.cubierta_cotas = cotas; guardar({ cubierta_cotas: JSON.stringify(cotas) }, 'medidas de la lámina de cubiertas');
