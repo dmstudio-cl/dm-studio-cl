@@ -426,7 +426,7 @@ export function despiece(modelo) {
       : E.clase === 'aereo' ? 'Rebajes de 10 cm: adelante arriba 1,5 cm; atrás arriba y abajo 2 cm' : '';
     const cs = celdas(m), nCol = (m.columnas || []).length;
     // esquina con cajones escondidos: entre la placa y su puerta no va división ni repisas
-    const rinc = rincones(orig, gm).filter((r) => !r.error), sinDiv = new Set(rinc.map((r) => Math.min(r.col, r.puerta))), sinRep = new Set(rinc.flatMap((r) => [r.col, r.puerta]));
+    const rinc = rincones(orig, gm).filter((r) => !r.error), sinDiv = new Set(rinc.filter((r) => !r.division).map((r) => Math.min(r.col, r.puerta))), sinRep = new Set(rinc.flatMap((r) => [r.col, r.puerta]));
     for (let i = 0; i < nCol - 1; i++) if (!sinDiv.has(i)) add(`div|${i}`, conCanto(`División vertical ${i + 1}`, `div|${i}`), mat(`div|${i}`, mat('cuerpo', cuerpoDef)), Dk, hs, { ancho: 0, alto: 1 }, 'tablero', { ...(rebaje ? { nota: rebaje } : {}), ...(isla ? { canto_color: 1 } : {}), ...cantoDe(`div|${i}`) });
     // divisiones verticales cortas (secciones dentro de secciones): entre la base o la división de abajo y la de arriba
     for (const dv of divisionesV(m)) {

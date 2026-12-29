@@ -310,7 +310,7 @@ export function crearPlanta(ctx) {
       const texto = (lx, lz, t, class_, g = plano) => { const [x, z] = aM(lx, lz); el('text', { x: M.X(x), y: M.Y(z) + 4, 'text-anchor': 'middle', class: class_ }, g).textContent = t; };
       if (m.tipo === 'esquinero') {
         const hl = huellaEsquinero(m);
-        el('polygon', { points: hl.map(([x, z]) => pt(x, z)).join(' '), class: 'huella solo' }, plano);
+        el('polygon', { points: hl.map(([x, z]) => pt(x, z)).join(' '), class: 'huella solo', 'data-tipo': 'huella-solo', 'data-m': m.id }, plano);
         for (const d of divisionesEsquinero(m)) linea(d.a, d.b, 'esq-div');
         for (const [a, b] of frentesPlanta(m)) linea(a, b, 'frente-linea');
         const cg = el('g', { class: 'cota' }, plano);
@@ -322,7 +322,7 @@ export function crearPlanta(ctx) {
         continue;
       }
       const W = +m.ancho, D = fondoTotal(m), P = +m.profundidad, cu = cuerpoDe(m), cols = cu.m.columnas || [];
-      el('polygon', { points: [[0, 0], [W, 0], [W, D], [0, D]].map(([x, z]) => pt(x, z)).join(' '), class: 'huella solo' }, plano);
+      el('polygon', { points: [[0, 0], [W, 0], [W, D], [0, D]].map(([x, z]) => pt(x, z)).join(' '), class: 'huella solo', 'data-tipo': 'huella-solo', 'data-m': m.id }, plano);
       linea([0, D], [W, D], 'frente-linea');
       const cg = el('g', { class: 'cota' }, plano), px = (n) => n / M.s;
       const cotaX = (x0, x1, z, t) => { linea([x0, z], [x1, z], '', cg); for (const x of [x0, x1]) linea([x, z - px(5)], [x, z + px(5)], '', cg); texto((x0 + x1) / 2, z - px(9), t, '', cg); };
@@ -543,7 +543,7 @@ export function crearPlanta(ctx) {
     const p = punto(e), modelo = ctx.modelo(), herr = ctx.herr();
     const cota = e.target.closest('[data-pcota]');
     if (cota) { e.preventDefault(); editar(cota); return; }
-    if (ctx.solo?.() && herr !== 'medir') return; // un mueble solo en Planta: no se mueve ni se dibuja, solo se mide
+    if (ctx.solo?.() && herr !== 'medir' && herr !== 'div-v') return; // un mueble solo en Planta: no se mueve ni se dibuja, solo se mide
     plano.setPointerCapture(e.pointerId);
     if (herr === 'muros') { // 2 clics = un muro; las puntas se pegan a las de otros muros
       const esp = modelo.espacio || {};
@@ -566,6 +566,7 @@ export function crearPlanta(ctx) {
       ctx.aviso(`Medida: ${cm(Math.hypot(b[0] - a[0], b[1] - a[1]))} cm. Clic derecho sobre ella y Supr para borrarla.`);
       return;
     }
+    if (herr === 'div-v') { const t = e.target.closest('[data-tipo="huella"],[data-tipo="huella-solo"]'); if (t) ctx.dividirPlanta(t.dataset.m, p); else ctx.aviso('Haz clic dentro de un módulo para dibujar la división.'); return; }
     if (herr === 'dibujar') { gesto = { tipo: 'nuevo', a: { x: snap(p.x), z: snap(p.z) }, b: null }; return; }
     const t = e.target.closest('[data-tipo]');
     // Espacio vacío: recuadro de selección (si casi no se mueve, solo deselecciona)
