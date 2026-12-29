@@ -441,7 +441,8 @@ export async function startApp(api, cargador = {}) {
       const esq = esquineroFoco(); // con un esquinero enfocado, también el precio de su esquina completa por tipo
       // el estudio manda los insumos propios de cada mueble tal como están en pantalla (el precio se ve al instante, sin esperar el guardado)
       const ins = isOwner ? { insumos: Object.fromEntries((proyecto.modulos || []).filter((m) => m?.id).map((m) => [m.id, m.insumos_extra || []])) } : {};
-      lastQuote = await api.cotizar(sel, { ...(esq ? { esquina: esq } : {}), ...ins });
+      const fijos = isOwner ? { precios: Object.fromEntries((proyecto.modulos || []).filter((m) => m?.id).map((m) => [m.id, +m.precio_fijo || 0])) } : {}; // valores fijados por el estudio, al instante
+      lastQuote = await api.cotizar(sel, { ...(esq ? { esquina: esq } : {}), ...ins, ...fijos });
       ['#ptotalhdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.total); });
       ['#panticipohdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.anticipo); });
       if (typeof paintPasos === 'function') paintPasos(); // el anticipo de «qué pasa después» sigue al total
@@ -496,9 +497,9 @@ export async function startApp(api, cargador = {}) {
     box.innerHTML = `<p class="pmuebles-tit small"><span class="muted">Muebles a cotizar (${elegidos} de ${mods.length})</span>${elegidos < mods.length && !(aprobado() && !isOwner) ? '<button type="button" data-todos>Elegir todos</button>' : ''}</p>
       ${mods.map((m) => `<label class="pmueble${m.incluido ? '' : ' fuera'}">
         <input type="checkbox" data-mod="${esc(m.id)}"${m.incluido ? ' checked' : ''}${aprobado() && !isOwner ? ' disabled' : ''}>
-        <span class="pm-nombre">${esc(m.nombre)}</span><span class="pm-precio">${m.por_confirmar ? 'desde ' : ''}${clp(m.precio)}</span>
+        <span class="pm-nombre">${esc(m.nombre)}</span>${isOwner ? `<span class="pm-precio"><input class="pm-fijo" type="number" min="0" step="1" data-fijo="${esc(m.id)}" value="${Math.round(m.precio)}" aria-label="Valor para el cliente de ${esc(m.nombre)}" title="Valor que verá el cliente: escribe el que quieras (redondear, bajar…)"></span>` : `<span class="pm-precio">${m.por_confirmar ? 'desde ' : ''}${clp(m.precio)}</span>`}
         ${m.por_confirmar ? '<small>Precio por confirmar: falta definir la solución de esta esquina.</small>' : ''}
-        ${isOwner && m.materiales != null ? `<small>Materiales ${clp(m.materiales)} · mano de obra ${clp(m.mano_obra)}</small>` : ''}</label>`).join('')}
+        ${isOwner && m.materiales != null ? `<small>Materiales ${clp(m.materiales)} · mano de obra ${clp(m.mano_obra)}${m.fijado ? ` · calculado ${clp(m.precio_calculado)} <button type="button" class="btn-mini" data-fijo-quitar="${esc(m.id)}">Volver al calculado</button>` : ''}</small>` : ''}</label>`).join('')}
       ${q.extras ? `<div class="pmueble extra"><span></span><span class="pm-nombre">Gastos generales del proyecto</span><span class="pm-precio">${clp(q.extras)}</span><small>Transporte, instalación e insumos: se cobran completos.</small></div>` : ''}
       <p class="pmuebles-nota">${q.parcial ? 'Los muebles tachados no se incluyen y se ocultan del modelo (su precio es el que tienen dentro del proyecto completo). Al cotizar solo algunos, las planchas se compran enteras para ellos, por eso cada uno puede costar un poco más.' : 'Desmarca los muebles que no quieras: desaparecen del modelo y el total se recalcula. Puedes aprobar solo los que elijas.'}</p>`;
   }
@@ -515,6 +516,15 @@ export async function startApp(api, cargador = {}) {
     scene.update(resolved()); // el mueble desmarcado desaparece del modelo
     schedule();
   });
+  // el estudio fija el valor de cada mueble (dueño, 2026-12-29): reemplaza al calculado y el cliente ve solo ese; se guarda en el borrador
+  function fijarPrecio(id, v) {
+    const m = (proyecto.modulos || []).find((x) => x.id === id); if (!m) return;
+    if (v > 0) m.precio_fijo = Math.round(v); else m.precio_fijo = undefined;
+    document.dispatchEvent(new CustomEvent('dm-precio-fijo', { detail: { id, valor: m.precio_fijo || 0, nombre: m.nombre || id } }));
+    quote();
+  }
+  $('#pmuebles').addEventListener('change', (e) => { const i = e.target.closest?.('[data-fijo]'); if (i && isOwner) { e.stopPropagation(); fijarPrecio(i.dataset.fijo, +i.value); } }, true);
+  $('#pmuebles').addEventListener('click', (e) => { const b = e.target.closest?.('[data-fijo-quitar]'); if (b && isOwner) { e.preventDefault(); fijarPrecio(b.dataset.fijoQuitar, 0); } });
   $('#pmuebles').addEventListener('click', (e) => {
     if (!e.target.closest('[data-todos]')) return;
     sel.modulos = []; scene.update(resolved()); schedule();
