@@ -175,7 +175,7 @@ function normalizar(m) {
   // lo que venga con una blanca retirada (proyectos, borradores, respaldos o la elección del cliente) pasa a la Clásica
   if (modelo.frente) modelo.frente = aMelamina(modelo.frente);
   if (m.materiales) m.materiales = sinColoresViejos(m.materiales);
-  if (m.anexo) { const e = modelo.modulos.find((x) => x.id === m.anexo.esq); if (e) { m.anexo.bajo_cubierta = !!e.cubierta && !e.aereo; m.anexo.sin_regrueso = sinterizada(e) && !e.aereo ? regruesoDe(e) : 0; } }
+  if (m.anexo) { const e = modelo.modulos.find((x) => x.id === m.anexo.esq); if (e) { m.alto = e.alto; m.zocalo = e.zocalo; /* la sección va dentro del esquinero: mismo alto y zócalo (si se cambió el del esquinero, la sección lo sigue) */ m.anexo.bajo_cubierta = !!e.cubierta && !e.aereo; m.anexo.sin_regrueso = sinterizada(e) && !e.aereo ? regruesoDe(e) : 0; } }
   if (m.tipo === 'esquinero') { // sus frentes salen de la solución elegida; los tiradores, con el modelo general
     m.columnas = []; if (!(m.tiradores || []).some((t) => t?.esq && tiradorDef(t.modelo))) m.tiradores = [{ id: 'esq', esq: true, modelo: 'barra-128', color: 'negro' }];
     if (m.aereo) { m.cubierta = false; m.zocalo = 0; if (m.solucion && !ORDEN_AEREO.includes(m.solucion)) m.solucion = ''; } // esquinero aéreo: reglas de un aéreo, solo 2a y 2b
