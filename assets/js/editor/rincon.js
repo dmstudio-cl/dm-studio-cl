@@ -41,7 +41,7 @@ export const columnasPuerta = (m, col) => [col + 1, col - 1].filter((j) => admit
 // Columnas que son la puerta de un rincón (van en 1 sola hoja, con bisagras de 180°)
 export function puertasRincon(m) {
   const out = new Set();
-  if (!m || m.tipo !== 'base' || m.anexo) return out;
+  if (!m || m.tipo !== 'base' || (m.anexo && !m.anexo.brazo)) return out;
   (m.columnas || []).forEach((c, col) => { const f = c.frentes?.find(esRincon), j = f && puertaDe(m, col, f); if (j != null) out.add(j); });
   return out;
 }
@@ -83,7 +83,7 @@ const ocultaDe = (largo) => CORREDERAS_OCULTAS.filter((l) => l <= largo + .05).p
 
 // La geometría de cada rincón de un mueble. zT = espesor de la trasera de melamina (0 = cholguán).
 export function rincones(m, zT = 0) {
-  if (!m || m.tipo !== 'base' || m.anexo || !m.columnas?.some((c) => c.frentes?.some(esRincon))) return [];
+  if (!m || m.tipo !== 'base' || (m.anexo && !m.anexo.brazo) || !m.columnas?.some((c) => c.frentes?.some(esRincon))) return [];
   const b = cuerpoDe(m).m, cs = celdas(b), T = tablero(b), W = +b.ancho, H = +b.alto, Z = +b.zocalo || 0, D = +b.profundidad, out = [];
   b.columnas.forEach((c, col) => {
     const f = c.frentes?.find(esRincon); if (!f) return;

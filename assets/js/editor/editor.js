@@ -175,7 +175,7 @@ function normalizar(m) {
   // lo que venga con una blanca retirada (proyectos, borradores, respaldos o la elección del cliente) pasa a la Clásica
   if (modelo.frente) modelo.frente = aMelamina(modelo.frente);
   if (m.materiales) m.materiales = sinColoresViejos(m.materiales);
-  if (m.anexo) { const e = modelo.modulos.find((x) => x.id === m.anexo.esq); if (e) m.anexo.bajo_cubierta = !!e.cubierta && !e.aereo; }
+  if (m.anexo) { const e = modelo.modulos.find((x) => x.id === m.anexo.esq); if (e) { m.anexo.bajo_cubierta = !!e.cubierta && !e.aereo; m.anexo.sin_regrueso = sinterizada(e) && !e.aereo ? regruesoDe(e) : 0; } }
   if (m.tipo === 'esquinero') { // sus frentes salen de la solución elegida; los tiradores, con el modelo general
     m.columnas = []; if (!(m.tiradores || []).some((t) => t?.esq && tiradorDef(t.modelo))) m.tiradores = [{ id: 'esq', esq: true, modelo: 'barra-128', color: 'negro' }];
     if (m.aereo) { m.cubierta = false; m.zocalo = 0; if (m.solucion && !ORDEN_AEREO.includes(m.solucion)) m.solucion = ''; } // esquinero aéreo: reglas de un aéreo, solo 2a y 2b
@@ -3133,9 +3133,15 @@ function reubicarTiradores(muebles, celda = null) {
 // lado de la placa (divisiones, puertas, cajones) se junta en una sola placa fija; placa y puerta quedan de la misma medida.
 function aplicarSetRincon(set, d) {
   const m = modulo(d.m);
-  if (!m || m.tipo !== 'base' || m.anexo || d.col == null) { avisoSets(`«${set.nombre}» va sobre una puerta de un basal recto (no en torres, aéreos, islas ni esquineros).`); return; }
+  if (!m || m.tipo !== 'base' || (m.anexo && !m.anexo.brazo) || d.col == null) { avisoSets(`«${set.nombre}» va sobre una puerta de un basal recto (no en torres, aéreos, islas ni esquineros).`); return; }
+  // Brazo de un esquinero (dueño, 2026-12-29): la placa fija va hacia el rincón del esquinero y la puerta del lado contrario;
+  // un brazo de una sola columna se parte en 2 para poder armarlo
+  const brazo = !!m.anexo?.brazo, haciaRincon = brazo ? ladoRincon(cuerpoDe(m).m) : null;
+  let partido = false;
+  if (brazo && m.columnas.length === 1) { const c0 = celdas(m).find((k) => k.col === 0 && k.fila === 0); if (c0) { cambiar(() => dividirV(m, 0, 0, c0.x)); partido = true; } }
+  if (partido) d = { ...d, col: haciaRincon === 'der' ? 0 : m.columnas.length - 1 };
   const cs = m.columnas, j = d.col, n = cs.length, ancho = (a, b) => cs.slice(a, b).reduce((s, c) => s + +c.ancho, 0);
-  const lados = [['der', ancho(j + 1, n)], ['izq', ancho(0, j)]].filter(([, w]) => w > .5).map(([lado, w]) => ({ lado, w, mitad: (w + +cs[j].ancho) / 2 }));
+  const lados = [['der', ancho(j + 1, n)], ['izq', ancho(0, j)]].filter(([lado, w]) => w > .5 && (!brazo || lado === haciaRincon)).map(([lado, w]) => ({ lado, w, mitad: (w + +cs[j].ancho) / 2 }));
   if (!lados.length) { avisoSets('La placa fija va entre la puerta y el rincón: esta sección está en el extremo y no hay mueble hacia ese lado. Ponla sobre una puerta que tenga otra sección al lado.'); return; }
   const buenos = lados.filter((o) => o.mitad >= PLACA_MIN && o.mitad <= PUERTA_MAX - .2);
   if (!buenos.length) { avisoSets(`Placa y puerta quedan iguales y juntas suman ${cm(lados[0].w + +cs[j].ancho)} cm: cada una debe medir entre ${PLACA_MIN} y ${PUERTA_MAX} cm. Cambia el ancho del mueble o prueba en otra sección.`); return; }

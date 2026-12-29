@@ -99,7 +99,8 @@ export const regruesoDe = (m) => Math.max(REGRUESO_MIN, +m?.cubierta_regrueso ||
 export const respaldoAlto = (m) => Math.max(RESPALDO_MIN, +m?.cubierta_respaldo_alto || RESPALDO_STD);
 // cuánto bajan los frentes del borde superior: 7 cm bajo una cubierta común, 1 cm sin cubierta; con sinterizado, lo que sobresale
 // la tira (regrueso − 3 cm de cubierta) más 1 cm de aire
-export const arribaFrentes = (m, anexo) => (m?.cubierta || anexo?.bajo_cubierta ? (sinterizada(m) ? Math.round((regruesoDe(m) - CT_SIN + LUZ_PUERTA_CUB) * 10) / 10 : 7) : 1);
+// Una sección dentro de un esquinero con sinterizado trae `anexo.sin_regrueso` (el regrueso del esquinero): sus frentes suben igual que los del esquinero
+export const arribaFrentes = (m, anexo) => (m?.cubierta || anexo?.bajo_cubierta ? (sinterizada(m) ? Math.round((regruesoDe(m) - CT_SIN + LUZ_PUERTA_CUB) * 10) / 10 : +anexo?.sin_regrueso > 0 ? Math.round((+anexo.sin_regrueso - CT_SIN + LUZ_PUERTA_CUB) * 10) / 10 : 7) : 1);
 export const OVER = 6;    // vuelo frontal de la cubierta desde la cara de las puertas (regla del estudio: cubierta = cuerpo + 7,8 cm)
 export const CHOLGUAN = .3; // trasera de cholguán (3 mm), dentro de la profundidad del módulo
 

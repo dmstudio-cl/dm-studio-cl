@@ -80,7 +80,8 @@ function medidasSugeridasSin(m, sol) {
 // Vuelos de la cubierta del esquinero (dueño, 2026-11-29): cuánto sale del frente de cada lado (6 cm por defecto) y de la
 // punta de cada lado (0; solo si ahí no hay otro mueble pegado: unión de compartimentos, basal vecino o sección). Por
 // atrás, cada lado puede salir hacia su muro (0 por defecto; dueño, 2026-12-11)
-export const puntaLibre = (m, l) => !(m?.union?.lado === l || m?.[`vecino_${l}`] || (+m?.[`anexo_${l}`] && !m?.[`brazo_${l}`]));
+// (una sección propia del esquinero no cuenta: va dentro del mismo cuerpo y la cubierta pasa por encima; dueño, 2026-12-29)
+export const puntaLibre = (m, l) => !(m?.union?.lado === l || m?.[`vecino_${l}`]);
 export function vuelosEsquinero(m) {
   const v = (k, def) => (m?.[k] != null && m[k] !== '' ? Math.max(0, +m[k] || 0) : def);
   return { a: v('vuelo_a', VUELO), b: v('vuelo_b', VUELO), finA: puntaLibre(m, 'a') ? v('vuelo_fin_a', 0) : 0, finB: puntaLibre(m, 'b') ? v('vuelo_fin_b', 0) : 0, atrasA: v('vuelo_atras_a', 0), atrasB: v('vuelo_atras_b', 0) };

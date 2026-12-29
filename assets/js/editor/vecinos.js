@@ -1,7 +1,7 @@
 // Vecinos del esquinero (dueño, 2026-11-24/26): pegar los basales agrupados a los laterales del esquinero y reacomodar
 // la cocina al cambiar el tipo de esquina. Lo usan el editor (al elegir el tipo), la publicación (una variante por tipo
 // para el portal) y la elección del cliente (el editor la aplica sola). Funciones puras sobre el modelo que reciben.
-import { girar, nuevoModulo, uid, cuerpoDe, celdas, apoyaRincon, ladoRincon, divisionesH, tablero, tiradorDef, esAbatible, MAX_HOJA_BRAZO } from './modelo.js';
+import { girar, nuevoModulo, uid, cuerpoDe, celdas, apoyaRincon, ladoRincon, divisionesH, tablero, tiradorDef, esAbatible, MAX_HOJA_BRAZO, sinterizada, regruesoDe } from './modelo.js';
 import { geoEsquinero, medidasSugeridas, ORDEN_SOLUCIONES, ORDEN_AEREO, solucionesQueCalzan, frentesEsquinero, luzRincon, PUERTA_DESDE } from './esquinero.js';
 import { frentesFinales, frenteDe, esSub, reindexar } from './secciones.js';
 
@@ -24,7 +24,7 @@ export function pegarAlEsquinero(mods) {
   delete e.vecino_a; delete e.vecino_b;
   for (const b of mods) {
     if (b.anexo?.esq === e.id) { // anexo (basal absorbido): va dentro del esquinero, en el extremo de su lado
-      const wx = +b.ancho; b.zocalo = e.zocalo; b.alto = e.alto; b.anexo.bajo_cubierta = !!e.cubierta && !e.aereo;
+      const wx = +b.ancho; b.zocalo = e.zocalo; b.alto = e.alto; b.anexo.bajo_cubierta = !!e.cubierta && !e.aereo; b.anexo.sin_regrueso = sinterizada(e) && !e.aereo ? regruesoDe(e) : 0;
       const cu = cuerpoDe(e), Wc = +cu.m.ancho, Lc = +cu.m.profundidad, en = (lx, lz) => mundo(lx + cu.dx, lz + cu.dz); // las secciones van en el cuerpo: corridas por las placas
       if (b.anexo.lado === 'a') { b.rotacion = r; [b.x, b.z] = en(izq ? Wc - wx : 0, 0); }
       else { b.rotacion = (r + (izq ? 90 : 270)) % 360; [b.x, b.z] = izq ? en(0, Lc) : en(Wc, Lc - wx); }
@@ -261,7 +261,7 @@ export function sincronizarBrazo(modelo, e, ax) {
   // espacio del rincón: lo que sale el tirador de la otra puerta + 1 cm (en el space corner el vecino va en el mismo plano)
   const tir = tiradorDef((e.tiradores || []).find((t) => t?.esq)?.modelo), sale = tir ? Math.max(...tir.piezas.map((p) => (+p.z || 0) + (+p.d || 0) / 2)) : 0;
   ax.anexo.franja = e.solucion === '3' ? 0 : r1(sale + 1); ax.anexo.rincon = e.solucion === '3' ? .3 : r1(luzRincon(g));
-  ax.anexo.bajo_cubierta = !!e.cubierta;
+  ax.anexo.bajo_cubierta = !!e.cubierta; ax.anexo.sin_regrueso = sinterizada(e) && !e.aereo ? regruesoDe(e) : 0;
   // lo que queda abierto al rincón (ahí pueden ir las repisas del esquinero): el tramo abierto más alto
   const b = cuerpoDe(ax).m, Z = +b.zocalo || 0, H = +b.alto, T = tablero(b), der = ladoRincon(b) === 'der', hs = divisionesH(ax);
   const filas = celdas(ax).filter((c) => (der ? c.x1 > +b.ancho - .05 : c.x0 < .05) && !apoyaRincon(b, frenteDe(b, c.col, c.fila))).sort((p, q) => p.y0 - q.y0), tramos = [];
