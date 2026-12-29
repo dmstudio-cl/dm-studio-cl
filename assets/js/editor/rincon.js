@@ -98,12 +98,12 @@ export function rincones(m, zT = 0) {
       const dentro = (x, hacia) => (x < .05 ? T : x > W - .05 ? W - T : x + hacia * T / 2), i0 = dentro(Q.x0, 1), i1 = dentro(Q.x1, -1), mid = (i0 + i1) / 2;
       const esc = s > 0 ? [i0, mid] : [mid, i1], pue = s > 0 ? [mid, i1] : [i0, mid], y0 = Z + T, Pk = D - (zT || .3);
       if ((f.bisagra || 'izquierda') !== lado) return mal(`La puerta es de 1 hoja y abre desde el lado contrario a la división (bisagra ${lado}).`, true);
-      if (Q.w > PUERTA_MAX + .35) return mal(`La puerta del rincón es de 1 hoja: hasta ${PUERTA_MAX} cm (mide ${cm(Q.w)}).`);
+      const avisosD = Q.w > PUERTA_MAX + .35 ? ['ancha'] : []; // más de 60 cm: se deja pero se advierte (dueño, 2026-12-29)
       const puestos = (b.tiradores || []).map(saliente), tir = puestos.length ? Math.max(...puestos) : TIRADOR_PREVISTO;
       if (!f.rincon.repisas || !f.rincon.lateral) return mal('Con división solo van los carros en L.');
       const g = geoLateral(f.rincon, { T, esc, pue, y0, y1: H - SOPORTE, Pk, tir, minCajon: 15 }); // con división, cada mitad de una puerta de 60 da cajones de ~18 cm
       if (g.error) return mal(g.error);
-      out.push({ col, puerta: col, s, T, esc, pue, y0, z0: zT, z1: D, placa: 0, anchoPuerta: Q.w, tirador: r1(tir), modo: 'lateral', division: true, ...g, avisos: [], pares: 3 + g.atras.n });
+      out.push({ col, puerta: col, s, T, esc, pue, y0, z0: zT, z1: D, placa: 0, anchoPuerta: Q.w, tirador: r1(tir), modo: 'lateral', division: true, ...g, avisos: avisosD, pares: 3 + g.atras.n });
       return;
     }
     if (c.frentes.length !== 1) return mal('La placa fija debe ocupar todo el alto de su columna.');
@@ -117,14 +117,16 @@ export function rincones(m, zT = 0) {
     const n = +(f.rincon.repisas || f.rincon.cajones) === 3 ? 3 : 2, y0 = Z + T, y1 = H - SOPORTE, Pk = D - (zT || .3);
     const fp = b.columnas[j].frentes[0], lado = s > 0 ? 'derecha' : 'izquierda'; // la bisagra, al lado contrario de la esquina
     if (fp.tipo !== 'puerta' || (fp.bisagra || 'izquierda') !== lado) return mal(`La puerta del rincón es de 1 hoja y abre desde el lado contrario de la esquina (bisagra ${lado}).`, true);
-    if (Q.w > PUERTA_MAX + .35) return mal(`La puerta del rincón es de 1 hoja: hasta ${PUERTA_MAX} cm (mide ${cm(Q.w)}).`);
+    const ancha = Q.w > PUERTA_MAX + .35; // más de 60 cm: se deja pero se advierte (dueño, 2026-12-29)
     const puestos = (b.tiradores || []).filter((t) => t.col !== col).map(saliente), tir = puestos.length ? Math.max(...puestos) : TIRADOR_PREVISTO;
     if (f.rincon.repisas && f.rincon.lateral) {
       const g = geoLateral(f.rincon, { T, esc, pue, y0, y1, Pk, tir });
       if (P.w < PLACA_MIN - .05) return mal(`La placa mide ${cm(P.w)} cm: el mínimo es ${PLACA_MIN}.`);
       if (g.error) return mal(g.error);
       const resta3 = (i) => (i > 0 ? LUZ / 2 : 0) + (i < b.columnas.length - 1 ? LUZ / 2 : 0), avisos = [];
-      if (Math.abs((P.w - resta3(col)) - (Q.w - resta3(j))) > .45) avisos.push('desigual');
+      // los carros los define la puerta de donde salen, no la placa: la placa puede medir lo que sea mientras detrás quepa el carro de atrás
+      if (ancha) avisos.push('ancha');
+      if (g.hueco - .5 < g.atras.ancho) avisos.push('placaCorta');
       out.push({ col, puerta: j, s, T, esc, pue, y0, z0: zT, z1: D, placa: P.w, anchoPuerta: Q.w, tirador: r1(tir), modo: 'lateral', ...g, avisos, pares: 3 + g.atras.n });
       return;
     }
@@ -182,13 +184,13 @@ function geoLateral(o, { T, esc, pue, y0, y1: tope, Pk, tir, minCajon = 20 }) {
   if (alto / Math.max(nF, nA) < borde + 2) return { error: `No hay alto para ${Math.max(nF, nA)} niveles con bandejas de ${cm(borde)} cm: quedan ${cm(alto / Math.max(nF, nA))} cm por nivel. Baja las bandejas, el espacio de arriba o la cantidad.` };
   const hueco = esc[1] - esc[0], abertura = pue[1] - pue[0];
   const viaje = Math.floor(Math.min(L, abertura - HOLGURA - T - 1) * 10) / 10; // el costado de la L termina 1 cm antes de la división
-  const w = Math.floor(Math.min(viaje, hueco - .5) * 10) / 10; // ancho de la U
+  const w = Math.floor(viaje * 10) / 10; // ancho de la U: lo define la puerta de donde salen los carros, no la placa (dueño, 2026-12-29)
   const frente = { n: nF, ancho: r1(abertura - 2 * HOLGURA - T), fondo: Math.floor((L - RETIRO - 2 * T - tir - aire) * 2 + 1e-6) / 2, alto: r1(alto) };
   const atras = { n: nA, ancho: w, fondo: r1(Pk - 2 * HOLGURA), alto: r1(alto), cajon: { ancho: r1(w - 2 * T - 2 * HOLGURA), fondo: L } };
   if (frente.fondo < 20) return { error: `Las bandejas de adelante quedarían de ${cm(frente.fondo)} cm de fondo: usa correderas más largas.` };
   if (frente.ancho < 20 || atras.cajon.ancho < minCajon) return { error: `Quedarían de ${cm(Math.min(frente.ancho, atras.cajon.ancho))} cm de ancho: el mínimo es ${frente.ancho < 20 ? 20 : minCajon}.` };
   const abajo = CORREDERAS_LATERAL.find((l) => l >= viaje - .5) || L; // la más corta que da el recorrido
-  return { n: nA, y1, yb, borde, arriba, aire, corr: L, abajo, viaje, libre: r1(hueco - w), frente, atras };
+  return { n: nA, y1, yb, borde, arriba, aire, corr: L, abajo, viaje, libre: Math.max(0, r1(hueco - w)), hueco: r1(hueco), frente, atras };
 }
 
 // Deja la placa y su puerta con la misma medida. Con «ancho», cada una pasa a medir eso y otra columna absorbe.
@@ -211,7 +213,6 @@ export function igualarRincon(m, col, ancho = null) {
     cols[otra].ancho = Math.round(queda * 1000) / 1000; suma = nueva;
   }
   const wp = (suma + rp - rq) / 2;
-  if (suma - wp > PUERTA_MAX + .35) return `La puerta del rincón es de 1 hoja: hasta ${PUERTA_MAX} cm (quedaría de ${cm(suma - wp)}).`;
   cols[col].ancho = Math.round(wp * 1000) / 1000; cols[j].ancho = Math.round((suma - wp) * 1000) / 1000;
   const p = cols[j].frentes[0]; p.tipo = 'puerta'; delete p.hojas; p.bisagra = j > col ? 'derecha' : 'izquierda';
   m.puertas_manual = true;
