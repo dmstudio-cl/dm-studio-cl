@@ -3656,7 +3656,8 @@ function props() {
         ${num('a.frente', 'Al canto (frente)', a.frente)}${num('a.atras', 'A la pared (fondo)', r1(a.z0))}`}
         ${def.cubas ? opciones('a.lado', 'Escurridor', a.lado || 'derecha', { derecha: 'A la derecha', izquierda: 'A la izquierda' }, 'ancho2') : ''}
         ${def.cubas ? opciones('a.montaje', 'Montaje (sacado en la cubierta)', a.montaje || 'sobrepuesto', { sobrepuesto: 'Sobrepuesto', bajo: 'Bajo cubierta (pulido)' }, 'ancho2') : ''}
-        ${def.cubas ? (() => { const c0 = caladosLavaplatos(a, def)[0]; return `${num('a.calado_ancho', 'Calado: ancho por cuba', c0.ancho)}${num('a.calado_fondo', 'Calado: fondo', c0.fondo)}`; })() : ''}
+        ${def.cubas ? opciones('a.cuba_unica', 'Cuba', a.cuba_unica ? 'si' : 'no', { no: 'Según el modelo (con escurridor)', si: 'Una sola, de todo el largo' }, 'ancho2') : ''}
+        ${def.cubas ? (() => { const c0 = caladosLavaplatos(a, def)[0]; return `${num('a.calado_ancho', 'Calado: ancho por cuba', c0.ancho)}${num('a.calado_fondo', 'Calado: fondo', c0.fondo)}${num('a.calado_atras', 'Pestaña atrás', c0.z0)}${num('a.calado_frente', 'Pestaña adelante', r1((+a.fondo || def.fondo) - c0.z1))}`; })() : ''}
       </div>
       <div class="ed-botones">${esq ? '' : '<button data-a="centrar-art">Centrar en el mueble</button>'}<button data-a="borrar-art" class="peligro">Eliminar</button></div>
       <p class="ed-ayuda">Arrástralo en Planta (o hacia los lados en Frente): se mueve libre por las cubiertas y puede quedar sobre la unión de dos muebles si la cubierta sigue. Donde no hay cubierta no se deja. Las flechas lo mueven (Mayús: 10 cm).</p></div>`;
@@ -4566,7 +4567,7 @@ function alCambiarPanel(e) {
   if (s.tipo === 'artefacto') {
     cambiarArtefacto((a, m, { W, Dc }) => {
       const v0 = artefactosDe(m).find((x) => x.id === a.id);
-      if (k === 'a.tipo' && ARTEFACTOS[v]) { a.tipo = v; delete a.calado_ancho; delete a.calado_fondo; a.ancho = Math.min(ARTEFACTOS[v].ancho, W); a.fondo = Math.min(ARTEFACTOS[v].fondo, Dc - 2); if (ARTEFACTOS[v].cubas && !a.lado) a.lado = 'derecha'; }
+      if (k === 'a.tipo' && ARTEFACTOS[v]) { a.tipo = v; delete a.calado_ancho; delete a.calado_fondo; delete a.calado_atras; delete a.calado_frente; delete a.cuba_unica; a.ancho = Math.min(ARTEFACTOS[v].ancho, W); a.fondo = Math.min(ARTEFACTOS[v].fondo, Dc - 2); if (ARTEFACTOS[v].cubas && !a.lado) a.lado = 'derecha'; }
       if (k === 'a.ancho' && v > 0) a.ancho = v;
       if (k === 'a.fondo' && v > 0) a.fondo = v;
       if (k === 'a.desde' && v >= 0) a.desde = v;
@@ -4577,6 +4578,9 @@ function alCambiarPanel(e) {
       if (k === 'a.montaje') a.montaje = v;
       if (k === 'a.calado_ancho' && v > 0) a.calado_ancho = v;
       if (k === 'a.calado_fondo' && v > 0) a.calado_fondo = v;
+      if (k === 'a.cuba_unica') { if (v === 'si') a.cuba_unica = true; else delete a.cuba_unica; delete a.calado_ancho; delete a.calado_fondo; delete a.calado_atras; delete a.calado_frente; }
+      if (k === 'a.calado_atras' && v >= 0) { a.calado_atras = v; delete a.calado_fondo; }
+      if (k === 'a.calado_frente' && v >= 0) { a.calado_frente = v; delete a.calado_fondo; }
     });
     return;
   }

@@ -51,6 +51,7 @@ export const escurridorDe = (k) => { const [a, b] = acabado(k).esc; return `repe
 
 // Cubas y escurridor del lavaplatos, en cm desde su borde izquierdo: [{ x0, x1, tipo: 'cuba'|'escurridor' }]
 export function partesLavaplatos(a, def) {
+  if (a.cuba_unica && def.cubas) return [{ x0: 1, x1: (+a.ancho || def.ancho) - 1, tipo: 'cuba' }]; // una sola cuba de todo el largo, sin escurridor (dueño, 2026-12-29)
   const borde = 4, util = a.ancho - 2 * borde;
   const nc = def.cubas || 1;
   let cuba = Math.min(40, (util - (nc - 1) * 3) / nc);
@@ -70,9 +71,12 @@ export function partesLavaplatos(a, def) {
 export function caladosLavaplatos(a, def) {
   if (!def?.cubas) return [];
   const fz = (+a.fondo || def.fondo) - 10, Z = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
-  const fondo = Z(+a.calado_fondo > 0 ? +a.calado_fondo : fz - 2, 5, fz);
+  // con cuba única (o si se piden las pestañas) el calado se mide desde el borde: pestaña de atrás (7 de partida) y de adelante (2)
+  const pest = a.cuba_unica || +a.calado_atras > 0 || +a.calado_frente > 0, F = +a.fondo || def.fondo;
+  const atras = Z(+a.calado_atras > 0 ? +a.calado_atras : 7, 0, F - 10), frente = Z(+a.calado_frente > 0 ? +a.calado_frente : 2, 0, F - atras - 5);
+  const fondo = pest ? Z(+a.calado_fondo > 0 ? +a.calado_fondo : F - atras - frente, 5, F - atras) : Z(+a.calado_fondo > 0 ? +a.calado_fondo : fz - 2, 5, fz);
   return partesLavaplatos({ ...a, ancho: +a.ancho || def.ancho }, def).filter((p) => p.tipo === 'cuba').map((p) => {
-    const w = p.x1 - p.x0, ancho = Z(+a.calado_ancho > 0 ? +a.calado_ancho : w - 2, 5, w), cx = (p.x0 + p.x1) / 2, z0 = 4 + (fz - fondo) / 2;
+    const w = p.x1 - p.x0, ancho = Z(+a.calado_ancho > 0 ? +a.calado_ancho : w - 2, 5, w), cx = (p.x0 + p.x1) / 2, z0 = pest ? atras : 4 + (fz - fondo) / 2;
     return { x0: cx - ancho / 2, x1: cx + ancho / 2, z0, z1: z0 + fondo, ancho, fondo };
   });
 }

@@ -1724,8 +1724,9 @@ function dibujarArtefacto(G, a, y, ref, M) {
   const ac = acabado(M.lavaplatos);
   G.box({ w: a.ancho, h: .3, d: a.fondo, x: cx, y: y + .15, z: cz, tex: { bg: ac.base }, ref, caras }); // reborde
   const fz = a.fondo - 10; // cubas y escurridor: dejan 4 cm atrás (llave) y 6 adelante
+  const cal0 = caladosLavaplatos(a, def)[0], unica = a.cuba_unica && cal0; // la cuba única llena su calado (pestañas de 7 atrás y 2 adelante)
   for (const p of partesLavaplatos(a, def)) {
-    G.box({ w: p.x1 - p.x0, h: .1, d: fz, x: a.x0 + (p.x0 + p.x1) / 2, y: y + .35, z: a.z0 + 4 + fz / 2, tex: { bg: p.tipo === 'cuba' ? cubaDe(M.lavaplatos) : escurridorDe(M.lavaplatos) }, ref, caras: ['top'] });
+    G.box({ w: p.x1 - p.x0, h: .1, d: unica && p.tipo === 'cuba' ? cal0.fondo : fz, x: a.x0 + (p.x0 + p.x1) / 2, y: y + .35, z: a.z0 + (unica && p.tipo === 'cuba' ? cal0.z0 + cal0.fondo / 2 : 4 + fz / 2), tex: { bg: p.tipo === 'cuba' ? cubaDe(M.lavaplatos) : escurridorDe(M.lavaplatos) }, ref, caras: ['top'] });
   }
   // cubeta que baja por el calado de la cubierta hacia el mueble (la cubierta tiene 3 cm; la cuba llega a 18 cm bajo su cara)
   for (const c of caladosLavaplatos(a, def)) {

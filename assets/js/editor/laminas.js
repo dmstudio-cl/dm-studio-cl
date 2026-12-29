@@ -312,6 +312,9 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
           + circ(x, y, r, c?.color || '#cfc9bc', 'none', 0) + (fotos.get(c) ? `<image href="${fotos.get(c)}" x="${n(x - r)}" y="${n(y - r)}" width="${r * 2}" height="${r * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id}c)"/>` : '') + circ(x, y, r, `url(#${id}g)`, TINTA, .15);
       };
       const datosColor = (c) => [c?.codigo, c?.terminacion].filter(Boolean).join(' · ');
+      // piedra sinterizada (dueño, 2026-12-29): lleva tira frontal de 4 cm (regrueso) y respaldo de 6 cm junto al muro; sus largos salen de la hoja
+      const TIRA = 4, RESPALDO = 6, sinter = (c) => /sinteriz/i.test(material(c)?.nombre || '');
+      const tirasDe = (p) => { if (!sinter(p.color.color)) return null; const l = Math.round(p.lados.reduce((t, q) => t + q.largo, 0) * 10) / 10; return { tira: l, respaldo: l }; };
 
       // Colores a cotizar por categoría (dueño, 2026-12-14): cada material (granito, mármol…) es una fila con sus colores, en el
       // lado derecho; el estudio agrega categorías («+ Agregar categoría») y colores dentro de cada una (la esfera «+»)
@@ -334,11 +337,12 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
       s += rotulo(x0, 30, 'PIEZAS') + ln(x0, 33, X1, 33, .4);
       let y = 39;
       const avisos = cortes.filter((x) => x.aviso).slice(0, 3), rinc = cortes.filter((c) => c.tipo === 'rincon' && !c.fusionado);
-      const libre = yCol - 9 - y - avisos.length * 3.4 - (rinc.length ? 5 : 0), paso = libre >= piezas.length * 8.4 ? 8.4 : 4.4;
+      const libre = yCol - 9 - y - avisos.length * 3.4 - (rinc.length ? 5 : 0), paso = libre >= piezas.length * 10.2 ? 10.2 : libre >= piezas.length * 8.4 ? 8.4 : 4.4;
       const enLista = piezas.slice(0, Math.max(1, Math.floor(libre / paso)));
       for (const p of enLista) {
         s += txt(x0, y, p.nombre, 2.6, { peso: 700 }) + txt(x0 + 9, y, `${p.medida} cm${p.enL ? ' (en L)' : ''}`, 2.4, { mono: true });
         if (paso > 5) s += txt(x0 + 9, y + 3.6, String(p.color.color?.nombre || 'Color por elegir'), 2.2, { color: GRIS });
+        const tr = tirasDe(p); if (tr && paso > 5) s += txt(x0 + 9, y + 6.6, `tira ${TIRA} × ${cm(tr.tira)} · respaldo ${RESPALDO} × ${cm(tr.respaldo)}`, 2, { color: GRIS, mono: true });
         y += paso;
       }
       if (enLista.length < piezas.length) { s += txt(x0, y, `+ ${piezas.length - enLista.length} piezas más (ver pieza por pieza)`, 2.1, { color: GRIS }); y += 3.6; }
@@ -434,6 +438,7 @@ export async function laminasHTML(modelo, { titulo = 'Proyecto', version = '', c
           const dato = (t, color = TINTA) => { s += txt(x, y, t, 2.3, { color }); y += 3.8; };
           dato(f.p.enL ? `Medida total: ${cm(f.w)} × ${cm(f.h)} cm (en L)` : `Medida: ${f.p.medida} cm`);
           dato(`Calados: ${f.huecos.length || 'ninguno'}`);
+          { const tr = tirasDe(f.p); if (tr && !partes.some((q) => q.sin || q.respaldo)) { dato(`Tira frontal de ${TIRA} cm × ${cm(tr.tira)} cm (inglete a 45°)`); dato(`Respaldo de ${RESPALDO} cm × ${cm(tr.respaldo)} cm junto al muro`); } }
           if (partes.some((q) => q.sin)) dato(`Sinterizado: regrueso de ${cm(Math.max(...partes.filter((q) => q.sin).map((q) => q.sin)))} cm, inglete a 45°; terciado de 15 mm con 12 mm menos de fondo`);
           if (partes.some((q) => q.respaldo)) dato(`Lleva respaldo de ${cm(Math.max(...partes.filter((q) => q.respaldo).map((q) => q.resp_alto || 10)))} cm junto al muro`);
           for (const c of cortes.filter((c) => !c.fusionado && c.entre.includes(f.p.nombre))) dato(`Corte ${c.grados}° contra ${c.entre.find((q) => q !== f.p.nombre) || ''}`, ROJO);
