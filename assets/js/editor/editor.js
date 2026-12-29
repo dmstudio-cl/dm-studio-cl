@@ -4105,6 +4105,7 @@ function panelEsquinero(m) {
     ${g.aereo || !m.cubierta ? '' : `<label class="ed-check"><input type="checkbox" data-k="cubierta_sinterizada"${m.cubierta_sinterizada ? ' checked' : ''}> Cubierta de sinterizado (terciado 15 mm + pegamento + sinterizado 12 mm = ${CT_SIN} cm)</label>
     ${sinterizada(m) ? `<div class="ed-campos">${num('cubierta_regrueso', `Regrueso (mín. ${REGRUESO_MIN})`, regruesoDe(m), { min: REGRUESO_MIN, step: .5 })}</div><p class="ed-ayuda">Tira frontal de sinterizado unida a 45° con la cubierta, en los frentes de la L: al terciado se le descuentan 12 mm de fondo. Las puertas y cajones de arriba bajan ${arribaFrentes(m)} cm del borde del mueble para dejar 1 cm de aire bajo la tira.</p>` : ''}`}
     ${g.aereo || !m.cubierta ? '' : `<label class="ed-check"><input type="checkbox" data-k="cubierta_respaldo"${m.cubierta_respaldo ? ' checked' : ''}> Lleva respaldo (tira contra cada muro de la L; se ve en el 3D y va en la hoja de corte)</label>
+    ${m.cubierta_respaldo ? `<div class="ed-botones"><label class="ed-check"><input type="checkbox" data-k="resp_lado.a"${m.cubierta_respaldo_sin?.a ? '' : ' checked'}> Tira del lado 1</label><label class="ed-check"><input type="checkbox" data-k="resp_lado.b"${m.cubierta_respaldo_sin?.b ? '' : ' checked'}> Tira del lado 2</label></div>` : ''}
     ${m.cubierta_respaldo ? `<div class="ed-campos">${num('cubierta_respaldo_alto', `Alto del respaldo (mín. ${RESPALDO_MIN})`, respaldoAlto(m), { min: RESPALDO_MIN, step: .5 })}</div><p class="ed-ayuda">Si el muro sigue con otro mueble que también lleva respaldo, van en una sola tira.</p>` : ''}`}
     ${bloqueAbrir(m)}
     ${g.sol ? (v34?.id === m.id
@@ -4453,6 +4454,7 @@ function alCambiarPanel(e) {
   if (s.tipo === 'cubierta' && k === 'cubierta_sinterizada') { cambiar(() => { const m = modulo(s.m); m.cubierta_sinterizada = !!v; if (v && !(+m.cubierta_regrueso >= REGRUESO_MIN)) m.cubierta_regrueso = REGRUESO_MIN; }); return; }
   if (s.tipo === 'cubierta' && k === 'cubierta_regrueso') { cambiar(() => { modulo(s.m).cubierta_regrueso = Math.max(REGRUESO_MIN, Math.min(30, +v || REGRUESO_MIN)); }); return; }
   if (s.tipo === 'cubierta' && k === 'cubierta_respaldo_alto') { cambiar(() => { modulo(s.m).cubierta_respaldo_alto = Math.max(RESPALDO_MIN, Math.min(PLANCHA_SIN.ancho, +v || RESPALDO_STD)); }); return; }
+  if ((s.tipo === 'cubierta' || s.tipo === 'modulo') && k.startsWith('resp_lado.')) { cambiar(() => { const m = modulo(s.m), l = k.slice(10); const q = { ...(m.cubierta_respaldo_sin || {}), [l]: !v }; if (!q.a && !q.b) delete m.cubierta_respaldo_sin; else m.cubierta_respaldo_sin = q; }); return; }
   if (s.tipo === 'cubierta' && k === 'cubierta_respaldo') { cambiar(() => { modulo(s.m).cubierta_respaldo = !!v; }); return; }
   if ((s.tipo === 'cubierta' || s.tipo === 'modulo') && k.startsWith('reborde.')) {
     cambiar(() => { const m = modulo(s.m), l = k.slice(8), n = +v || 0; m.cubierta_reborde = { ...(m.cubierta_reborde || {}), [l]: n <= 0 ? 0 : Math.max(REBORDE_MIN, Math.min(30, n)) }; if (!Object.values(m.cubierta_reborde).some((x) => x > 0)) delete m.cubierta_reborde; });
