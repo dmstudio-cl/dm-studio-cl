@@ -8,7 +8,7 @@ import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos,
 import { gastosQueFaltan } from '../editor/insumos.js';
 import { cantosPorColor } from '../editor/despiece.js';
 import { laminasHTML } from '../editor/laminas.js';
-import { cortesCubierta, svgPiezas, centroDe, esquinas, slugCub, fusionarPiezas, separarPieza, moverCorte, agregarCorte, quitarCorteManual, lineasCortes } from '../editor/cubierta-cortes.js';
+import { cortesCubierta, svgPiezas, centroDe, esquinas, slugCub, fusionarPiezas, separarPieza, moverCorte, agregarCorte, quitarCorteManual, lineasCortes, recortarExtremo } from '../editor/cubierta-cortes.js';
 import { muros, espacioPortal } from '../editor/modelo.js';
 import { uid } from '../editor/modelo.js';
 import { aplicarRepisas } from '../editor/repisas.js';
@@ -283,15 +283,18 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     });
     doc.addEventListener('dblclick', (e) => {
       const g = e.target.closest('.lam-cota-t'); if (!g || ocupado || !g.dataset.info) return;
-      const info = JSON.parse(g.dataset.info), v = w.prompt(`Largo de ${info.p} (cm). Se mueve el corte de uno de sus extremos:`, String(info.largo).replace('.', ','));
-      if (v != null) cambiarLargo(info, parseFloat(String(v).replace(',', '.')));
+      const info = JSON.parse(g.dataset.info), v = w.prompt(`Largo de ${info.p} (cm). Se mueve el corte vecino, o el extremo que pisa a otra pieza (Mayús + doble clic: el inicio):`, String(info.largo).replace('.', ','));
+      if (v != null) cambiarLargo(info, parseFloat(String(v).replace(',', '.')), e.shiftKey ? true : null);
     });
     // doble clic en el número de un largo: pide la medida y mueve el corte del extremo (el del final; si no hay, el del inicio)
-    function cambiarLargo(info, nuevo) {
+    function cambiarLargo(info, nuevo, porInicio = null) {
       if (!(nuevo > 0)) { decir('Escribe un largo en cm.'); return; }
       const { d, op } = datos(), mismos = cortesCubierta(modelo, d, op).cortes.filter((c) => !c.fusionado && c.movible && c.rot === info.rot && Math.abs(c.v - info.v) < .6);
       const alFin = mismos.find((c) => Math.abs(c.s - info.s1) < .6), c = alFin || mismos.find((c2) => Math.abs(c2.s - info.s0) < .6);
-      if (!c) { decir(`El largo de ${info.p} termina en el borde del mueble o en un corte que fija la geometría: cambia el mueble en el editor, o agrega un corte con «+ Corte».`); return; }
+      if (!c) { // sin corte que mover: se acorta la pieza por el extremo que pisa a otra
+        const r = recortarExtremo(modelo, d, info, nuevo, op, porInicio); if (r.error) { decir(r.error); return; }
+        guardarCortes(r.cortes, `${info.p} ahora mide ${nuevo} cm (se movió el ${r.extremo}). Se guardó en el borrador.`); return;
+      }
       const r = moverCorte(modelo, d, c.id, (alFin ? info.s0 + nuevo : info.s1 - nuevo) - c.ini, op);
       if (r.error) { decir(r.error); return; }
       guardarCortes(r.cortes, `${info.p} ahora mide ${nuevo} cm (se movió el corte del ${alFin ? 'final' : 'inicio'}). Se guardó en el borrador.`);

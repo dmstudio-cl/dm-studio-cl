@@ -71,7 +71,13 @@ export function cortesCubierta(modelo, d, { cfg = null, seleccion = null, fusion
   const huecos = new Map(modelo.modulos.map((m) => [m.id, caladosEnPlano(m)]));
   (d.cubiertas || []).forEach((t) => {
     if (!t.geo || !t.partes?.length) return;
-    const partes = [...t.partes].sort((a, b) => a.s0 - b.s0), { rot, v } = t.geo;
+    const { rot, v } = t.geo, rec = modelo.cubierta_cortes?.recortes?.[`ext:${t.partes[0].m}:${rot}:${v}`]; // extremo recortado a mano (dueño, 2026-12-29)
+    let partes = [...t.partes].sort((a, b) => a.s0 - b.s0).map((p) => ({ ...p }));
+    if (rec) { // el largo de la cubierta lo decide el estudio, no el mueble: se acorta o se alarga por cualquiera de sus extremos
+      partes = partes.filter((p) => p.s1 > +rec.a + .5 && p.s0 < +rec.b - .5);
+      if (partes.length) { partes[0].s0 = +rec.a; partes[partes.length - 1].s1 = +rec.b; }
+    }
+    if (!partes.length) return;
     // tramos del mismo color: entre 2 colores el corte es obligado
     const tramos = [];
     for (const p of partes) {
@@ -295,7 +301,7 @@ export function svgPiezas(piezas, X, Y, { relleno = () => '#948d83', borde = '#1
 
 // ---------- cortes puestos por el dueño (2026-12-29) ----------
 // Se escriben en la cota: «distancia desde el inicio de la tira» (cm). Devuelven el objeto nuevo { mover, extra } o { error }.
-const clonarCortes = (modelo) => ({ mover: { ...(modelo.cubierta_cortes?.mover || {}) }, extra: [...(modelo.cubierta_cortes?.extra || [])].map((e) => ({ ...e })) });
+const clonarCortes = (modelo) => ({ recortes: { ...(modelo.cubierta_cortes?.recortes || {}) }, mover: { ...(modelo.cubierta_cortes?.mover || {}) }, extra: [...(modelo.cubierta_cortes?.extra || [])].map((e) => ({ ...e })) });
 export function moverCorte(modelo, d, id, desdeInicio, opciones = {}) {
   const c = cortesCubierta(modelo, d, opciones).cortes.find((x) => x.id === id);
   if (!c) return { error: 'No encuentro ese corte.' };
@@ -308,6 +314,24 @@ export function moverCorte(modelo, d, id, desdeInicio, opciones = {}) {
   if (c.manual) { const e = cc.extra.find((x) => String(x.id) === id); if (e) e.s = s; } else cc.mover[id] = s;
   return { cortes: cc, desde: r1(s - c.ini), resto: r1(c.fin - s) };
 }
+// Cambiar el largo de una pieza por uno de sus extremos (dueño, 2026-12-29): la medida de la cubierta no depende del mueble. Mueve el
+// extremo que está sobre otra pieza; si no, el final (o el inicio si se pide). Acorta o alarga.
+export function recortarExtremo(modelo, d, info, nuevo, opciones = {}, porInicio = null) {
+  const { piezas } = cortesCubierta(modelo, d, opciones), largo = info.s1 - info.s0;
+  const mia = piezas.find((p) => p.nombre === info.p);
+  if (!mia) return { error: 'No encuentro esa cubierta.' };
+  if (!(nuevo >= MIN_PIEZA)) return { error: `El mínimo es ${MIN_PIEZA} cm.` };
+  if (nuevo > 600) return { error: 'El largo máximo es 600 cm.' };
+  const ancho = Math.max(...mia.lados.map((l) => l.ancho)), sobre = (s) => piezas.some((o) => o !== mia && o.poligonos.some((pol) => dentro(punto(info.rot, s, info.v + ancho / 2), pol)));
+  const alIni = sobre(info.s0 + 1), alFin = sobre(info.s1 - 1), porIni = porInicio ?? (alIni && !alFin);
+  const t = (d.cubiertas || []).find((q) => q.geo && q.geo.rot === info.rot && Math.abs(q.geo.v - info.v) < .6 && q.partes.some((p) => p.s0 <= info.s1 + .5 && p.s1 >= info.s0 - .5));
+  if (!t) return { error: 'No encuentro la tira de esa cubierta.' };
+  const cc = clonarCortes(modelo), id = `ext:${t.partes[0].m}:${info.rot}:${t.geo.v}`, prev = cc.recortes[id] || { a: Math.min(...t.partes.map((p) => p.s0)), b: Math.max(...t.partes.map((p) => p.s1)) };
+  if (porIni) prev.a = r1(info.s1 - nuevo); else prev.b = r1(info.s0 + nuevo);
+  cc.recortes[id] = prev;
+  return { cortes: cc, extremo: porIni ? 'inicio' : 'final' };
+}
+
 // agrega un corte al medio del lado más largo de la pieza; después se escribe su cota exacta
 export function agregarCorte(modelo, d, nombre, opciones = {}) {
   const { piezas, cortes } = cortesCubierta(modelo, d, opciones), p = piezas.find((x) => x.nombre === nombre);

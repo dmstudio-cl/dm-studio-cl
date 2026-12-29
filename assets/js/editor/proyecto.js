@@ -465,7 +465,7 @@ export function iniciarProyectos(ed) {
       if (modelo.tapacanto) raw.tapacanto = JSON.stringify(modelo.tapacanto); else delete raw.tapacanto;
       raw.colores = modelo.colores || {};
       raw.union_cubierta = modelo.union_cubierta === '45' ? '45' : '90'; // unión del rincón de la cubierta del esquinero
-      if (modelo.cubierta_cortes && (Object.keys(modelo.cubierta_cortes.mover || {}).length || (modelo.cubierta_cortes.extra || []).length)) raw.cubierta_cortes = JSON.stringify(modelo.cubierta_cortes); else delete raw.cubierta_cortes;
+      if (modelo.cubierta_cortes && (Object.keys(modelo.cubierta_cortes.mover || {}).length || (modelo.cubierta_cortes.extra || []).length || Object.keys(modelo.cubierta_cortes.recortes || {}).length || (modelo.cubierta_cortes.lineas || []).length)) raw.cubierta_cortes = JSON.stringify(modelo.cubierta_cortes); else delete raw.cubierta_cortes;
       if (modelo.cubierta_cotas && Object.keys(modelo.cubierta_cotas).length) raw.cubierta_cotas = JSON.stringify(modelo.cubierta_cotas); else delete raw.cubierta_cotas; // medidas corridas en la lámina
       if (modelo.cubierta_fusiones?.length) raw.cubierta_fusiones = JSON.stringify(modelo.cubierta_fusiones); else delete raw.cubierta_fusiones; // cortes de cubierta unidos en el estudio
       if (+modelo.personas_cocina === 2) raw.personas_cocina = 2; else delete raw.personas_cocina; // revisión de la cocina
