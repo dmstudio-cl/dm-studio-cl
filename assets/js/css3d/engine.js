@@ -287,6 +287,10 @@ export function createStage(el, { rx = -22, ry = -38, minRx = -40, maxRx = -4, l
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
   el.addEventListener('keydown', (e) => {
+    if (e.altKey && panMax && !locked && e.key.startsWith('Arrow')) { // Alt + flecha = las flechas en pantalla (dueño, 2026-12-28)
+      const m = { ArrowUp: '0,1', ArrowDown: '0,-1', ArrowLeft: '-1,0', ArrowRight: '1,0' }[e.key], b = pad?.querySelector(`[data-m="${m}"]`);
+      if (b) { e.preventDefault(); e.stopPropagation(); for (let i = 0; i < (e.shiftKey ? 3 : 1); i++) b.click(); return; }
+    }
     const k = { ArrowLeft: -15, ArrowRight: 15 }[e.key]; if (!k || locked) return;
     e.preventDefault(); spinning = false; hideHint(); tgtY = yawClamp(tgtY + k); request();
   });
