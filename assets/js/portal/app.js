@@ -434,6 +434,19 @@ export async function startApp(api, cargador = {}) {
   }
   // ----- precio y guardado (con espera para no saturar)
   let qt = 0, lastQuote = null;
+  // Cubiertas cotizadas aparte (.hdr-cub en assets/css/portal.css): lo que entregaron los proveedores y una estimación con un % de alza
+  // hasta la fabricación. No suma al total; el porcentaje y los montos los carga el estudio en Decap (cubiertas_cotizacion).
+  function pintarCubCot() {
+    const box = $('#pcubcot'), c = proyecto?.cubiertas_cotizacion;
+    if (!box) return;
+    const total = (c?.items || []).reduce((s, x) => s + (+x.monto || 0), 0);
+    if (!total) { box.hidden = true; return; }
+    const pct = +c.variacion_pct || 0, est = Math.round(total * (1 + pct / 100)), meses = +c.plazo_meses || 0;
+    const detalle = c.items.map((x) => `${x.concepto}${x.proveedor ? ' (' + x.proveedor + ')' : ''}: ${clp(x.monto)}`).join(' · ');
+    box.hidden = false;
+    box.title = `Las cubiertas se cotizan y cortan después de fabricar los muebles, por eso van aparte del total. ${detalle}. El valor estimado suma ${pct} % por si suben los costos${meses ? ' en los ' + meses + ' meses hasta fabricarlas' : ''}.`;
+    box.innerHTML = `<span>Cubiertas · aparte del total</span><div><small>Cotizado hoy <b class="mono">${clp(total)}</b></small>${pct ? `<small>Estimado +${String(pct).replace('.', ',')} % <b class="mono">${clp(est)}</b></small>` : ''}</div>`;
+  }
   async function quote() {
     const totales = ['#ptotalhdr'].map((s) => $(s)).filter(Boolean); // el total vive solo en la cabecera (.hdr-total)
     totales.forEach((n) => n.classList.add('loading'));
@@ -445,6 +458,7 @@ export async function startApp(api, cargador = {}) {
       lastQuote = await api.cotizar(sel, { ...(esq ? { esquina: esq } : {}), ...ins, ...fijos });
       ['#ptotalhdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.total); });
       ['#panticipohdr'].forEach((s) => { const e = $(s); if (e) e.textContent = clp(lastQuote.anticipo); });
+      pintarCubCot();
       if (typeof paintPasos === 'function') paintPasos(); // el anticipo de «qué pasa después» sigue al total
       pintarMuebles(lastQuote);
       pintarCostos(lastQuote);

@@ -372,6 +372,22 @@ collections:
       - { label: Gastos fijos ya agregados (lo marca el editor), name: gastos_fijos, widget: hidden, required: false }
       - { label: Paso y aperturas (lo llena el editor), name: recorrido, widget: hidden, required: false }
       - { label: Cortes de cubierta unidos (lo llena el estudio), name: cubierta_fusiones, widget: hidden, required: false }
+      - label: Cubiertas cotizadas aparte (el cliente las ve bajo el total)
+        name: cubiertas_cotizacion
+        widget: object
+        required: false
+        hint: "No suman al total. Los muebles se fabrican primero y las cubiertas se mandan a cortar después: aquí van los valores que entregaron los proveedores (con IVA) y un % de variación esperado hasta la fabricación."
+        fields:
+          - { label: Variación esperada (%), name: variacion_pct, widget: number, value_type: float, min: 0, max: 100, required: false, default: 5 }
+          - { label: Plazo hasta fabricar (meses), name: plazo_meses, widget: number, value_type: int, min: 0, max: 24, required: false, default: 4 }
+          - label: Valores entregados
+            name: items
+            widget: list
+            required: false
+            fields:
+              - { label: Concepto, name: concepto, widget: string }
+              - { label: Proveedor, name: proveedor, widget: string, required: false }
+              - { label: Monto con IVA (CLP), name: monto, widget: number, value_type: int, min: 0 }
       - { label: Posición de las medidas en la lámina de cubiertas (lo llena el estudio), name: cubierta_cotas, widget: hidden, required: false }
       - { label: Cortes de cubierta movidos o agregados (lo llena el estudio), name: cubierta_cortes, widget: hidden, required: false }
       - { label: Colores de cubierta a cotizar que agrega el estudio (lo llena el estudio), name: cubiertas_cotizar_estudio, widget: hidden, required: false }

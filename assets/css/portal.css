@@ -60,6 +60,12 @@
 .hdr-total > b.loading { opacity: .4; transition: opacity .2s; }
 .hdr-antic { font: 400 .72rem/1 var(--mono); color: var(--muted); white-space: nowrap; }
 .hdr-antic b { font-weight: 500; color: var(--bone); }
+.hdr-cub { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(236,231,221,.14); cursor: help; }
+.hdr-cub[hidden] { display: none; }
+.hdr-cub > div { display: flex; gap: 12px; }
+.hdr-cub small { font: 400 .68rem/1 var(--mono); color: var(--muted); white-space: nowrap; }
+.hdr-cub small b { font-weight: 500; color: var(--bone); }
+@media (max-width: 640px) { .hdr-cub > div { flex-direction: column; align-items: flex-end; gap: 3px; } }
 .hdr-guardado { font: 400 .66rem/1 var(--mono); color: var(--muted); white-space: nowrap; min-height: .66rem; }
 .hdr-guardado.err { color: #e6837f; }
 /* Etapas del proyecto (dueño, 2026-12-15): Propuesta · Tu aprobación · Aprobado · En fabricación; chico, como el de un despacho */
