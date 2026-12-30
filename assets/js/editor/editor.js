@@ -22,7 +22,7 @@ import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { REBORDE_MIN, rebordeDe, espesorCub, sinterizada, regruesoDe, respaldoAlto, arribaFrentes, desfasesDe, REGRUESO_MIN, RESPALDO_MIN, RESPALDO_STD, PLANCHA_SIN, CT_SIN } from './modelo.js';
 import { crearPlanta } from './planta.js';
-import { SETS, filasDeSet, altoMinimo, silueta } from './sets.js';
+import { SETS, filasDeSet, altoMinimo, silueta, MIN_FILA } from './sets.js';
 import { revisarSolucion, textoCondiciones, largoEn, setPorId } from './soluciones.js';
 import { rincones, igualarRincon, columnasPuerta, puertasRincon, puertaDe, esRincon, PLACA_MIN, PUERTA_MAX, BORDE_LATERAL, CORREDERAS_LATERAL } from './rincon.js';
 import { crearReferencias } from './referencia.js';
@@ -259,7 +259,10 @@ function igualarPuertas(m) {
   if (m.puertas_manual || m.tipo === 'esquinero' || m.artefacto || !(m.columnas?.length > 1)) return;
   const info = m.columnas.map((c, i) => {
     const fs = c.frentes || [];
-    if (!fs.length || !fs.every((f) => f.tipo === 'puerta' || f.tipo === 'puerta_doble')) return null; // cajones o mixta: queda como está
+    // Puertas y cajones normales se igualan juntos (dueño, 2026-12-30: la división del medio queda justo al medio); los cajones
+    // especiales (tablas, especiero, basurero…), las secciones abiertas, las partes y la placa del rincón conservan su ancho
+    const igualable = (f) => f.tipo === 'puerta' || f.tipo === 'puerta_doble' || (f.tipo === 'cajon' && !f.caja);
+    if (!fs.length || !fs.every((f) => igualable(f) && !f.rincon && !f.panel)) return null; // otras secciones: quedan como están
     const ks = [...new Set(fs.map((f) => (f.tipo === 'puerta_doble' ? hojasDe(f, +c.ancho) : 1)))];
     return ks.length === 1 ? { k: ks[0], e: bordesColumna(m, i, ks[0]) } : null;
   });
@@ -3269,6 +3272,21 @@ function aplicarSetRincon(set, d) {
   sel = { tipo: 'frente', m: m.id, col: iP, fila: 0 }; render();
   aviso(`Esquina con repisas extraíbles: placa fija de ${cm(+m.columnas[iP].ancho)} cm y puerta de la misma medida (sin divisiones hacia el lado de la placa). Cambia el ancho o las repisas en el panel de la placa; Ctrl+Z deshace.`);
 }
+// Cajones normales seguidos en una columna (los de un set): desde dónde, cuántos y cuánto alto suman
+function grupoCajones(frentes, i) {
+  const es = (f) => f?.tipo === 'cajon' && !f.caja;
+  let a = i, b = i;
+  while (es(frentes[a - 1])) a--;
+  while (es(frentes[b + 1])) b++;
+  return { i0: a, n: b - a + 1, alto: frentes.slice(a, b + 1).reduce((s, f) => s + (+f.alto || 0), 0) };
+}
+// «Cajones en este grupo» − n + (dueño, 2026-12-30): más o menos cajones que los del set, en la sección de cajones elegida
+function bloqueCantidadCajones(m, u) {
+  const f = u?.frente; if (f?.tipo !== 'cajon' || f.caja || m.tipo === 'esquinero') return '';
+  const g = grupoCajones(u.frentes, u.i);
+  return `<div class="ed-repisas"><span>Cajones en este grupo</span><button data-a="cajon-" title="Un cajón menos (los demás se agrandan)">−</button><b>${g.n}</b><button data-a="cajon+" title="Un cajón más (todos se achican)">+</button><small>${cm(g.alto)} cm de alto en total</small></div>
+    <p class="ed-ayuda">Cambia cuántos cajones iguales caben en esta columna, más o menos que los del set. Mínimo ${MIN_FILA} cm de alto cada uno.</p>`;
+}
 function aplicarSet(set, d) {
   const e = d.lado && modulo(d.m);
   if (e?.tipo === 'esquinero' && admiteBrazo(e, d.lado)) { // soltado sobre una puerta del esquinero: ese brazo se arma como basal y recibe el set
@@ -3790,7 +3808,7 @@ function props() {
         ${num('profundidad', 'Profundidad', m.profundidad)}${num('zocalo', 'Zócalo', m.zocalo)}
         ${num('x', 'Posición X', m.x, { min: -9999 })}${num('z', 'Posición Z (fondo)', m.z, { min: -9999 })}
         ${num('elevacion', 'Altura del piso', m.elevacion)}${num('rotacion', 'Giro en planta', m.rotacion, { u: '°', step: 90, min: -360 })}
-        ${opciones('tablero', 'Tablero', String(+m.tablero || 15), { 15: 'Melamina 15 mm', 18: 'Melamina 18 mm' }, 'ancho2')}
+        ${opciones('tablero', 'Tablero', String(+m.tablero || 15), { 15: 'Melamina 15 mm', 18: 'Melamina 18 mm', 20: 'Melamina 20 mm' }, 'ancho2')}
         ${num('costados_atras', 'Costados alargados atrás', m.costados_atras || 0)}
         ${m.tipo === 'isla' ? `${num('costado_grosor', 'Grosor de los costados', grosorCostado(m), { min: 1.5, step: .5 })}<p class="ed-ayuda" style="grid-column:span 2;margin:0">Isla: el ancho es el total; los costados son dobles (2 caras con tiras entre ellas y una tapa adelante) y engruesan hacia adentro. Las puertas van empotradas, con una división en cada unión, y se ajustan solas. Trasera de melamina 15 mm.</p>` : ''}
         ${opciones('costados', 'Costados visibles', m.costados || '', { '': `Como el general (${PALETA.costados.opciones[colorDe(modelo.colores, 'costados')][0].toLowerCase()})`, frente: 'Igual a la melamina', cuerpo: 'Como el cuerpo' }, 'ancho2')}
@@ -3842,6 +3860,7 @@ function props() {
           ${rincon ? '' : f.tipo !== 'abierto' ? '<button data-a="quitar-puerta">Quitar puerta (sección abierta)</button>' : '<button data-a="poner-puerta">Poner puerta</button>'}</div>
           <p class="ed-ayuda">${rincon ? 'Van en el compartimento del rincón, repartidas parejo; se ven al abrir la puerta.' : f.tipo === 'abierto' ? 'Sin puerta: se ve el interior blanco y las repisas completas hasta el fondo.' : 'Detrás de la puerta: actívalas en Capas → Repisas para verlas punteadas.'}</p>`;
       })() : ''}
+      ${bloqueCantidadCajones(m, u)}
       ${f.tipo === 'puerta_doble' ? (() => {
         const n = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.hojas || 2;
         return `<div class="ed-repisas"><span>Puertas (hojas)</span><button data-a="hoja-" title="Una hoja menos">−</button><b>${n}</b><button data-a="hoja+" title="Una hoja más">+</button><small>${cm(medidaFrente(m, celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)).hoja)} cm c/u</small></div>
@@ -3884,6 +3903,7 @@ function props() {
     h = `<p class="tit">${esTrasera ? 'Trasera' : NOMBRE_PIEZA[sel.p] || (/^brt/.test(sel.p) ? 'Tira de ajuste del rincón' : /^br\d/.test(sel.p) ? 'División del brazo (la pone la sección que se afirma)' : sel.p)}</p><p class="sub">${esc(m.nombre)} · ${esTrasera ? (tmS ? 'melamina de 15 mm por detrás' : 'cholguán de 3 mm por detrás') : `tablero de ${+m.tablero || 15} mm`}</p>
       ${esTrasera ? bloqueTrasera(m) : ''}
       ${sel.p === 'piso' ? '<p class="ed-ayuda">Si el mueble va apoyado sobre una cubierta u otro mueble, puedes quitar la base: el interior llega hasta abajo.</p>' : ''}
+      ${sel.p === 'izq' || sel.p === 'der' ? `<div class="ed-campos">${opciones('tablero', 'Grosor de la melamina', String(+m.tablero || 15), { 15: '15 mm', 18: '18 mm', 20: '20 mm' }, 'ancho2')}</div><p class="ed-ayuda">Vale para todo el cuerpo del mueble (costados, base, divisiones y repisas): el interior se recalcula solo.</p>` : ''}
       ${sel.p === 'izq' || sel.p === 'der' ? bloquePartes(m, sel) : quitable ? '<div class="ed-botones"><button data-a="quitar-pieza" class="peligro">Quitar esta pieza (Supr)</button></div>' : ''}${bloqueMaterial()}`;
   } else if (sel.tipo === 'repisa') {
     const c = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila);
@@ -3921,7 +3941,8 @@ function props() {
     const f = ubicar(m, sel.col, sel.fila).frente, n = nombreElemento(f);
     mostrarElemento(m, f, h + bloqueMaterial());
     h = `<p class="tit">${esc(n)}</p><p class="sub">${esc(m.nombre)}</p><p class="ed-ayuda">Medidas, material, bisagras, tapacanto y tiradores están a la izquierda, en «${esc(n)}».</p>
-      <div class="ed-botones"><button data-a="ver-elemento">‹ Ver sus características</button></div>`;
+      <div class="ed-botones"><button data-a="ver-elemento">‹ Ver sus características</button></div>
+      ${bloqueCantidadCajones(m, ubicar(m, sel.col, sel.fila))}`;
   }
   if (['cubierta', 'cuerpo', 'modulo', 'soporte'].includes(sel.tipo)) h += bloqueMaterial();
   // Con una parte elegida también se ven las medidas del mueble y todas sus piezas (dueño, 2026-11-28)
@@ -4522,7 +4543,7 @@ function aplicarCampo(m, k, v, s = {}) {
   } else if (k in CAMPOS_TAPA) {
     ponerCampoTapa(m, k, v);
   } else if (k === 'tablero') {
-    m.tablero = +v === 18 ? 18 : 15;
+    m.tablero = [18, 20].includes(+v) ? +v : 15;
   } else if (k === 'costado_grosor') { // isla: grosor del costado doble, entre el tablero (costado simple) y 15 cm
     m.costado_grosor = Math.max(+m.tablero / 10 || 1.5, Math.min(15, +v || 5));
   } else if (k === 'tipo') {
@@ -4839,6 +4860,24 @@ function alClicPanel(e) {
   if (a === 'ver-seccion') { sel = { tipo: 'frente', m: m.id, col: sel.col, fila: sel.fila }; render(); return; }
   if (a === 'quitar-material') { const d = claveDeSel(); if (d) cambiar(() => { delete m.materiales[d.k]; }); return; }
   if (a === 'ver-materiales') { $('.ed-tabs [data-tab="mat"]').click(); return; }
+  if (a === 'cajon+' || a === 'cajon-') { // más o menos cajones que los del set: el grupo se reparte en partes iguales
+    const u = ubicar(m, sel.col, sel.fila); if (!u || u.frente.tipo !== 'cajon') return;
+    const g = grupoCajones(u.frentes, u.i), nuevo = g.n + (a === 'cajon+' ? 1 : -1);
+    if (nuevo < 1) { aviso('Es el último cajón del grupo: para quitarlo cambia su tipo o bórralo.'); return; }
+    if (g.alto / nuevo < MIN_FILA - .05) { aviso(`Con ${nuevo} cajones cada uno mediría ${cm(g.alto / nuevo)} cm de alto: el mínimo es ${MIN_FILA} cm.`); return; }
+    if (u.frentes.length - g.n + nuevo > 99) return;
+    const base = m.tiradores?.find((t) => t.col === sel.col && t.fila === sel.fila) || m.tiradores?.[0], f0 = u.frentes[g.i0];
+    const color = m.materiales?.[`f|${sel.col}|${g.i0}`];
+    const cada = Math.round(g.alto / nuevo * 10) / 10, nuevos = Array.from({ length: nuevo }, (_, i) => ({ ...f0, alto: i === nuevo - 1 ? Math.round((g.alto - cada * (nuevo - 1)) * 10) / 10 : cada }));
+    cambiar(() => {
+      reindexar(m, () => u.frentes.splice(g.i0, g.n, ...nuevos));
+      if (color) nuevos.forEach((_, i) => { m.materiales = { ...(m.materiales || {}), [`f|${sel.col}|${g.i0 + i}`]: color }; });
+      normalizar(m);
+      if (base) nuevos.forEach((_, i) => rehacerTiradores(m, sel.col, g.i0 + i, base));
+    });
+    sel = { tipo: 'frente', m: m.id, col: sel.col, fila: Math.min(sel.fila, g.i0 + nuevo - 1) }; render();
+    return;
+  }
   if (a === 'hoja+' || a === 'hoja-') {
     const f = frenteDe(m, sel.col, sel.fila), w = +ubicar(m, sel.col, sel.fila).columna.ancho;
     const n = celdas(m).find((k) => k.col === sel.col && k.fila === sel.fila)?.hojas || 2, min = hojasMin(w);
