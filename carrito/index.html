@@ -9,6 +9,12 @@ sitemap: false
   </div>
   <div class="cart">
     <div>
+      <div data-avisos role="status" hidden></div>
+      <div class="panel" data-enviado role="status" hidden>
+        <h2>Recibimos tu pedido</h2>
+        <p>Orden <b class="mono" data-orden></b>. Te escribiremos para confirmar el total, el despacho y el pago.</p>
+        <a class="btn" href="{{ '/catalogo/' | relative_url }}">Volver al catálogo</a>
+      </div>
       <div class="cart-items" data-items></div>
       <div class="empty" data-empty hidden>
         <p>Tu carrito está vacío.</p>
@@ -20,12 +26,25 @@ sitemap: false
       <div class="row"><span class="muted">Orden</span><span class="mono" data-order></span></div>
       <div class="row"><span class="muted">Despacho</span><span>A coordinar</span></div>
       <div class="row total"><span>Total</span><span data-total></span></div>
-      <p class="small muted">Precios en CLP. El despacho y los ítems "a cotizar" se confirman por WhatsApp antes del pago.</p>
+      <p class="small muted">Precios en CLP. El despacho y los ítems "a cotizar" se confirman contigo antes del pago.</p>
       <div class="form" style="margin-top:18px">
         <a class="btn btn-primary btn-block" data-mp hidden target="_blank" rel="noopener">Pagar con Mercado Pago</a>
         <a class="btn btn-wa btn-block" data-wa target="_blank" rel="noopener">Finalizar por WhatsApp</a>
       </div>
-      <p class="small muted" style="margin-top:14px">Al finalizar por WhatsApp te enviamos el link de pago (Mercado Pago o MACH) con el total confirmado.</p>
+      <p class="small muted" style="margin-top:14px" data-wa-nota hidden>Al finalizar por WhatsApp te enviamos el link de pago (Mercado Pago o MACH) con el total confirmado.</p>
+      <form class="form" data-web3forms data-pedido style="margin-top:22px">
+        <p class="eyebrow" style="margin:0">Enviar el pedido por correo</p>
+        <input type="hidden" name="subject">
+        <input type="hidden" name="from_name" value="dmstudio.cl">
+        <input type="hidden" name="pedido">
+        <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off">
+        <div class="field"><label for="p-nombre">Nombre</label><input id="p-nombre" name="nombre" required autocomplete="name"></div>
+        <div class="field"><label for="p-email">Email</label><input id="p-email" name="email" type="email" required autocomplete="email"></div>
+        <div class="field"><label for="p-tel">Teléfono</label><input id="p-tel" name="telefono" type="tel" placeholder="+56 9" autocomplete="tel" pattern="[+0-9 ]{8,16}"></div>
+        <div class="field"><label for="p-comuna">Comuna de despacho</label><input id="p-comuna" name="comuna" required></div>
+        <button class="btn btn-primary btn-block" type="submit">Enviar pedido</button>
+        <p class="form-status" role="status" aria-live="polite"></p>
+      </form>
     </aside>
   </div>
 </div>

@@ -1,0 +1,17 @@
+{%- comment -%}Datos públicos de un producto. Los usan la ficha y /assets/data/catalogo.json (el carrito), para que el precio salga siempre de un solo lugar.{%- endcomment -%}
+{%- assign pd = include.p -%}{%- assign pd_img = pd.imagenes | first -%}
+{
+  "id": {{ pd.slug | default: pd.title | slugify | jsonify }},
+  "titulo": {{ pd.title | jsonify }},
+  "url": {{ pd.url | relative_url | jsonify }},
+  "precio": {{ pd.precio | default: 0 }},
+  "imagen": {% if pd_img %}{% include thumb.html src=pd_img %}{{ thumb | relative_url | jsonify }}{% else %}{{ '/assets/img/marca/logo-192.webp' | relative_url | jsonify }}{% endif %},
+  "disponible": {% if pd.disponible %}true{% else %}false{% endif %},
+  "stock": {{ pd.stock | jsonify }},
+  "plazo": {{ pd.plazo | default: 0 }},
+  "plazo_personalizado": {{ pd.plazo_personalizado | default: 0 }},
+  "link_mercadopago": {{ pd.link_mercadopago | default: "" | jsonify }},
+  "opciones": {{ pd.opciones | jsonify }},
+  "medidas": {{ pd.medidas | jsonify }},
+  "no_combina": {{ pd.no_combina | jsonify }}
+}

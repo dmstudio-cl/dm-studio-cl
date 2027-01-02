@@ -40,6 +40,7 @@ export const cart = {
     if (qty <= 0) items.splice(index, 1); else items[index] = { ...items[index], qty };
     write(items);
   },
+  replace(items) { write(items); },
   remove(index) { this.setQty(index, 0); },
   clear() { write([]); },
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -55,20 +56,24 @@ export function orderId() {
   return `DM-${String(d.getFullYear()).slice(2)}${p(d.getMonth() + 1)}${p(d.getDate())}-${rnd}`;
 }
 
-export function orderMessage(id) {
-  const lines = memory.map((it) => {
+export function orderLines() {
+  return memory.map((it) => {
     const opts = Object.entries(it.options || {}).map(([k, v]) => `${k}: ${v}`).join(', ');
     const price = it.price ? clp(it.price * it.qty) : 'a cotizar';
     return `• ${it.qty} × ${it.title}${opts ? ` (${opts})` : ''} — ${price}`;
   });
-  const total = cart.total();
+}
+
+export const orderTotal = () => `Total: ${clp(cart.total())}${cart.hasQuoteItems() ? ' + ítems a cotizar' : ''}`;
+
+export function orderMessage(id) {
   return [
     `Hola DM Studio, quiero concretar este pedido:`,
     ``,
     `Orden ${id}`,
-    ...lines,
+    ...orderLines(),
     ``,
-    `Total: ${clp(total)}${cart.hasQuoteItems() ? ' + ítems a cotizar' : ''}`,
+    orderTotal(),
     ``,
     `Nombre:`,
     `Comuna de despacho:`,

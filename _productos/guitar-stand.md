@@ -2,6 +2,7 @@
 title: "Guitar Stand"
 categoria: "Música"
 ejemplo: true
+published: true
 precio:
 disponible: true
 imagenes:

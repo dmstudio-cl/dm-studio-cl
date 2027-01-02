@@ -46,7 +46,8 @@ Estudio de diseño y fabricación de mobiliario (madera y melamina) en Chile.
 **Home → Catálogo → Ficha → Carrito → Checkout**
 - **Home:** portafolio destacado (fotos y algunos modelos 3D interactivos).
 - **Catálogo** (`_productos/`): productos existentes mostrados con foto o modelo 3D. Algunos modelos permiten modificar ciertas características; **toda personalización alarga el plazo de fabricación** y la ficha debe indicarlo (plazo estándar frente a plazo con personalización).
-- **Carrito:** `localStorage`, en Vanilla JS.
+  - **Reglas del catálogo (2027-01-02)**: problema, el precio se calculaba en la ficha y el carrito guardaba valores antiguos; un producto con opciones nunca mostraba el pago directo. Solución: `assets/js/catalogo.js` decide precio, plazo, combinaciones y pago para la ficha y el carrito, que se revisa con `assets/data/catalogo.json`. El link de pago sale solo con la configuración estándar. Prueba: `node pruebas/catalogo.mjs`.
+- **Carrito:** `localStorage`, en Vanilla JS. El pedido se cierra por WhatsApp o llega por correo (Web3Forms).
 - **Checkout:**
   - Producto suelto: link de pago de Mercado Pago o cobro MACH configurado por producto en Decap.
   - Carrito con varios productos: resumen (ID de orden, ítems, opciones, total CLP) que se cierra por WhatsApp. Más adelante, un endpoint en el Worker que cree la preferencia de Mercado Pago.

@@ -25,6 +25,7 @@ export function initForms(root = document) {
         const json = await res.json().catch(() => ({}));
         if (res.ok && json.success) {
           form.reset();
+          form.dispatchEvent(new CustomEvent('dm:enviado'));
           set('ok', form.dataset.success || '¡Gracias! Te responderemos a la brevedad.');
         } else {
           set('error', json.message || 'No pudimos enviar el formulario. Inténtalo de nuevo.');
