@@ -1,0 +1,19 @@
+# Motor de revisión con reglas fijas: si un cambio de código mueve una pieza, una plancha o un herraje, avisa antes de
+# publicar. Sin IA, sin llaves y sin datos de clientes.
+name: Piezas y planchas
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  piezas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node pruebas/piezas.mjs
