@@ -27,10 +27,13 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   }
 
   function pintar() {
-    const b = proyecto.borrador;
+    const b = proyecto.borrador, fijo = !!proyecto.congelado, ap = proyecto.aprobacion, v = +proyecto.version || 1;
     caja.hidden = false;
     caja.innerHTML = `<p class="eyebrow" style="margin:0 0 4px">Solo el estudio · publicación</p>
-      <p class="small" id="pe-estado">${b
+      <p class="small" id="pe-estado">${fijo
+    ? `<b>🔒 Aprobado y congelado</b>${ap ? ` · versión ${v}, ${esc(fecha(ap.fecha))}` : ''}. Muebles, piezas y precios no cambian. Para editar, cambia el estado del proyecto: el cliente sigue viendo esto hasta que publiques la versión ${v + 1} y la apruebe de nuevo.`
+    : ap ? `<b>Abierto para cambios.</b> El cliente sigue viendo la versión ${v}, que aprobó, hasta que publiques la ${v + 1}.`
+    : b
     ? `<b>Borrador del editor</b> (${esc(fecha(b.fecha))}). <b>El cliente todavía ve la versión ${proyecto.version}</b>, sin estos cambios.${b.nota ? `<br><span class="muted">Nota: ${esc(b.nota)}</span>` : ''}`
     : `Sin borrador: lo que ves es lo publicado (versión ${proyecto.version}). Los ajustes de luz de abajo quedan como borrador hasta que publiques.`}</p>
       <details class="pe-luz" data-modo="luz" open><summary>Luz y sombra</summary>
@@ -82,10 +85,14 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       </div>
       <div class="pe-botones">
         <button type="button" class="btn" data-pe="previa" title="Abre el portal tal como lo ve el cliente, sin guardar ni enviar nada">Vista previa del cliente</button>
-        <button type="button" class="btn btn-red" data-pe="publicar">Publicar…</button>
-        ${b ? '<button type="button" class="btn" data-pe="descartar">Descartar borrador</button>' : ''}
+        ${fijo ? '<button type="button" class="btn btn-red" data-pe="editar">Pasar a «Cambios solicitados»</button>' : '<button type="button" class="btn btn-red" data-pe="publicar">Publicar…</button>'}
+        ${!fijo && ap ? '<button type="button" class="btn" data-pe="congelar" title="Vuelve a «Aprobado». El borrador no se borra">Volver a congelar</button>' : ''}
+        ${b && !fijo ? '<button type="button" class="btn" data-pe="descartar">Descartar borrador</button>' : ''}
       </div>
       <p class="small form-status" id="pe-msg" role="status" aria-live="polite">${esc(estado)}</p>`;
+    // congelado: lo que edita el proyecto se ve, pero no se toca (quedan las herramientas, el pañol y el historial)
+    if (fijo) caja.querySelectorAll('details:not(#pe-esq):not(#pe-panol):not(#pe-hist) > :not(summary)').forEach((n) => { n.inert = true; });
+    if (insumosCaja) insumosCaja.classList.toggle('congelado', fijo);
     const sm = caja.querySelector('[data-mat=melamina]'), sc = caja.querySelector('[data-mat=cubierta]');
     if (sm && materiales) sm.value = materiales.actual().melamina || '';
     if (sc && materiales) sc.value = proyecto.opciones?.cubierta_inicial || '';
@@ -182,6 +189,13 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
     guardar: (mid, lista, nom) => persistir((base) => ({ modulos: (base.modulos || []).map((m) => { if (m.id !== mid) return m; const r = { ...m }; if (lista) r.insumos_extra = lista; else delete r.insumos_extra; return r; }) }), `insumos de «${nom}»`) });
     document.querySelector('.pvistas [data-vista="insumos"]')?.addEventListener('click', () => insumos.pintar()); });
 
+  // Cambia el estado del proyecto: abre uno aprobado para editarlo, o lo vuelve a congelar
+  async function estadoProyecto(que, btn) {
+    if (!confirm(que === 'editar' ? '¿Pasar el proyecto a «Cambios solicitados» para editarlo?\n\nEl cliente sigue viendo lo que aprobó. Al publicar será una versión nueva y tendrá que aprobarla de nuevo.' : '¿Volver a congelar el proyecto como se aprobó? El borrador no se borra.')) return;
+    btn.disabled = true; msg('Cambiando el estado…');
+    try { await cola; await E.cambiarEstado(id, que); location.reload(); } catch (err) { btn.disabled = false; msg(`No se pudo cambiar el estado: ${err.message}`); }
+  }
+
   // ----- publicar la versión (lo que antes hacía el editor)
   function publicar() {
     const v = (+proyecto.version || 1) + 1;
@@ -190,7 +204,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       <form class="form" style="margin-top:12px">
         <p class="small muted">${proyecto.borrador ? 'Se publica el borrador completo (modelo, materiales y luz).' : 'No hay borrador del editor: se publica lo de hoy con los ajustes de luz.'}</p>
         <label class="small" style="display:flex;gap:8px;margin:8px 0"><input type="radio" name="modo" value="avisar" checked><span><b>Publicar versión ${v} y avisar</b><br><span class="muted">Queda en el chat del cliente y le llega el aviso.</span></span></label>
-        <label class="small" style="display:flex;gap:8px;margin:8px 0"><input type="radio" name="modo" value="silencio"><span><b>Solo actualizar el modelo</b><br><span class="muted">Sin mensaje ni aviso; sigue la versión ${v - 1}.</span></span></label>
+        <label class="small" style="display:${proyecto.aprobacion ? 'none' : 'flex'};gap:8px;margin:8px 0"><input type="radio" name="modo" value="silencio"><span><b>Solo actualizar el modelo</b><br><span class="muted">Sin mensaje ni aviso; sigue la versión ${v - 1}.</span></span></label>
         <label class="small" id="pe-msgl">¿Qué cambió?<textarea id="pe-texto" rows="3" required style="width:100%"></textarea></label>
         <label class="small" id="pe-av" style="display:flex;gap:8px;margin:8px 0"><input type="checkbox" id="pe-correo" checked> Avisar por correo</label>
         <div style="display:flex;gap:10px;margin-top:12px"><button class="btn btn-red" type="submit">Publicar versión ${v}</button><button class="btn" type="button" data-x>Cancelar</button></div>
@@ -211,10 +225,11 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
         const nuevo = E.conBorrador(raw), ver = (+raw.version || 1) + (silencio ? 0 : 1);
         nuevo.version = ver;
         if (!silencio && nuevo.estado === 'cambios') nuevo.estado = 'propuesta';
+        if (!silencio) delete nuevo.reabierta;
         const titulo = silencio ? `Proyecto: «${id}» actualizado sin aviso (versión ${ver})${texto ? ` · ${texto}` : ''}` : `Proyecto: «${id}» versión ${ver} · ${texto}`;
         const { commit } = await E.escribirProyecto(id, nuevo, sha, titulo.slice(0, 200));
         const mel = aMelamina(nuevo.opciones?.melamina_inicial || ''), cub = nuevo.opciones?.cubierta_inicial || '';
-        proyecto.borrador = null; proyecto.version = ver;
+        proyecto.borrador = null; proyecto.version = ver; if (!silencio) proyecto.aprobacion = null;
         if (silencio) {
           let sync = true; try { await E.api('sincronizar', { method: 'POST', p: id, body: { melamina: mel, cubierta: cub } }); } catch { sync = false; }
           out.innerHTML = `<p class="ed-ok">Publicado sin avisar (commit ${commit}). El cliente lo ve en cerca de un minuto.${sync ? '' : ' No se pudo actualizar la melamina del cliente.'}</p>`;
@@ -428,7 +443,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   });
   caja.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pe]'); if (!b) return;
-    if (b.dataset.pe === 'publicar') publicar(); else if (b.dataset.pe === 'previa') vistaPreviaCliente(); else if (b.dataset.pe === 'piezas') adoptarPiezas(); else descartar();
+    if (b.dataset.pe === 'editar' || b.dataset.pe === 'congelar') estadoProyecto(b.dataset.pe, b); else if (b.dataset.pe === 'publicar') publicar(); else if (b.dataset.pe === 'previa') vistaPreviaCliente(); else if (b.dataset.pe === 'piezas') adoptarPiezas(); else descartar();
   });
   pintar();
 }

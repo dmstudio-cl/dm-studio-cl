@@ -90,6 +90,15 @@ export function optimizar(piezas, { plancha = PLANCHA } = {}) {
   return { planchas: tableros.length, tableros, noCaben, m2Piezas: area, m2Planchas: total, aprovechamiento: total ? area / total : 0, plancha };
 }
 
+// Lo que se puede cortar de una plancha de melamina (mm) y las piezas que no caben (dueño, 2027-01-02): no dejan pasar al estudio
+export const UTIL = { base: PLANCHA.base - PLANCHA.refilado, altura: PLANCHA.altura - PLANCHA.refilado };
+export function piezasQueNoCaben(piezas) {
+  return (piezas || []).filter((p) => p.tipo === 'tablero').map((p) => {
+    const a = Math.round(p.corte.ancho * 10), b = Math.round(p.corte.alto * 10);
+    return { ...p, largo: Math.max(a, b), corto: Math.min(a, b) };
+  }).filter((p) => p.largo > UTIL.base || p.corto > UTIL.altura);
+}
+
 // Agrupa las piezas de melamina del despiece por material y las optimiza.
 // frente = melamina que reemplaza a «frente» (la del cliente o la del editor); sin ella, «frente» se optimiza con veta fija.
 export function optimizarDespiece(d, { frente } = {}) {

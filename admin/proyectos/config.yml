@@ -48,6 +48,7 @@ collections:
           - { label: "En fabricación", value: fabricacion }
           - { label: "Entregado", value: entregado }
           - { label: "Archivado (acceso revocado)", value: archivado }
+        hint: "Con «Aprobado», «En fabricación» o «Entregado», o cuando el cliente aprueba, el proyecto queda congelado: no se puede editar. Para volver a editar, pásalo a «Cambios solicitados»."
       - { label: Versión de la propuesta, name: version, widget: number, value_type: int, default: 1 }
       - { label: Precio válido hasta, name: vigencia, widget: datetime, date_format: "DD-MM-YYYY", time_format: false, format: "YYYY-MM-DD", required: false }
       - label: Cliente
@@ -369,6 +370,7 @@ collections:
           - { label: Cantidad, name: cantidad, widget: number, value_type: float, default: 1 }
           - { label: Precio unitario (CLP), name: unitario, widget: number, value_type: int }
           - { label: Precio según la melamina elegida, name: por_melamina, widget: boolean, default: false, required: false, hint: "Si está activo, se usa el precio de plancha de la melamina que elija el cliente (Configuración de precios)." }
+      - { label: Versión reabierta (la marca el estudio), name: reabierta, widget: hidden, required: false }
       - { label: Gastos fijos ya agregados (lo marca el editor), name: gastos_fijos, widget: hidden, required: false }
       - { label: Paso y aperturas (lo llena el editor), name: recorrido, widget: hidden, required: false }
       - { label: Cortes de cubierta unidos (lo llena el estudio), name: cubierta_fusiones, widget: hidden, required: false }

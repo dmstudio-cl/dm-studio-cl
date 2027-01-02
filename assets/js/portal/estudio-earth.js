@@ -40,7 +40,9 @@ export function iniciarEstudioEarth({ papp, side, proyecto, enfocar, desenfocar,
     cab.querySelector('.est-titulo').textContent = `${proyecto.titulo || ''} · v${proyecto.version || 1}`;
     const g = cab.querySelector('.est-guardado');
     g.classList.toggle('err', !!fallo);
-    g.textContent = fallo ? 'No se pudo guardar' : guardando ? 'Guardando…' : proyecto.borrador ? `Borrador guardado ${ultimoGuardado ? hace(ultimoGuardado) : ''}`.trim() : `Publicado · versión ${proyecto.version || 1}`;
+    const bp = cab.querySelector('[data-est=publicar], [data-est=editar]'); // aprobado: en vez de publicar, cambiar el estado
+    if (bp.dataset.est !== (proyecto.congelado ? 'editar' : 'publicar')) { bp.dataset.est = proyecto.congelado ? 'editar' : 'publicar'; bp.textContent = proyecto.congelado ? 'Cambiar estado' : 'Publicar…'; bp.title = proyecto.congelado ? 'Proyecto aprobado y congelado: pásalo a «Cambios solicitados» para editarlo' : 'Publica el borrador para el cliente'; }
+    g.textContent = fallo ? 'No se pudo guardar' : guardando ? 'Guardando…' : proyecto.congelado ? `🔒 Aprobado · versión ${proyecto.version || 1}` : proyecto.borrador ? `Borrador guardado ${ultimoGuardado ? hace(ultimoGuardado) : ''}`.trim() : `Publicado · versión ${proyecto.version || 1}`;
     g.title = fallo;
   };
   pintarCab(); setInterval(pintarCab, 15000);

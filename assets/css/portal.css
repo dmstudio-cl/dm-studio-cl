@@ -314,6 +314,8 @@
 /* panel del estudio: borrador, luz y sombra, publicar (2026-12-09) */
 .pestudio { margin-top: 12px; padding: 12px; border: 1px dashed rgba(169, 125, 77, .7); border-radius: 10px; display: grid; gap: 8px; font-size: .84rem; }
 .pestudio .pe-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.pestudio [inert] { opacity: .5; }
+.congelado .ins-nuevo, .congelado [data-ins="quitar"] { display: none; }
 /* soluciones de esquina que ve el cliente (2026-12-14) */
 .pestudio .pe-esq-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(236, 231, 221, .1); }
 .pestudio .pe-esq-fila .btn { padding: 4px 10px; font-size: .78rem; }
@@ -450,7 +452,7 @@
   .papp.est-activo[data-modo="insumos"] .pestudio [data-modo]:not([data-modo~="insumos"]) { display: none; }
   /* fuera del modo 3D no hay lista de precios ni pestañas del cliente: solo la herramienta del modo */
   .papp.est-activo:not([data-modo="proyecto"]) :is(.pvistas, .pvista-sig, #paviso-precio, #pdespacho, #pmuebles, #pcostos, #psello, #pvalid, .est-arbol, #pfoco) { display: none; }
-  .papp.est-activo .pestudio [data-pe="publicar"], .papp.est-activo .pestudio [data-pe="previa"] { display: none; } /* viven en la cabecera */
+  .papp.est-activo .pestudio [data-pe="publicar"], .papp.est-activo .pestudio [data-pe="previa"], .papp.est-activo .pestudio [data-pe="editar"] { display: none; } /* viven en la cabecera */
   .papp.est-activo .ptool[data-tool="versiones"] { display: none; } /* se abre desde el riel */
   .papp.est-activo .lv { left: 0; right: 0; bottom: 0; border-radius: 0; border-width: 1px 0 0; padding: 10px 18px 12px; }
   .papp.est-activo .chat { bottom: 70px; }

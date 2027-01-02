@@ -98,7 +98,7 @@ export async function startApp(api, cargador = {}) {
   const sel = armarSel(proyecto);
   // modulos: los muebles elegidos para cotizar (vacío = todos); los demás no se dibujan
   const resolved = () => ({ melamina: byId(melaminas, sel.melamina), tirador: byId(tiradores, sel.tirador), cubierta: byId(cubiertas, sel.cubierta), cubiertas, cubierta_propia: !!sel.cubierta_propia, cubiertas_mueble: sel.cubiertas_mueble, borde: byId(bordes, sel.borde), materiales: sel.materiales, modulos: sel.modulos });
-  const aprobado = () => !!proyecto.aprobacion;
+  const aprobado = () => !!proyecto.aprobacion || !!proyecto.congelado;
 
   // ----- cabecera
   const estados = { propuesta: 'Propuesta', cambios: 'Cambios solicitados', aprobado: 'Aprobado', fabricacion: 'En fabricación', entregado: 'Entregado' };
@@ -533,6 +533,7 @@ export async function startApp(api, cargador = {}) {
   // el estudio fija el valor de cada mueble (dueño, 2026-12-29): reemplaza al calculado y el cliente ve solo ese; se guarda en el borrador
   function fijarPrecio(id, v) {
     const m = (proyecto.modulos || []).find((x) => x.id === id); if (!m) return;
+    if (proyecto.congelado) { status('Propuesta aprobada y congelada: para cambiar un valor, cambia primero el estado del proyecto.'); quote(); return; }
     if (v > 0) m.precio_fijo = Math.round(v); else m.precio_fijo = undefined;
     document.dispatchEvent(new CustomEvent('dm-precio-fijo', { detail: { id, valor: m.precio_fijo || 0, nombre: m.nombre || id } }));
     quote();
@@ -1088,9 +1089,9 @@ export async function startApp(api, cargador = {}) {
   function paintApproval() {
     paintPasos();
     const ap = proyecto.aprobacion;
-    $('#papprove').hidden = !!ap || isOwner;
-    $('#pchanges').hidden = !!ap || isOwner;
-    const locked = !!ap && !isOwner;
+    $('#papprove').hidden = aprobado() || isOwner;
+    $('#pchanges').hidden = aprobado() || isOwner;
+    const locked = aprobado() && !isOwner;
     pintarCotizar();
     $('#plock').hidden = !locked;
     document.querySelector('.papp-side').classList.toggle('is-locked', locked);
@@ -1106,6 +1107,7 @@ export async function startApp(api, cargador = {}) {
       if (document.hidden) return;
       try {
         const d = await api.proyecto(), f = JSON.stringify(d.seleccion || null);
+        if (d.congelado && !proyecto.congelado) { proyecto.congelado = true; proyecto.aprobacion = d.aprobacion; status('La propuesta quedó aprobada y congelada. Recarga la página para verla tal como se aprobó.'); return; }
         if (f === ultima) return;
         ultima = f; proyecto.seleccion = d.seleccion; proyecto.aprobacion = d.aprobacion;
         for (const k of Object.keys(sel)) delete sel[k];

@@ -429,6 +429,9 @@ Tablero de 15 mm (las líneas rojas de la vista Frente = costados, divisiones y 
 ## Flujo editor → estudio → cliente (dueño, 2026-12-09)
 Ver `contexto/decisiones.md` («Flujo editor → estudio → cliente»): el editor deja un **borrador** («Pasar al estudio», `assets/js/editor/proyecto.js`), el portal del estudio lo renderiza, ajusta la luz y **publica** (`assets/js/portal/estudio-panel.js`, `#pestudio`). La sección «Luz y sombra» ya no está en el editor. El Worker (`conBorrador`) entrega el borrador solo al estudio.
 
+## Propuesta congelada y piezas que no caben (dueño, 2027-01-02)
+- **Problema**: tras aprobar, el modelo y los precios podían cambiar, y una pieza más grande que la plancha pasaba sin aviso. **Solución**: aprobado = congelado (modelo, piezas y precio guardados al aprobar); se edita solo pasando el proyecto a «Cambios solicitados» y el cliente aprueba la versión nueva (`assets/js/editor/congelado.js`, misma regla que `estaCongelado` del Worker). Una pieza de más de 249 × 182 cm no pasa al estudio sin corregirla o confirmarla 2 veces (`piezasQueNoCaben`, `avisoGrandes`). Prueba: `node pruebas/congelado.mjs`.
+
 ## Repisas que elige el cliente (2026-12-10)
 - En el mueble enfocado del portal, «Repisas» con − n + por sección (`.prep-fila`, `assets/css/portal.css`): puertas y secciones abiertas de basales, aéreos y torres, y repisas en L o en trapecio de los esquineros (2a, 2c, space corner). Sin cajones ni sets. Mínimo 20 cm libres entre repisas. **Solo sube**: agregar cobra, quitar no descuenta.
 - `assets/js/editor/repisas.js`. Al «Pasar al estudio» el editor manda `despiece.repisas_op` (piezas de cada cantidad); el Worker las suma (`conRepisasElegidas`) y envía al portal solo los topes (`repisas_opciones`). Un proyecto sin ese dato no muestra el contador: hay que pasarlo de nuevo al estudio y publicarlo.
