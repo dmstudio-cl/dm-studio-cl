@@ -6,7 +6,7 @@
 //     módulo con columnas, frentes y zócalo en cm, para revisar y ajustar.
 // Las imágenes se guardan SOLO en este navegador (IndexedDB): no se publican ni van al repositorio.
 
-const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/';
+const PDFJS = new URL('../vendor/', import.meta.url).href; // pdf.js 4.10.38, copia propia
 const r1 = (v) => Math.round(v * 10) / 10;
 const medio = (v) => Math.round(v * 2) / 2;
 

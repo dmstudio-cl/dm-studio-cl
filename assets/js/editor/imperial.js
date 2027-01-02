@@ -3,7 +3,7 @@
 // CANTIDAD · BASE (largo, mm) · ALTURA (ancho, mm) · NOMBRE · VETA (1 = puede girar, 0 = veta fija) y desde la
 // fila 5 las piezas, con el tapacanto de cada canto en G, I (cantos del largo) y K, M (cantos del ancho): 1 = lleva.
 // Las medidas son las de CORTE: ya descuentan el espesor de cada canto con tapacanto (Imperial lo enchapa después).
-const SHEETJS = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const SHEETJS = new URL('../vendor/xlsx.full.min.js', import.meta.url).href; // 0.18.5, copia propia
 let cargando = null;
 const sheetjs = () => (window.XLSX ? Promise.resolve(window.XLSX) : (cargando ||= new Promise((ok, mal) => {
   const s = document.createElement('script'); s.src = SHEETJS; s.onload = () => ok(window.XLSX); s.onerror = () => mal(new Error('No se pudo cargar el generador de Excel (sin conexión).'));

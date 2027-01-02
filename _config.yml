@@ -37,9 +37,6 @@ defaults:
   - scope: { path: "" }
     values: { layout: default }
 
-# Versión fija de Anime.js (import map). Cambiar aquí actualiza todo el sitio.
-anime_version: "4.5.0"   # Anime.js (cargador y scroll de la portada)
-
 exclude:
   - CLAUDE.md
   - README.md
