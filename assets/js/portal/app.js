@@ -55,7 +55,7 @@ export async function startApp(api, cargador = {}) {
   const conPlancha = proyecto.opciones?.con_plancha?.length ? new Set(proyecto.opciones.con_plancha) : null;
   const usada = new Set([proyecto.opciones?.melamina_inicial, proyecto.seleccion?.melamina, ...Object.values(proyecto.seleccion?.materiales || {})]);
   // las blancas retiradas solo aparecen si un proyecto publicado antes todavía las usa como general
-  const candidatas = catalogo.filter((m) => (!permitidas || permitidas.has(m.id)) && (conLink || !conPlancha || conPlancha.has(m.id) || usada.has(m.id)) && (!RETIRADAS.has(m.id) || usada.has(m.id)));
+  const candidatas = catalogo.filter((m) => (!permitidas || permitidas.has(m.id)) && (conLink || !conPlancha || conPlancha.has(m.id) || usada.has(m.id)) && (!RETIRADAS.has(m.id) || usada.has(m.id)) && (!m.marca || usada.has(m.id) || !!permitidas || conLink?.has(m.id))); // las marcas del catálogo de Imperial, solo si el proyecto las usa o las habilita
   const sinStock = new Set(proyecto.opciones?.sin_stock || []); // sin stock en Imperial ni Homecenter
   const { melaminas, bloqueadas } = conLink ? melaminasDelPortal(candidatas, { conLink, sinStock, usadas: usada }) : { melaminas: candidatas, bloqueadas: sinStock };
   const tiradores = proyecto.opciones?.tiradores || [];
@@ -134,6 +134,7 @@ export async function startApp(api, cargador = {}) {
     materiales: { melaminas: melaminas.filter((m) => !bloqueadas.has(m.id)), cubiertas: cubiertas.filter((c) => !c.no_disponible), actual: () => ({ melamina: proyecto.opciones?.melamina_inicial || sel.melamina }),
       // melamina o cubierta con la que parte el cliente (si él ya eligió otra, la suya manda)
       aplicar: (que, id) => { proyecto.opciones = { ...(proyecto.opciones || {}), [que === 'melamina' ? 'melamina_inicial' : 'cubierta_inicial']: id };
+        if (que === 'melamina' && id && !byId(melaminas, id) && byId(catalogo, id)) melaminas.push(byId(catalogo, id)); // un color más, elegido en el estudio
         if (que === 'melamina' && !sel.melamina_propia && id) sel.melamina = id; if (que === 'cubierta' && !sel.cubierta_propia && id) sel.cubierta = id;
         scene.update(resolved()); schedule(); } } })).catch((e) => console.warn('Panel del estudio', e));
 

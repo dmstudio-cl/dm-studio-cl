@@ -2,6 +2,7 @@ import { despiece } from './despiece.js';
 import { opcionesRepisas, repisasEditables } from './repisas.js';
 import { optimizarDespiece } from './optimizador.js';
 import { gastosQueFaltan } from './insumos.js';
+import { conVivo, completarCantos } from './catalogo-imperial.js';
 import { aMelamina, sinColoresViejos } from './colores.js';
 import { tiposPosibles, tieneVecinos, cambiarTipoConVecinos, aplicarEsquinerosCliente } from './vecinos.js';
 import { tapasFijas } from './esquinero.js';
@@ -71,6 +72,18 @@ export async function leerPrecios() {
   const f = await gh('contents/config/precios.json?ref=main');
   return JSON.parse(b64dec(f.content));
 }
+// Catálogo de Imperial (dueño, 2027-01-02): todas sus planchas y rollos, con el precio y el stock del día que leyó el
+// Worker. Pasa de 1 MB con facilidad: se pide el archivo crudo. null sin sesión o si aún no se ha cargado.
+let catalogoLeido = null;
+export function leerCatalogo() {
+  if (!tokenGitHub()) return Promise.resolve(null);
+  return (catalogoLeido ||= (async () => {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/contents/config/catalogo-imperial.json?ref=main`, { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw+json', Authorization: `Bearer ${tokenGitHub()}` } });
+    if (!res.ok) return null;
+    const cat = await res.json(), vivo = await api('precios').then((r) => r.catalogo).catch(() => null);
+    return conVivo(cat, vivo);
+  })().catch(() => null).then((c) => { if (!c) catalogoLeido = null; return c; }));
+}
 // Lo mismo con su sha, para cambiar un ajuste general desde el estudio (ej. las soluciones de esquina que ve el cliente)
 export async function leerPreciosSha() {
   const f = await gh('contents/config/precios.json?ref=main');
@@ -85,7 +98,7 @@ export async function escribirPrecios(cfg, sha, mensaje) {
 }
 // Borrador del editor (dueño, 2026-12-09): el editor ya no publica; «Pasar al estudio» guarda lo suyo en `borrador` dentro del
 // mismo archivo. El cliente no lo ve: lo ve el estudio (Worker) y desde ahí se publica. Un valor null = esa clave se quita.
-export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'cubierta_fusiones', 'cubierta_cotas', 'cubierta_cortes', 'cubiertas_cotizar_estudio', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
+export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'canto_de', 'canto_auto', 'planchas_de', 'colores', 'union_cubierta', 'cubierta_fusiones', 'cubierta_cotas', 'cubierta_cortes', 'cubiertas_cotizar_estudio', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];
 export function conBorrador(raw) {
   const { borrador, ...r } = raw || {};
   for (const k of CLAVES_BORRADOR) { if (!borrador || !(k in borrador)) continue; if (borrador[k] === null) delete r[k]; else r[k] = borrador[k]; }
@@ -134,8 +147,44 @@ function contactoDe(info) {
 }
 export const textoAviso = { 'sin-permiso': 'El cliente pidió no recibir avisos por correo.', enviado: 'Correo enviado al cliente.', 'sin-correo': 'El proyecto no tiene email del cliente: no se envió correo.', 'sin-configurar': 'El correo automático aún no está configurado en el Worker.', error: 'No se pudo enviar el correo (revisa el Apps Script).' };
 
+// Despiece completo que se guarda con el proyecto: piezas, planchas, variantes de las esquinas y repisas que se pueden sumar.
+// Lo arman el editor (al pasar al estudio) y el estudio (al cambiar las medidas de un color).
+export function armarDespiece(modelo) {
+  const d = despiece(modelo);
+  // planchas enteras por melamina (optimizador); «frente» queda sin resolver (la elige el cliente) y con veta fija
+  d.planchas = optimizarDespiece(d).map((g) => ({ material: g.material, espesor: g.espesor, planchas: g.planchas, m2: Math.round(g.m2Piezas * 100) / 100 }));
+  // melaminas que se pueden girar en la plancha (unicolor): el Worker re-optimiza las planchas de los muebles elegidos
+  d.libres = (window.MELAMINAS || []).filter((x) => /unicolor/i.test(x.linea || '')).map((x) => x.id);
+  // Esquineros (dueño, 2026-11-25/26): el cliente elige el tipo en el portal. Sin vecinos, entre los que calzan con
+  // sus medidas; agrupado con basales, entre todos los que se pueden armar reacomodando la cocina. Por cada tipo se
+  // manda la esquina completa: los muebles que cambian (esquinero y vecinos, como quedan), los que desaparecen
+  // (absorbidos) y su despiece. El Worker cotiza el elegido y el precio de cada esquina; el portal la dibuja.
+  const variantes = {}, esquinas = {};
+  const grupoIds = (M, e) => M.modulos.filter((x) => x.id === e.id || (e.grupo && x.grupo === e.grupo && !x.artefacto && x.tipo !== 'esquinero')).map((x) => x.id);
+  for (const m of modelo.modulos.filter((x) => x.tipo === 'esquinero')) {
+    const base = grupoIds(modelo, m); esquinas[m.id] = base;
+    for (const sol of tiposPosibles(modelo, m)) {
+      if (sol === m.solucion) continue;
+      const c = JSON.parse(JSON.stringify(modelo)), ce = c.modulos.find((x) => x.id === m.id);
+      if (tieneVecinos(c, ce)) cambiarTipoConVecinos(c, ce, sol); else ce.solucion = sol; // sin vecinos: mismas medidas (solo los tipos que calzan)
+      const ids = grupoIds(c, ce), todos = new Set([...ids, ...base]), dv = despiece(c), deEsta = (o) => todos.has(o.m);
+      (variantes[m.id] ||= {})[sol] = { ids, quitados: base.filter((id) => !ids.includes(id)), modulos: c.modulos.filter((x) => ids.includes(x.id)).map(enRaw),
+        repisas_op: opcionesRepisas(c, despiece, ids), piezas: dv.piezas.filter(deEsta), por_modulo: Object.fromEntries(ids.map((id) => [id, dv.por_modulo?.[id] || {}])),
+        esquinero: (dv.esquineros || []).find((o) => o.m === m.id) || null, cajones: (dv.cajones || []).filter(deEsta), cubiertas: (dv.cubiertas || []).filter((o) => (o.partes || [o]).some((x) => todos.has(x.m))) };
+    }
+  }
+  d.repisas_op = opcionesRepisas(modelo, despiece); // repisas que el cliente puede sumar en el portal
+  if (Object.keys(variantes).length) { d.variantes_esquinero = variantes; d.esquinas = esquinas; }
+  return d;
+}
+// Medidas elegidas del catálogo de Imperial: viajan como texto para que Decap las conserve
+export function guardarMedidas(raw, modelo) {
+  for (const k of ['planchas_de', 'canto_de']) if (modelo[k] && Object.keys(modelo[k]).length) raw[k] = JSON.stringify(modelo[k]); else delete raw[k];
+  if (modelo.canto_auto) raw.canto_auto = true; else delete raw.canto_auto;
+}
+
 // Un mueble como se guarda en el repo: sus colores y sus cantos viajan como texto
-const enRaw = ({ materiales, cantos, ...m }) => ({ ...m, ...(materiales && Object.keys(materiales).length ? { materiales: JSON.stringify(materiales) } : {}), ...(cantos && Object.keys(cantos).length ? { cantos: JSON.stringify(cantos) } : {}) });
+export const enRaw = ({ materiales, cantos, ...m }) => ({ ...m, ...(materiales && Object.keys(materiales).length ? { materiales: JSON.stringify(materiales) } : {}), ...(cantos && Object.keys(cantos).length ? { cantos: JSON.stringify(cantos) } : {}) });
 // Convierte el proyecto del repo al modelo del editor (y viceversa al publicar).
 // Los materiales por pieza viajan como texto JSON (así Decap los conserva, igual que «plantilla»)
 const leerJSON = (v) => { if (!v) return undefined; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return undefined; } };
@@ -151,6 +200,9 @@ export function aModelo(raw, uid) {
     ...(+raw.personas_cocina === 2 ? { personas_cocina: 2 } : {}), // revisión de la cocina: cambia el pasillo mínimo
     ...(leerJSON(raw.tapacanto) ? { tapacanto: { ...leerJSON(raw.tapacanto) } } : {}), // espesor general del tapacanto
     ...(leerJSON(raw.recorrido) ? { recorrido: { ...leerJSON(raw.recorrido) } } : {}), // paso y aperturas: medidas y puestos
+    // medidas elegidas del catálogo de Imperial; un proyecto que parte de cero usa los tapacantos que hay con stock
+    ...(leerJSON(raw.planchas_de) ? { planchas_de: { ...leerJSON(raw.planchas_de) } } : {}), ...(leerJSON(raw.canto_de) ? { canto_de: { ...leerJSON(raw.canto_de) } } : {}),
+    ...(raw.canto_auto || !(raw.modulos || []).length ? { canto_auto: true } : {}),
     espacio: raw.espacio ? JSON.parse(JSON.stringify(raw.espacio)) : null,
     colores: raw.colores ? { ...raw.colores } : {},
     objetos: Array.isArray(raw.objetos) ? raw.objetos.map((o) => ({ ...o })) : [],
@@ -462,7 +514,9 @@ export function iniciarProyectos(ed) {
       const { raw: repo, sha } = await leerProyecto(info.id);
       const raw = conBorrador(repo); // copia de trabajo: lo publicado más el borrador anterior
       raw.modulos = modelo.modulos.map(enRaw);
+      if (modelo.canto_auto) completarCantos(modelo, await leerCatalogo(), await leerPrecios().catch(() => null)); // proyecto nuevo: cada color con un tapacanto que existe
       if (modelo.tapacanto) raw.tapacanto = JSON.stringify(modelo.tapacanto); else delete raw.tapacanto;
+      guardarMedidas(raw, modelo);
       raw.colores = modelo.colores || {};
       raw.union_cubierta = modelo.union_cubierta === '45' ? '45' : '90'; // unión del rincón de la cubierta del esquinero
       if (modelo.cubierta_cortes && (Object.keys(modelo.cubierta_cortes.mover || {}).length || (modelo.cubierta_cortes.extra || []).length || Object.keys(modelo.cubierta_cortes.recortes || {}).length || (modelo.cubierta_cortes.lineas || []).length)) raw.cubierta_cortes = JSON.stringify(modelo.cubierta_cortes); else delete raw.cubierta_cortes;
@@ -471,7 +525,7 @@ export function iniciarProyectos(ed) {
       if (+modelo.personas_cocina === 2) raw.personas_cocina = 2; else delete raw.personas_cocina; // revisión de la cocina
       if (modelo.recorrido) raw.recorrido = JSON.stringify(modelo.recorrido); else delete raw.recorrido; // paso y aperturas
       raw.objetos = modelo.objetos || [];
-      raw.despiece = despiece(modelo); // cantidades de materiales y herrajes: el Worker las cotiza
+      raw.despiece = armarDespiece(modelo); // cantidades de materiales y herrajes: el Worker las cotiza
       // gastos fijos de cada proyecto (dueño, 2026-11-30): la primera vez que se publica se agregan a «Costos internos»
       // los que falten; después se cambian o borran en Proyectos de clientes y no vuelven solos
       let gastosNuevos = [];
@@ -484,30 +538,6 @@ export function iniciarProyectos(ed) {
         }
       }
       const notaGastos = gastosNuevos.length ? `<p class="ed-ayuda">Se agregaron a «Costos internos» los gastos fijos que faltaban: ${gastosNuevos.map((g) => esc(g.item)).join(', ')}.</p>` : '';
-      // planchas enteras por melamina (optimizador); «frente» queda sin resolver (la elige el cliente) y con veta fija
-      raw.despiece.planchas = optimizarDespiece(raw.despiece).map((g) => ({ material: g.material, espesor: g.espesor, planchas: g.planchas, m2: Math.round(g.m2Piezas * 100) / 100 }));
-      // melaminas que se pueden girar en la plancha (unicolor): el Worker re-optimiza las planchas de los muebles elegidos
-      raw.despiece.libres = (window.MELAMINAS || []).filter((x) => /unicolor/i.test(x.linea || '')).map((x) => x.id);
-      // Esquineros (dueño, 2026-11-25/26): el cliente elige el tipo en el portal. Sin vecinos, entre los que calzan con
-      // sus medidas; agrupado con basales, entre todos los que se pueden armar reacomodando la cocina. Por cada tipo se
-      // manda la esquina completa: los muebles que cambian (esquinero y vecinos, como quedan), los que desaparecen
-      // (absorbidos) y su despiece. El Worker cotiza el elegido y el precio de cada esquina; el portal la dibuja.
-      const variantes = {}, esquinas = {};
-      const grupoIds = (M, e) => M.modulos.filter((x) => x.id === e.id || (e.grupo && x.grupo === e.grupo && !x.artefacto && x.tipo !== 'esquinero')).map((x) => x.id);
-      for (const m of modelo.modulos.filter((x) => x.tipo === 'esquinero')) {
-        const base = grupoIds(modelo, m); esquinas[m.id] = base;
-        for (const sol of tiposPosibles(modelo, m)) {
-          if (sol === m.solucion) continue;
-          const c = JSON.parse(JSON.stringify(modelo)), ce = c.modulos.find((x) => x.id === m.id);
-          if (tieneVecinos(c, ce)) cambiarTipoConVecinos(c, ce, sol); else ce.solucion = sol; // sin vecinos: mismas medidas (solo los tipos que calzan)
-          const ids = grupoIds(c, ce), todos = new Set([...ids, ...base]), dv = despiece(c), deEsta = (o) => todos.has(o.m);
-          (variantes[m.id] ||= {})[sol] = { ids, quitados: base.filter((id) => !ids.includes(id)), modulos: c.modulos.filter((x) => ids.includes(x.id)).map(enRaw),
-            repisas_op: opcionesRepisas(c, despiece, ids), piezas: dv.piezas.filter(deEsta), por_modulo: Object.fromEntries(ids.map((id) => [id, dv.por_modulo?.[id] || {}])),
-            esquinero: (dv.esquineros || []).find((o) => o.m === m.id) || null, cajones: (dv.cajones || []).filter(deEsta), cubiertas: (dv.cubiertas || []).filter((o) => (o.partes || [o]).some((x) => todos.has(x.m))) };
-        }
-      }
-      raw.despiece.repisas_op = opcionesRepisas(modelo, despiece); // repisas que el cliente puede sumar en el portal
-      if (Object.keys(variantes).length) { raw.despiece.variantes_esquinero = variantes; raw.despiece.esquinas = esquinas; }
       // espacio: muros y etiquetas del editor; se conservan los datos que solo viven en Decap (fotos, etc.)
       if (modelo.espacio) raw.espacio = { ...(raw.espacio || {}), ...modelo.espacio };
       raw.opciones = { ...(raw.opciones || {}), melamina_inicial: modelo.frente || raw.opciones?.melamina_inicial };

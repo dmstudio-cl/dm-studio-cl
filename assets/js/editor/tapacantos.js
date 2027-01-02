@@ -42,7 +42,7 @@ const num = (n) => String(n).replace('.', ',');
 export function comprarRollos(rollos, metros) {
   const U = Math.max(1, Math.ceil(metros / 25 - 1e-9)), dp = [{ c: 0, n: 0 }];
   for (let u = 1; u <= U; u++) for (const r of rollos) {
-    const prev = Math.max(0, u - Math.round(r.largo_m / 25)), b = dp[prev]; if (!b) continue;
+    const prev = Math.max(0, u - Math.max(1, Math.floor(r.largo_m / 25))), b = dp[prev]; if (!b) continue;
     const c = b.c + r.precio, n = b.n + 1;
     if (!dp[u] || c < dp[u].c || (c === dp[u].c && n < dp[u].n)) dp[u] = { c, n, prev, r };
   }

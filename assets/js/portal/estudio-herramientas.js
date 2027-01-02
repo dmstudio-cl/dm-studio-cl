@@ -11,6 +11,7 @@ import { laminasHTML } from '../editor/laminas.js';
 import { cortesCubierta, svgPiezas, centroDe, esquinas, slugCub, fusionarPiezas, separarPieza, moverCorte, agregarCorte, quitarCorteManual, lineasCortes, recortarExtremo } from '../editor/cubierta-cortes.js';
 import { muros, espacioPortal } from '../editor/modelo.js';
 import { uid } from '../editor/modelo.js';
+import { conCatalogo } from '../editor/catalogo-imperial.js';
 import { aplicarRepisas } from '../editor/repisas.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,7 +54,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
     const efectivo = P.conBorrador(raw), modelo = aModelo(efectivo, uid);
     modelo.modulos = aplicarRepisas(modelo.modulos, proyecto.seleccion?.repisas); // con las repisas que eligió el cliente: cortes, plano y materiales
     const d = despiece(modelo);
-    return { raw: efectivo, modelo, d, sel, cfg: await P.leerPrecios().catch(() => null) };
+    return { raw: efectivo, modelo, d, sel, cfg: conCatalogo(await P.leerPrecios().catch(() => null), await P.leerCatalogo(), modelo) }; // con las planchas y rollos elegidos
   }
   const nombreMat = (id) => (window.MELAMINAS || []).find((x) => x.id === id)?.nombre || id;
   function ventana(titulo, cuerpo, extraCss = '') {

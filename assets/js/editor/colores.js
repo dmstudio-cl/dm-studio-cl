@@ -42,7 +42,7 @@ export function acabadoDe(mid, mel = globalThis.window?.MELAMINAS || []) {
   if (!String(mid || '').startsWith('color:') || REFERENCIA.has(mid)) return null;
   const hex = mid.slice(6).toLowerCase();
   if (hex === '#f4f2ee' || hex === '#f2f0eb') return 'blanca';
-  return mel.some((x) => x.tipo === 'madera' && String(x.hex).toLowerCase() === hex) ? 'tinta' : 'acrilica';
+  return mel.some((x) => x.tipo === 'madera' && !x.marca && String(x.hex).toLowerCase() === hex) ? 'tinta' : 'acrilica';
 }
 
 export const colorDe = (c, k) => (PALETA[k].opciones[c?.[k]] ? c[k] : PALETA[k].def);
