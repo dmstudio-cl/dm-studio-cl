@@ -6,6 +6,7 @@ import { dibujar, celdas } from './modelo.js';
 import { partesInterior } from './esquinero.js';
 import { frenteDe } from './secciones.js';
 
+const COMPLETA = .99; // parte de su recorrido desde la que cuenta como abierta del todo (menos de 1° en una puerta de 90°)
 const TOL = .5, PASOS = 24, rad = (d) => d * Math.PI / 180;
 
 // ---------- transformaciones rígidas (giro 3×3 + traslado)
@@ -170,19 +171,19 @@ function barrido(ctx, key, est, corre = null, t0 = 0, t1 = 1) {
 function conPrevias(ctx, key, corre = null) {
   const est = new Map(), previas = [];
   let r = barrido(ctx, key, est, corre);
-  while (r.t < .97 && r.con?.an && ctx.propios.has(r.con.mod) && previas.length < 6) {
+  while (r.t < COMPLETA && r.con?.an && ctx.propios.has(r.con.mod) && previas.length < 6) {
     const k = sinPaso(r.con.an); if (k === key || est.has(k)) break;
     est.set(k, 1); previas.push(k); r = barrido(ctx, key, est, corre);
   }
   // lo del rincón sale en varios pasos (puerta → bandeja → carro): si lo frena algo que no se mueve, se busca el orden más
   // corto de hasta 3 partes que, abiertas antes, le despejan el paso (lo mismo que hace el portal al tocarlo)
-  if (r.t < .97 && !corre && key.includes('|rinc|') && !(r.con?.mod && !ctx.propios.has(r.con.mod))) {
+  if (r.t < COMPLETA && !corre && key.includes('|rinc|') && !(r.con?.mod && !ctx.propios.has(r.con.mod))) {
     const claves = partesDe(ctx.obra, ctx.propios);
     const busca = (e, hondo) => {
-      const q = barrido(ctx, key, e); if (q.t >= .97) return { q, e };
+      const q = barrido(ctx, key, e); if (q.t >= COMPLETA) return { q, e };
       if (!hondo) return null;
       for (const k of claves) {
-        if (k === key || e.has(k) || barrido(ctx, k, e).t < .97) continue;
+        if (k === key || e.has(k) || barrido(ctx, k, e).t < COMPLETA) continue;
         const res = busca(new Map(e).set(k, 1), hondo - 1); if (res) return res;
       }
       return null;
@@ -271,7 +272,7 @@ export function revisarModulo(modelo, id, mats = {}) {
   const fallas = [];
   for (const key of claves) {
     const r = conPrevias(ctx, key);
-    if (r.t >= .97) continue;
+    if (r.t >= COMPLETA) continue;
     const an = obra.anims.get(key), gira = giraDe(an) > 1;
     const total = gira ? giraDe(an) : Math.hypot(an.a.x - an.c.x, an.a.y - an.c.y, an.a.z - an.c.z);
     const f = { id: raiz, key, parte: nombreParte(modelo, ctx, key), contra: nombreChoque(modelo, ctx, r.con), gira, total: Math.round(total), logra: Math.floor(total * r.t) };
@@ -290,7 +291,7 @@ export function revisarModulo(modelo, id, mats = {}) {
         const copia = JSON.parse(JSON.stringify(modelo));
         frenteDe(copia.modulos.find((x) => x.id === p[0]), +p[2], +p[3]).bisagra = otro;
         const ctx2 = { ...ctx, modulos: new Map(copia.modulos.map((x) => [x.id, x])), obra: escenario(copia, raiz, mats) };
-        if (conPrevias(ctx2, key).t >= .97) f.bisagra = otro;
+        if (conPrevias(ctx2, key).t >= COMPLETA) f.bisagra = otro;
       }
       if (fr && f.logra >= 80) f.tope = Math.floor(f.logra / 5) * 5;
     }

@@ -9,6 +9,7 @@
 // lado B junto al muro de la derecha (z de 0 a profundidad, fondo fb). Con el rincón a la izquierda se refleja en x.
 // m.ancho = largo del lado A · m.profundidad = largo del lado B · m.fondo_a / m.fondo_b = fondo del cuerpo de cada lado.
 // Solo importa zocalo.js, que no importa nada (modelo.js y despiece.js usan este archivo).
+import { APERTURA } from './herrajes.js';
 import { marcoZocaloL, pinturaZocalo, piezaPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 
 const LUZ = .3, CHOL = .3, SOPORTE = 10, PINO_E = 2, VUELO = 6, CT = 3.8;
@@ -18,6 +19,7 @@ export const PASA_BANDEJA = 3; // puerta giratoria (dueño, 2026-12-07): cada ho
 // diagonal (la compartida cuelga de ella con bisagras de 45°); más pegadas, el cajón no sale en diagonal sin tocarlas
 export const PUERTA_DESDE = 1.5;
 const CORREDERAS_ESQ = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm), los mismos de despiece.js
+const correderaSpaceCorner = (k) => CORREDERAS_ESQ.filter((l) => l <= Math.min(k.latA, k.latB)).pop() || CORREDERAS_ESQ[0]; // la del corte: es lo que sale el cajón
 
 // Las 5 soluciones de esquina (nombres del dueño). lado = largo sugerido de cada lado más allá del fondo del otro.
 // Precio (dueño, 2026-11-25): todos los esquineros se cobran como un basal (factor normal) más sus herrajes.
@@ -496,7 +498,7 @@ function dibujarTirador(G, m, g, o, fr, f, ref, de = { x: 0, y: 0, z: 0 }) {
 // Solo en el acercamiento 3/4 se dibuja lo de adentro. Cada parte que se mueve va en un grupo con su posición cerrada
 // y abierta (data-esq-anim, data-cerrado, data-abierto): el editor cambia el transform y la transición CSS la anima,
 // sin volver a dibujar la escena. Puerta giratoria: gira 180° lento (la bandeja muestra su borde redondo, sin el corte);
-// puertas: abren 165° (casi tocan la puerta del vecino); cajones: salen (en diagonal el space corner) o giran 80° en su eje (pivotantes).
+// puertas: abren lo que da su bisagra (165° en 2a y 2b, semicurva en el space corner); cajones: salen lo que mide su corredera (en diagonal el space corner) o giran 80° en su eje (pivotantes).
 export function partesInterior(m, g = geoEsquinero(m)) { // botones del panel: [{ key, nombre }]
   const fr = frentesEsquinero(m, g), out = [];
   if (g.sol === '1') out.push({ key: 'auto', nombre: 'Girar solo' }, { key: 'vueltaA', nombre: 'Una vuelta (hoja 1)' }, { key: 'vueltaB', nombre: 'Una vuelta (hoja 2)' }, { key: 'giro', nombre: 'Dejar girada (180°)' });
@@ -587,18 +589,18 @@ function dibujarInterior(G, m, g, o, top) {
   const fr = frentesEsquinero(m, g, top), MF = (i) => propio(`esq|${i}`, 'frentes') || M.frente, ref = (k) => `${id}|esq34|${k}`;
   const est = (x0, x1, y0, y1, z0, z1, tex = MC) => G.box({ w: x1 - x0, h: y1 - y0, d: z1 - z0, x: g.X((x0 + x1) / 2), y: (y0 + y1) / 2, z: (z0 + z1) / 2, tex, ref: `${id}|esq|int` });
   // hoja con bisagra en su extremo de afuera (2a, 2b y puertas laterales del 3): abre casi hasta tocar la puerta del
-  // mueble vecino, a punto de tocar su tirador (dueño, 2026-11-25): 165°, lo que dan las bisagras de 165°
-  const ABRE = 165;
+  // mueble vecino. Abre lo que da su bisagra: 165° en 2a y 2b; en el space corner, semicurvas, las que van al corte
+  const ABRE = sol === '3' ? APERTURA.semicurva : APERTURA.g165;
   const puerta = (f, i, key) => {
     const y0 = f.y0 + .15, y1 = f.y1 - .15;
     // puerta compartida colgada del otro extremo (bisagra en la otra diagonal)
     if (f.central && f.bisagra === (f.lado === 'A' ? 's1' : 's0')) {
       const w = f.s1 - f.s0 - .3;
-      if (f.lado === 'A') { const b = { x: g.X(f.s1), y: 0, z: fa + T }, gr = anim(key, b, { ...b, ry: 110 * sx }, 1.1); caja(gr, 0, -sx * w, y0, y1, -T, 0, MF(i), ref(key)); dibujarTirador(gr, m, g, o, fr, f, ref(key), b); }
-      else { const b = { x: g.X(xb - T), y: 0, z: f.s0 }, gr = anim(key, b, { ...b, ry: -110 * sx }, 1.1); gr.box({ w: T, h: y1 - y0, d: w, x: sx * T / 2, y: (y0 + y1) / 2, z: w / 2, tex: MF(i), ref: ref(key) }); dibujarTirador(gr, m, g, o, fr, f, ref(key), b); }
+      if (f.lado === 'A') { const b = { x: g.X(f.s1), y: 0, z: fa + T }, gr = anim(key, b, { ...b, ry: APERTURA.diagonal * sx }, 1.1); caja(gr, 0, -sx * w, y0, y1, -T, 0, MF(i), ref(key)); dibujarTirador(gr, m, g, o, fr, f, ref(key), b); }
+      else { const b = { x: g.X(xb - T), y: 0, z: f.s0 }, gr = anim(key, b, { ...b, ry: -APERTURA.diagonal * sx }, 1.1); gr.box({ w: T, h: y1 - y0, d: w, x: sx * T / 2, y: (y0 + y1) / 2, z: w / 2, tex: MF(i), ref: ref(key) }); dibujarTirador(gr, m, g, o, fr, f, ref(key), b); }
       return;
     }
-    const abre = f.central ? 110 : ABRE; // en una diagonal no se abre tanto como en un costado
+    const abre = f.central ? APERTURA.diagonal : ABRE; // en una diagonal no se abre tanto como en un costado
     if (f.lado === 'A') { // bisagra en s0 (lado del lateral 1), cara de afuera en z = fa + T
       const b = { x: g.X(f.s0), y: 0, z: fa + T }, gr = anim(key, b, { ...b, ry: -abre * sx }, 1.1);
       caja(gr, 0, sx * (f.s1 - f.s0 - .3), y0, y1, -T, 0, MF(i), ref(key)); dibujarTirador(gr, m, g, o, fr, f, ref(key), b);
@@ -670,7 +672,7 @@ function dibujarInterior(G, m, g, o, top) {
     }
   }
   if (sol === '3') {
-    const k = cajonSpaceCorner(g), sale = 45, dx = -sale / Math.SQRT2 * sx, dz = sale / Math.SQRT2; // sale en diagonal hacia la habitación
+    const k = cajonSpaceCorner(g), sale = correderaSpaceCorner(k), dx = -sale / Math.SQRT2 * sx, dz = sale / Math.SQRT2; // sale en diagonal hacia la habitación
     fr.filter((f) => f.clase === 'puerta').forEach((f) => puerta(f, fr.indexOf(f), f.lado === 'A' ? 'pA' : 'pB'));
     // cara plana con forma de polígono (puntos [x, z] con el rincón a la derecha), recortada sobre su rectángulo
     const placa = (gr, pts, y, tex, ref2) => {
@@ -841,7 +843,7 @@ export function despieceEsquinero(m, ctx) {
       add('esq|caja', `Cajón ${i + 1}: trasera en flecha, muro 2 (8 mm más baja; 45° en la punta)`, BLANCA, r1(k.trasB), r1(ac - .8), { ancho: 1, alto: 0 }, 'tablero', cj);
       add('esq|caja', `Cajón ${i + 1}: fondo (cholguán; rectángulo, la forma en el taller)`, 'cholguan:blanco', r1(k.fondo[0]), r1(k.fondo[1]), undefined, 'cholguan', cj);
       // corredera: la más cercana al largo de la caja, sin pasarse (telescópica de cierre suave)
-      const corr = CORREDERAS_ESQ.filter((l) => l <= Math.min(k.latA, k.latB)).pop() || CORREDERAS_ESQ[0];
+      const corr = correderaSpaceCorner(k);
       herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + 1;
       ficha.corredera = corr; ficha.caja = r1(Math.min(k.latA, k.latB));
       ctx.cajones?.push({ m: m.id, k: `esq${i}`, corredera: corr }); // mano de obra mínima por cajón, como en un basal

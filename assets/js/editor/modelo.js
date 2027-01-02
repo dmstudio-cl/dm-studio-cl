@@ -29,6 +29,7 @@ import { esSub, frenteDe, recorrer, codigoDivision } from './secciones.js';
 import { BLANCA } from './colores.js';
 import { rincones, dibujarRincon } from './rincon.js';
 import { apoyoMovil } from './sitios.js';
+import { APERTURA } from './herrajes.js';
 import { planPiston, PISTON_25, APOYO_ABAJO } from './pistones.js';
 
 export const T = 1.5;     // espesor de tablero por defecto: melamina de 15 mm
@@ -1475,7 +1476,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
               : rd ? { ...base, z: ZF + rd.tirador, ry: (izq ? -1 : 1) * 180 } : { ...base, ry: (izq ? -1 : 1) * Math.min(ang, +fr.tope || ang) }; // tope de apertura puesto en el editor
             let gr = grupoMovil(G, key, base, abierta, .9, abiertos);
             if (bo) { // en 2 pasos, como en el taller: primero gira y después entra derecha; al cerrar, al revés
-              const gira = gr; gr = grupoMovil(gira, key, { x: 0, y: 0, z: 0 }, { x: (izq ? -1 : 1) * (w - 1), y: 0, z: 0 }, .9, abiertos);
+              const gira = gr; gr = grupoMovil(gira, key, { x: 0, y: 0, z: 0 }, { x: (izq ? -1 : 1) * Math.min(w - 1, correderaDe(D - (zT || CHOLGUAN) - 2)), y: 0, z: 0 }, .9, abiertos);
               gira.el.dataset.esperaCierra = '.9'; gr.el.dataset.esperaAbre = '.9';
             }
             gr.box({ w, h: hh, d: T, x: izq ? w / 2 : -w / 2, y: yy, z: -T / 2, tex: MF, ref });
@@ -1491,19 +1492,18 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
           };
           if (c.tipo === 'puerta') {
             if (esAbatible(fr)) abatible(x0f, FI ? FI.x1 : x0f + fw, ref);
-            else { const lado = fr.bisagra === 'derecha' ? 'der' : 'izq'; hoja(x0f, FI ? FI.x1 : x0f + fw, lado, FI ? 110 : anguloBisagra(m, c, lado === 'der' ? c.x1 : c.x0), ref); }
+            else { const lado = fr.bisagra === 'derecha' ? 'der' : 'izq'; hoja(x0f, FI ? FI.x1 : x0f + fw, lado, gradosHoja(m, c), ref); }
           } else if (c.tipo === 'puerta_doble') {
             const n = c.hojas, lw = FI ? FI.w : (fw - (n - 1) * GAP) / n, paso = FI ? FI.w + FI.sep : lw + GAP;
             if (esAbatible(fr)) for (let i = 0; i < n; i++) { const a = FI ? FI.hojas[i].x0 : x0f + i * paso; abatible(a, a + lw, `${ref}|h${i}`, i); }
             else for (let i = 0; i < n; i++) {
               const a = FI ? FI.hojas[i].x0 : x0f + i * paso, lado = i <= (n - 1) / 2 ? 'izq' : 'der';
-              const ang = i === 0 ? anguloBisagra(m, c, c.x0) : i === n - 1 ? anguloBisagra(m, c, c.x1) : 110; // las del medio abren hacia otra puerta
-              hoja(a, a + lw, lado, ang, `${ref}|h${i}`);
+              hoja(a, a + lw, lado, gradosHoja(m, c, i), `${ref}|h${i}`);
             }
           } else if (c.tipo === 'cajon') { // sale lo que mide su corredera, con su caja
             const xa = c.x0 + (c.x0 < .05 ? TC : T / 2) + 1.25, xb = c.x1 - (c.x1 > W - .05 ? TC : T / 2) - 1.25;
             const zFr = FI ? D - T : D; // la caja llega hasta la cara de atrás del frente (empotrado en la isla)
-            const lc = Math.max(10, FI ? D - 2 * T - 2 : D - (tm ? T : 0) - 2), corr = CORREDERAS_M.filter((l) => l <= lc).pop() || CORREDERAS_M[0];
+            const lc = largoCaja(m, fr, zT), corr = correderaDe(lc);
             const yb = FI ? FI.y0 + .2 : (c.y0 <= Z + .05 ? Z + T : c.y0 + (divisionesH(m).some((d) => divideEn(d, c, c.y0)) ? T / 2 : 0)) + .5, bajo = c.y1 >= H - .05 ? (m.tipo === 'base' ? 10 : m.tipo === 'aereo' ? 10 + T : 0) : 0, // el de arriba: 2 cm bajo el soporte, como el despiece
               yt = Math.max(yb + 6, FI ? FI.y1 - 2 : Math.min(cy + fh / 2, bajo ? H - bajo : Infinity) - 2), ac = yt - yb;
             const gr = grupoMovil(G, ref, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: esBasurero(fr) ? Math.min(corr, BASURERO.salida) : corr }, .8, abiertos), NEG = { bg: '#141210' };
@@ -1710,6 +1710,10 @@ function dibujarTapaSube(G0, m, cons, { id, H, cb, texC, M, abiertos }) {
 
 // ----- puertas y cajones que se abren (portal, mueble enfocado) -----
 export const CORREDERAS_M = [25, 30, 35, 40, 45, 50, 55, 60]; // largos comerciales (cm), los mismos de despiece.js
+export const correderaDe = (largo) => CORREDERAS_M.filter((l) => l <= Math.round(largo * 10) / 10).pop() || CORREDERAS_M[0];
+// Largo de la caja de un cajón, el mismo del despiece: 2 cm menos que el fondo sin su trasera (`zT`, traseraPorDetras), y
+// sin el espesor del frente si va entre los costados. De ahí sale su corredera, que es lo que el cajón recorre.
+export const largoCaja = (m, f, zT) => Math.max(10, +m.profundidad - (zT || CHOLGUAN) - 2 - (esIsla(m) || f?.montaje === 'dentro' ? tablero(m) : 0));
 // Grupo que se mueve entre su posición cerrada y abierta: la transición CSS lo anima sin volver a dibujar la escena.
 export function grupoMovil(G, key, base, abierto, dur, abiertos = []) {
   const tf = (p) => `translate3d(${p.x}em, ${-p.y}em, ${p.z}em) rotateY(${p.ry || 0}deg) rotateZ(${-(p.rz || 0)}deg)`;
@@ -1720,13 +1724,23 @@ export function grupoMovil(G, key, base, abierto, dur, abiertos = []) {
   gr.el.style.transition = `transform ${dur}s ease-in-out`;
   return gr;
 }
-// Ángulo de apertura según la bisagra (dueño, 2026-11-25), con la misma regla del despiece: recta (90°) si va en un
-// costado o si al otro lado no hay otra puerta; semicurva (110°) si va en una división compartida con otra puerta.
-export function anguloBisagra(m, c, x) {
-  const W = +m.ancho, interior = x > .05 && x < W - .05;
-  if (!interior) return 90;
+// Cuánto abre cada hoja que gira de lado: lo que da su bisagra (APERTURA). Manda el tipo elegido en «Elemento»; si no, la
+// regla del despiece: recta en un costado o si al otro lado no hay otra puerta, semicurva en una división compartida.
+export function tipoBisagraDe(m, c, hoja = 0) {
+  const f = frenteDe(m, c.col, c.fila) || {}, t = f.bisagras?.[hoja]?.t;
+  if (APERTURA[t]) return t;
+  if (esEscondida(f) && !esIsla(m)) return 'recta';
+  if (esIsla(m)) return 'semicurva';
+  const n = c.tipo === 'puerta_doble' ? c.hojas : 1;
+  if (n > 2 && hoja > 0 && hoja < n - 1) return 'semicurva'; // las del medio abren hacia otra puerta
+  const x = n > 1 ? (hoja ? c.x1 : c.x0) : f.bisagra === 'derecha' ? c.x1 : c.x0;
+  if (x < .05 || x > +m.ancho - .05) return 'recta';
   const otra = celdas(m).find((o) => o !== c && (Math.abs(o.x1 - x) < .05 || Math.abs(o.x0 - x) < .05) && Math.min(o.y1, c.y1) - Math.max(o.y0, c.y0) > 1);
-  return otra && otra.tipo !== 'abierto' ? 110 : 90;
+  return otra && otra.tipo !== 'abierto' ? 'semicurva' : 'recta';
+}
+export function gradosHoja(m, c, hoja = 0) {
+  const g = APERTURA[tipoBisagraDe(m, c, hoja)];
+  return Math.min(g, +frenteDe(m, c.col, c.fila)?.tope || g);
 }
 
 // Encimera o lavaplatos sobre la cubierta (y = altura de la cara superior de la cubierta)

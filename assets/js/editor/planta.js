@@ -5,7 +5,7 @@ import { contornoMuro, muros, huella, centro, distancias, rotarEnCentro, nuevoMo
 import { ARTEFACTOS } from './artefactos.js';
 import { solDeMuro } from '../css3d/lamina.js';
 import { OBJETOS } from './objetos.js';
-import { cubiertaDe, tablero, celdas, fondoTotal, GAP, cuerpoDe, bolsillos } from './modelo.js';
+import { cubiertaDe, tablero, celdas, fondoTotal, GAP, cuerpoDe, bolsillos, gradosHoja } from './modelo.js';
 import { huellaEsquinero, frentesPlanta, geoEsquinero, divisionesEsquinero, bandejaGiratoria, holgurasBandeja, tapasFijas, cantosCubiertaEsq } from './esquinero.js';
 import { frenteDe } from './secciones.js';
 
@@ -362,21 +362,22 @@ export function crearPlanta(ctx) {
     for (const { c, elegida } of porCol.values()) {
       const f = frenteDe(m, c.col, c.fila) || {};
       const g = el('g', { class: `apertura-planta${elegida ? ' sel' : ''}`, 'data-tipo': 'puerta-planta', 'data-m': m.id, 'data-col': c.col, 'data-fila': c.fila }, plano);
-      const hoja = (x0, x1, lado) => {
+      const hoja = (x0, x1, lado, i = 0) => {
         const w = x1 - x0;
         if (lado === 'arriba' || lado === 'abajo') { // abatible: la hoja sale derecha hacia adelante
           const a = P(x0, D), b = P(x1, D), a2 = P(x0, D + w * .35), b2 = P(x1, D + w * .35);
           el('polygon', { points: [a, b, b2, a2].map((p) => p.join(',')).join(' '), class: 'abatible' }, g); return;
         }
         const xh = lado === 'derecha' ? x1 : x0, s = lado === 'derecha' ? -1 : 1;
-        const bis = P(xh, D), punta = P(xh, D + w), cierre = P(xh + s * w, D);
+        const a = gradosHoja(m, c, i) * Math.PI / 180, bis = P(xh, D), punta = P(xh + s * w * Math.cos(a), D + w * Math.sin(a)), // lo que abre su bisagra
+           cierre = P(xh + s * w, D);
         el('line', { x1: bis[0], y1: bis[1], x2: punta[0], y2: punta[1], class: 'hoja' }, g);
         el('path', { d: `M ${cierre[0]} ${cierre[1]} A ${w * M.s} ${w * M.s} 0 0 ${s > 0 ? 1 : 0} ${punta[0]} ${punta[1]}`, class: 'arco' }, g);
-        // zona para tocar: el cuarto de círculo completo
+        // zona para tocar: todo lo que barre la hoja
         el('path', { d: `M ${bis[0]} ${bis[1]} L ${cierre[0]} ${cierre[1]} A ${w * M.s} ${w * M.s} 0 0 ${s > 0 ? 1 : 0} ${punta[0]} ${punta[1]} Z`, class: 'toque' }, g);
       };
       if (c.tipo === 'puerta') hoja(c.x0 + GAP / 2, c.x1 - GAP / 2, f.bisagra || 'izquierda');
-      else { const n = c.hojas, lw = (c.w - (n - 1) * GAP) / n, ab = f.bisagra === 'arriba' || f.bisagra === 'abajo'; for (let i = 0; i < n; i++) hoja(c.x0 + i * (lw + GAP), c.x0 + i * (lw + GAP) + lw, ab ? f.bisagra : i <= (n - 1) / 2 ? 'izquierda' : 'derecha'); }
+      else { const n = c.hojas, lw = (c.w - (n - 1) * GAP) / n, ab = f.bisagra === 'arriba' || f.bisagra === 'abajo'; for (let i = 0; i < n; i++) hoja(c.x0 + i * (lw + GAP), c.x0 + i * (lw + GAP) + lw, ab ? f.bisagra : i <= (n - 1) / 2 ? 'izquierda' : 'derecha', i); }
     }
   }
 

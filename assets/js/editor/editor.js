@@ -33,7 +33,7 @@ import { iniciarProyectos, aModelo, conBorrador, leerProyecto, api, tokenGitHub,
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
 import { revisarRecorrido } from './recorrido.js';
 import { revisarModulo, textoFalla, fisicaDe, nombreContra } from './fisica.js';
-import { revisarEncaje, sinRevisar } from './encaje.js';
+import { revisarEncaje, sinRevisar, cercaDelTecho, textoTecho } from './encaje.js';
 import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo, esquineroDelRincon } from './vecinos.js';
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
@@ -1791,12 +1791,31 @@ function notificar(a) {
   const caja = $('#avisos'); if (!caja) return;
   const t = document.createElement('button');
   t.type = 'button'; t.className = `ed-nota ed-nota-${a.nivel}`; t.textContent = a.texto;
+  if (a.techo) t.dataset.techo = a.techo;
   let reloj = 0;
   const irse = (ms) => { clearTimeout(reloj); reloj = setTimeout(() => { t.classList.add('fuera'); setTimeout(() => t.remove(), 600); }, ms); };
   t.addEventListener('mouseenter', () => { clearTimeout(reloj); t.classList.remove('fuera'); }); // mientras se lee, no se va
   t.addEventListener('mouseleave', () => irse(2500));
-  t.addEventListener('click', () => { t.remove(); if (a.id) marcarPaso(a.id, true); });
+  t.addEventListener('click', () => { t.remove(); if (a.ver) a.ver(); else if (a.id) marcarPaso(a.id, true); });
   caja.append(t); irse(7000);
+}
+// Aviso emergente al llegar a 5 cm del techo (dueño, 2027-01-02). Sale una vez al acercarse y otra si lo pasa; al alejarse
+// se olvida, así vuelve a salir si se acerca de nuevo. Espera a que se suelte el mueble o se termine de escribir la medida.
+let techoT = 0, techoVistos = new Map(), techoDe = null;
+function avisarTecho() {
+  clearTimeout(techoT);
+  techoT = setTimeout(() => {
+    const de = proyActual?.id || '', A = cercaDelTecho(modelo), clave = (a) => a.m || a.o, nivel = (a) => (a.libre < 0 ? 'rojo' : 'amarillo');
+    if (de !== techoDe) { techoDe = de; techoVistos = new Map(); }
+    const nuevos = A.filter((a) => techoVistos.get(clave(a)) !== nivel(a) && !(techoVistos.get(clave(a)) === 'rojo'));
+    techoVistos = new Map(A.map((a) => [clave(a), nivel(a)]));
+    const ver = (a) => () => { if (a.m ? !modulo(a.m) : !(modelo.objetos || []).some((o) => o.id === a.o)) return; sel = a.m ? { tipo: 'modulo', m: a.m } : { tipo: 'objeto', o: a.o }; render(); };
+    for (const t of document.querySelectorAll('#avisos [data-techo]')) { // el que sigue a la vista dice siempre la medida de ahora
+      const a = A.find((x) => clave(x) === t.dataset.techo); if (!a || nuevos.includes(a)) t.remove(); else t.textContent = textoTecho(a);
+    }
+    nuevos.slice(0, 2).forEach((a) => notificar({ techo: clave(a), nivel: nivel(a), texto: textoTecho(a), ver: ver(a) }));
+    if (nuevos.length > 2) notificar({ nivel: 'amarillo', texto: `Y ${nuevos.length - 2} más a menos de 5 cm del techo: están en «Revisión de aperturas y calce».` });
+  }, 350);
 }
 function marcarPaso(id, siempre) {
   const a = paso.r?.avisos.find((x) => x.id === id); if (!a) return;
@@ -1925,6 +1944,7 @@ function render({ panel = true } = {}) {
   if (panel) { arbol(); props(); pintarAcabTab(); pintarRevision(); pintarFisica(); }
   programarFisica();
   programarPaso();
+  avisarTecho();
   if (v34) giroAuto(); // la puerta giratoria sigue girando después de redibujar
   opcionesMuroFrente();
   verBotonSets();

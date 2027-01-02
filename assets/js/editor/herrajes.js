@@ -14,6 +14,11 @@ export function bisagrasPorMedida(alto, ancho, tablero) {
 export const TIPOS_BISAGRA = { recta: 'Recta', semicurva: 'Semicurva', curva: 'Curva', g180: 'De 180°' };
 export const PLURAL_BISAGRA = { recta: 'bisagras_rectas', semicurva: 'bisagras_semicurvas', curva: 'bisagras_curvas', g180: 'bisagras_180' };
 
+// Hasta dónde abre de verdad cada bisagra (dueño, 2027-01-02: «si una bisagra abre 90°, debe abrir 90°»). Un solo lugar:
+// lo usan el 3D, la Planta, el portal y el revisor de aperturas. El tope de una puerta solo puede bajarlo.
+// `curva`: 90 mientras no esté su ficha; `diagonal` (45° del compartimento compartido): 110, también por confirmar.
+export const APERTURA = { recta: 90, semicurva: 110, curva: 90, g180: 180, g165: 165, diagonal: 110 };
+
 // ----- tapacanto: espesores que vende Imperial (mm). Cada proyecto tiene uno general para el blanco y otro para el
 // color (modelo.tapacanto); cada borde de una pieza puede llevar otro o ir sin canto (m.cantos, 0 = sin canto).
 export const ESPESORES_CANTO = [.45, 1, 1.5];

@@ -11,6 +11,18 @@ const ANCLA = 2; // cm: más lejos que esto, el soporte trasero no alcanza el mu
 const cm = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
 const esAereo = (m) => m.tipo === 'aereo' || (m.tipo === 'esquinero' && !!m.aereo);
 
+// Techo = el muro más alto del lugar (un muro bajo no es techo); 0 si no hay muros
+export const altoTecho = (modelo) => Math.max(0, ...muros(modelo.espacio).filter((w) => !w.oculto).map((w) => w.alto));
+// Lo que queda a 5 cm o menos del techo, o lo pasa (aviso emergente del editor; dueño, 2027-01-02). Solo con sus medidas,
+// para poder mirarlo en cada cambio. Lo que cuelga del techo no cuenta; una sección va con su esquinero.
+export const CERCA_TECHO = 5;
+export function cercaDelTecho(modelo) {
+  const techo = altoTecho(modelo); if (!techo) return [];
+  return [...(modelo.modulos || []).filter((m) => !m.anexo).map((m) => ({ m: m.id, x: m })), ...(modelo.objetos || []).filter((o) => o.tipo !== 'colgante').map((o) => ({ o: o.id, x: o }))]
+    .map(({ x, ...ref }) => ({ ...ref, nombre: x.nombre || 'Mueble', techo, libre: Math.round((techo - (+x.elevacion || 0) - +x.alto) * 10) / 10 })).filter((a) => a.libre <= CERCA_TECHO);
+}
+export const textoTecho = (a) => (a.libre < 0 ? `«${a.nombre}» pasa el techo por ${cm(-a.libre)} cm (techo a ${cm(a.techo)} cm).` : a.libre ? `«${a.nombre}» queda a ${cm(a.libre)} cm del techo (${cm(a.techo)} cm).` : `«${a.nombre}» queda justo contra el techo (${cm(a.techo)} cm), sin holgura.`);
+
 // caja derecha (en el espacio) que envuelve un sólido: descarta rápido lo que está lejos
 function envolver(b) {
   const r = b.M.r, t = b.M.t, h = b.h, e = [0, 1, 2].map((i) => Math.abs(r[i * 3]) * h[0] + Math.abs(r[i * 3 + 1]) * h[1] + Math.abs(r[i * 3 + 2]) * h[2]);
@@ -79,13 +91,14 @@ export function revisarEncaje(modelo, mats = {}) {
     poner(g.m, 'rojo', 'muro', `${quien(g)} se mete en ${nombreContra(modelo, { ref: r.y.b.ref, mod: '' })}.`, s ? (s.libre ? `Calza al correrlo ${cm(s.cm)} cm ${s.lado}, o con esa medida menos.` : `Le sobran ${cm(s.cm)} cm, y no hay lugar para correrlo: hay que achicarlo.`) : 'Revisa su posición y sus medidas contra el muro.', g.o?.id);
   }
 
-  // ---------- 2) techo = el muro más alto del lugar (un muro bajo no es techo)
-  const techo = W.length ? Math.max(...W.map((w) => w.alto)) : 0;
+  // ---------- 2) techo
+  const techo = altoTecho(modelo);
   const alto = (c) => Math.max(...c.map((x) => x.max[1])), bajo = (c) => Math.min(...c.map((x) => x.min[1]));
   if (!techo) sin.push('Techo y muros: el lugar no tiene muros dibujados.');
   else for (const g of grupos) {
     const sobra = alto(g.c) - techo;
     if (sobra > .05) poner(g.m, 'rojo', 'techo', `${quien(g)} llega a ${cm(alto(g.c))} cm y el techo está a ${cm(techo)} cm.`, `Le sobran ${cm(sobra)} cm de alto.`, g.o?.id);
+    else if (sobra >= -CERCA_TECHO - .05) poner(g.m, 'amarillo', 'cerca', `${quien(g)} queda a ${cm(Math.max(0, -sobra))} cm del techo (${cm(techo)} cm).`, 'Mide el alto del lugar en varios puntos: un techo desnivelado puede comerse esa holgura.', g.o?.id);
   }
 
   for (const { m, c } of grupos) {
