@@ -771,3 +771,20 @@ html.ed-bloqueado body.ed > :not(.ed-acceso) { display: none !important; }
 .ed-plano .cota text.hasta { font: 400 9px/1 var(--mono); fill: rgba(236, 231, 221, .6); letter-spacing: 0; }
 
 .ed-mover2d button.ed-tecla { background: rgba(236, 231, 221, .22); border-color: rgba(236, 231, 221, .6); }
+/* Módulos y secciones predefinidos */
+.ed-predefs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.ed-predef { position: relative; display: grid; }
+#predefinidos .ed-set { cursor: pointer; }
+#predefinidos .ed-set svg { width: 78px; height: 72px; }
+.ed-predef small { font: .62rem var(--mono); color: var(--muted); }
+.ed .ed-predef-ed { position: absolute; top: 2px; right: 2px; min-width: 28px; min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+.ed .ed-predef-ed:hover, .ed .ed-predef-ed:focus-visible { color: var(--bone); }
+.ed-dlg-predef .ed-dlg-cuerpo { max-height: 78vh; overflow: auto; }
+.ed-dlg-predef .ed-campos.tres { grid-template-columns: repeat(3, 1fr); }
+.ed-dlg-predef [data-datos] { display: grid; gap: 12px; }
+.ed-dlg-predef [data-datos][hidden] { display: none; }
+.ed-dlg-predef .ed-check { min-height: 30px; }
+.ed-dlg-predef .sub { margin: 4px 0 -6px; font: 400 .7rem/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.ed-predef-col { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ed-predef-msg:empty { display: none; }
+.ed-predef-msg { color: var(--err); }

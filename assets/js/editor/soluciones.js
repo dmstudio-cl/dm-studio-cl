@@ -5,6 +5,7 @@
 import { celdas, filasDe, cuerpoDe, tablero, hojasMin, MAX_HOJA, BOLSILLO, BASURERO } from './modelo.js';
 import { esSub, ubicar, altoMinimoFila } from './secciones.js';
 import { SETS, MIN_FILA, filasDeSet, altoMinimo } from './sets.js';
+import { ARTEFACTOS, caladosLavaplatos } from './artefactos.js';
 
 export const MIN_COLUMNA = 15; // lo menos que queda de una columna al quitarle ancho (cm)
 const MIN_PARTE = 10; // parte más angosta que puede quedar al sumar un set largo
@@ -76,6 +77,9 @@ function revisarLargo(set, m, d) {
   return { problema: l.error, opciones: [...opciones, ...masAncho(m, l.col, falta)] };
 }
 
+const CUBA = 18; // lo que baja la cuba bajo la cubierta (la misma del 3D)
+const bajoCuba = (m, c) => (m.artefactos || []).some((a) => ARTEFACTOS[a.tipo]?.cubas && caladosLavaplatos(a, ARTEFACTOS[a.tipo]).some((k) => +a.desde + k.x0 < c.x1 - .5 && +a.desde + k.x1 > c.x0 + .5));
+
 // m: el mueble; d: { col, fila, x?, aceptado? }. Devuelve null si se puede poner tal cual
 export function revisarSolucion(set, m, d) {
   if (!m || m.tipo === 'esquinero' || m.artefacto) return null; // el esquinero explica lo suyo
@@ -96,6 +100,14 @@ export function revisarSolucion(set, m, d) {
     if (!u.padre && u.frentes.length > 1 && total >= pide - .05) opciones.push({ texto: 'Usar toda la columna', detalle: `Quedan ${cm(total)} cm de alto. Se quitan las otras ${u.frentes.length - 1} secciones de la columna.`, plan: { op: 'columna' } });
     return { problema: `La sección mide ${cm(alto)} cm de alto y «${set.nombre}» necesita al menos ${cm(pide)} cm.`, opciones };
   }
+
+  const r = set.medidas; // rango de una sección propia (dueño, 2027-01-02)
+  if (r?.alto?.max && alto > r.alto.max + .05 && !d.aceptado?.includes('alto')) return { problema: `«${set.nombre}» está pensada para hasta ${cm(r.alto.max)} cm de alto y la sección mide ${cm(alto)} cm.`, opciones: [{ texto: 'Ponerla igual', detalle: 'Ocupa todo el alto de la sección.', plan: { op: 'aceptar', id: 'alto' } }] };
+  if (r?.ancho?.max && ancho > r.ancho.max + .05 && !d.aceptado?.includes('ancho')) return { problema: `«${set.nombre}» está pensada para hasta ${cm(r.ancho.max)} cm de ancho y la sección mide ${cm(ancho)} cm.`, opciones: [{ texto: 'Ponerla igual', detalle: 'Ocupa todo el ancho de la sección.', plan: { op: 'aceptar', id: 'ancho' } }, ...partir(r.ancho.max, ancho, set.nombre)] };
+  if (r?.ancho?.min && ancho < r.ancho.min - .05 && !d.aceptado?.includes('ancho')) return { problema: `«${set.nombre}» necesita al menos ${cm(r.ancho.min)} cm de ancho y la sección mide ${cm(ancho)} cm.`, opciones: [...(u.padre ? [] : masAncho(m, d.col, arriba(r.ancho.min - ancho))), { texto: 'Ponerla igual', detalle: 'Queda más angosta de lo que pide.', plan: { op: 'aceptar', id: 'ancho' } }] };
+  // Un cajón bajo la cuba del lavaplatos no cierra: se pregunta antes de ponerlo
+  if (set.filas[0].tipo === 'cajon' && c.y1 > +m.alto - CUBA && !d.aceptado?.includes('cuba') && bajoCuba(m, c)) return { problema: `Arriba de esta sección está la cuba del lavaplatos: el primer cajón de «${set.nombre}» chocaría con ella.`,
+    opciones: [{ texto: 'Poner puertas aquí', detalle: 'El espacio bajo la cuba queda libre para el sifón y los desagües.', plan: { op: 'otra', set: ancho > MAX_HOJA ? 'puertas-2' : 'puerta-izq' } }, { texto: 'Poner los cajones igual', detalle: 'Después hay que bajar el primero o recortarlo en el taller.', plan: { op: 'aceptar', id: 'cuba' } }] };
 
   if (set.basurero) { // el herraje es de tamaño fijo: la sección debe medir 26 cm entre costados (dueño, 2026-12-12; el alto ya se revisó arriba)
     const T = tablero(m), lados = (c.x0 < .05 ? T : T / 2) + (c.x1 > +m.ancho - .05 ? T : T / 2), wi = ancho - lados; // costados: entero en el borde del mueble, medio si es una división

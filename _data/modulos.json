@@ -1,0 +1,98 @@
+{
+  "modulos": [
+    {
+      "id": "lavaplatos", "nombre": "Mueble lavaplatos", "grupo": "Cocina · basales", "tipo": "base", "zocalo": 10, "cubierta": true, "iguala": true,
+      "ayuda": "2 puertas, sin repisa para dejar paso a los desagües. Trae su lavaplatos sobre la cubierta.",
+      "medidas": { "ancho": { "de": 80, "min": 60, "max": 120 }, "alto": { "de": 88, "min": 75, "max": 95 }, "fondo": { "de": 58, "min": 50, "max": 65 } },
+      "anchos": [80, 90, 100],
+      "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 0 }] }],
+      "artefactos": [{ "tipo": "lavaplatos_1", "col": 0 }],
+      "variantes": [
+        { "nombre": "Con 3 cajones al lado", "medidas": { "ancho": 120 }, "columnas": [{ "ancho": 80, "fijo": true, "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 0 }] }, { "ancho": 40, "frentes": [{ "tipo": "cajon", "alto": 18, "fijo": true }, { "tipo": "cajon" }, { "tipo": "cajon" }] }] },
+        { "nombre": "2 cubas", "medidas": { "ancho": 120 }, "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 3, "bisagra": "izquierda", "repisas": 0 }] }], "artefactos": [{ "tipo": "lavaplatos_2", "col": 0 }] }
+      ]
+    },
+    {
+      "id": "cajonera", "nombre": "Cajonera", "grupo": "Cocina · basales", "tipo": "base", "zocalo": 10, "cubierta": true, "iguala": true,
+      "ayuda": "1 cajón chico para cubiertos y 2 grandes para ollas. El chico mantiene sus 18 cm aunque cambie el alto.",
+      "medidas": { "ancho": { "de": 60, "min": 30, "max": 100 }, "alto": { "de": 88, "min": 60, "max": 95 }, "fondo": { "de": 58, "min": 35, "max": 65 } },
+      "anchos": [40, 60, 80, 90],
+      "columnas": [{ "frentes": [{ "tipo": "cajon", "alto": 18, "fijo": true }, { "tipo": "cajon" }, { "tipo": "cajon" }] }],
+      "variantes": [
+        { "nombre": "3 iguales", "columnas": [{ "frentes": [{ "tipo": "cajon" }, { "tipo": "cajon" }, { "tipo": "cajon" }] }] },
+        { "nombre": "4 iguales", "columnas": [{ "frentes": [{ "tipo": "cajon" }, { "tipo": "cajon" }, { "tipo": "cajon" }, { "tipo": "cajon" }] }] },
+        { "nombre": "2 grandes", "columnas": [{ "frentes": [{ "tipo": "cajon" }, { "tipo": "cajon" }] }] }
+      ]
+    },
+    {
+      "id": "basal-2-puertas", "nombre": "Basal de 2 puertas", "grupo": "Cocina · basales", "tipo": "base", "zocalo": 10, "cubierta": true, "iguala": true,
+      "ayuda": "2 puertas con 1 repisa.",
+      "medidas": { "ancho": { "de": 80, "min": 60, "max": 120 }, "alto": { "de": 88, "min": 60, "max": 95 }, "fondo": { "de": 58, "min": 30, "max": 65 } },
+      "anchos": [60, 80, 90, 100],
+      "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 1 }] }],
+      "variantes": [
+        { "nombre": "2 cajones arriba", "columnas": [{ "ancho": 1, "frentes": [{ "tipo": "cajon", "alto": 18, "fijo": true }, { "tipo": "puerta", "bisagra": "izquierda", "repisas": 1 }] }, { "ancho": 1, "frentes": [{ "tipo": "cajon", "alto": 18, "fijo": true }, { "tipo": "puerta", "bisagra": "derecha", "repisas": 1 }] }] },
+        { "nombre": "Abierto con 2 repisas", "columnas": [{ "frentes": [{ "tipo": "abierto", "repisas": 2 }] }] }
+      ]
+    },
+    {
+      "id": "aereo-2-puertas", "nombre": "Aéreo de 2 puertas", "grupo": "Cocina · aéreos", "tipo": "aereo",
+      "ayuda": "2 puertas con 1 repisa. Queda alineado por arriba con los aéreos que ya tenga la cocina.",
+      "medidas": { "ancho": { "de": 80, "min": 40, "max": 120 }, "alto": { "de": 70, "min": 40, "max": 100 }, "fondo": { "de": 35, "min": 25, "max": 40 } },
+      "anchos": [60, 80, 90, 100],
+      "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 1 }] }],
+      "variantes": [
+        { "nombre": "Abierto con 2 repisas", "columnas": [{ "frentes": [{ "tipo": "abierto", "repisas": 2 }] }] },
+        { "nombre": "Puertas y abierto abajo", "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 1 }, { "tipo": "abierto", "alto": 25, "fijo": true, "repisas": 0 }] }] }
+      ]
+    },
+    {
+      "id": "aereo-campana", "nombre": "Aéreo de campana", "grupo": "Cocina · aéreos", "tipo": "aereo",
+      "ayuda": "Más bajo que los demás para dejar la campana debajo. Revisa en la ficha de tu campana la distancia a la encimera y el paso del ducto.",
+      "medidas": { "ancho": { "de": 60, "min": 60, "max": 90 }, "alto": { "de": 40, "min": 25, "max": 60 }, "fondo": { "de": 35, "min": 30, "max": 40 } },
+      "anchos": [60, 75, 90],
+      "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 0 }] }],
+      "variantes": [{ "nombre": "Abatible hacia arriba", "columnas": [{ "frentes": [{ "tipo": "puerta", "bisagra": "arriba", "repisas": 0 }] }] }]
+    },
+    {
+      "id": "aereo-refrigerador", "nombre": "Aéreo sobre refrigerador", "grupo": "Cocina · aéreos", "tipo": "aereo",
+      "ayuda": "Del fondo de un basal, para llegar a las puertas sobre el refrigerador. Deja aire para ventilar según la ficha del equipo.",
+      "medidas": { "ancho": { "de": 75, "min": 60, "max": 100 }, "alto": { "de": 35, "min": 25, "max": 60 }, "fondo": { "de": 58, "min": 35, "max": 65 } },
+      "anchos": [70, 75, 90],
+      "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 0 }] }],
+      "variantes": [{ "nombre": "Abierto", "columnas": [{ "frentes": [{ "tipo": "abierto", "repisas": 0 }] }] }]
+    },
+    {
+      "id": "torre-horno", "nombre": "Torre de horno", "grupo": "Torres", "tipo": "torre", "zocalo": 10,
+      "ayuda": "2 cajones, hueco de 60 cm para el horno, hueco de 40 para el microondas y puertas arriba. Los huecos mantienen su alto: ajústalos a la ficha de tus equipos.",
+      "medidas": { "ancho": { "de": 60, "min": 60, "max": 70 }, "alto": { "de": 215, "min": 180, "max": 240 }, "fondo": { "de": 58, "min": 56, "max": 65 } },
+      "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 1 }, { "tipo": "abierto", "alto": 40, "fijo": true, "repisas": 0 }, { "tipo": "abierto", "alto": 60, "fijo": true, "repisas": 0 }, { "tipo": "cajon", "alto": 25, "fijo": true }, { "tipo": "cajon", "alto": 25, "fijo": true }] }],
+      "variantes": [{ "nombre": "Solo horno", "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 2 }, { "tipo": "abierto", "alto": 60, "fijo": true, "repisas": 0 }, { "tipo": "cajon", "alto": 30, "fijo": true }, { "tipo": "cajon", "alto": 30, "fijo": true }] }] }]
+    },
+    {
+      "id": "torre-despensa", "nombre": "Torre despensa", "grupo": "Torres", "tipo": "torre", "zocalo": 10,
+      "ayuda": "Puertas arriba y abajo, con repisas.",
+      "medidas": { "ancho": { "de": 60, "min": 40, "max": 120 }, "alto": { "de": 215, "min": 160, "max": 240 }, "fondo": { "de": 58, "min": 30, "max": 65 } },
+      "anchos": [60, 80, 90],
+      "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "alto": 110, "hojas": 2, "bisagra": "izquierda", "repisas": 3 }, { "tipo": "puerta_doble", "alto": 95, "hojas": 2, "bisagra": "izquierda", "repisas": 2 }] }],
+      "variantes": [{ "nombre": "3 cajones abajo", "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 4 }, { "tipo": "cajon", "alto": 25, "fijo": true }, { "tipo": "cajon", "alto": 25, "fijo": true }, { "tipo": "cajon", "alto": 25, "fijo": true }] }] }]
+    },
+    {
+      "id": "vanitorio", "nombre": "Vanitorio", "grupo": "Otros espacios", "tipo": "base", "zocalo": 10, "cubierta": true,
+      "ayuda": "2 puertas al centro y cajones a un lado. El lavamanos no viene dibujado: revisa que su sifón no tope con los cajones.",
+      "medidas": { "ancho": { "de": 90, "min": 50, "max": 150 }, "alto": { "de": 80, "min": 70, "max": 90 }, "fondo": { "de": 45, "min": 35, "max": 55 } },
+      "anchos": [80, 90, 120],
+      "columnas": [{ "ancho": 60, "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 0 }] }, { "ancho": 30, "fijo": true, "frentes": [{ "tipo": "cajon" }, { "tipo": "cajon" }, { "tipo": "cajon" }] }],
+      "variantes": [{ "nombre": "Solo 2 puertas", "medidas": { "ancho": 60 }, "columnas": [{ "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 0 }] }] }]
+    },
+    {
+      "id": "closet", "nombre": "Clóset", "grupo": "Otros espacios", "tipo": "torre", "zocalo": 10,
+      "ayuda": "Un lado para colgar con 2 cajones abajo y otro con repisas. La barra de colgar no se dibuja ni se cobra todavía: agrégala en los costos internos.",
+      "medidas": { "ancho": { "de": 160, "min": 90, "max": 240 }, "alto": { "de": 220, "min": 180, "max": 240 }, "fondo": { "de": 58, "min": 50, "max": 65 } },
+      "anchos": [120, 160, 200],
+      "columnas": [{ "ancho": 90, "frentes": [{ "tipo": "abierto", "repisas": 0 }, { "tipo": "cajon", "alto": 25, "fijo": true }, { "tipo": "cajon", "alto": 25, "fijo": true }] }, { "ancho": 70, "frentes": [{ "tipo": "abierto", "repisas": 5 }] }],
+      "variantes": [{ "nombre": "Con puertas", "columnas": [{ "ancho": 90, "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 0 }] }, { "ancho": 70, "frentes": [{ "tipo": "puerta_doble", "hojas": 2, "bisagra": "izquierda", "repisas": 5 }] }] }]
+    }
+  ],
+  "secciones": []
+}

@@ -22,14 +22,16 @@ import { bloquePiezas, ladosLibres, NOMBRE_BORDE } from './piezas-panel.js';
 import { dibujar, celdas, limites, nuevoModulo, uid, TIRADORES, TIPOS_FRENTE, muros as murosDe, rotarEnCentro, ejeMuro, vanosDe, VANOS, tiradorDef, modeloCatalogo, tiradoresCliente, puertaAlta } from './modelo.js';
 import { REBORDE_MIN, rebordeDe, espesorCub, sinterizada, regruesoDe, respaldoAlto, arribaFrentes, desfasesDe, REGRUESO_MIN, RESPALDO_MIN, RESPALDO_STD, PLANCHA_SIN, CT_SIN } from './modelo.js';
 import { crearPlanta } from './planta.js';
-import { SETS, filasDeSet, altoMinimo, silueta, MIN_FILA } from './sets.js';
+import { filasDeSet, altoMinimo, silueta, MIN_FILA } from './sets.js';
 import { revisarSolucion, textoCondiciones, largoEn, setPorId } from './soluciones.js';
 import { rincones, igualarRincon, columnasPuerta, puertasRincon, puertaDe, esRincon, PLACA_MIN, PUERTA_MAX, BORDE_LATERAL, CORREDERAS_LATERAL } from './rincon.js';
 import { crearReferencias } from './referencia.js';
 import { PLANTILLAS, ETIQUETAS, generar, parametrosIniciales, leerPlantilla, CERO_OK, SELECTS } from './plantillas.js';
+import { iniciarPredefinidos } from './predefinidos-panel.js';
+import { repartirFijas, aplicarVariante, filasGuardables } from './predefinidos.js';
 import { unirModulos } from './unir.js';
 import { revisarAgrupar, sacarDelGrupo, separarGrupo } from './agrupar.js';
-import { iniciarProyectos, aModelo, conBorrador, leerProyecto, api, tokenGitHub, leerPrecios, aplicarCliente, incorporada, soloNuevo, textoCambios } from './proyecto.js';
+import { leerPredefinidos, escribirPredefinidos, iniciarProyectos, aModelo, conBorrador, leerProyecto, api, tokenGitHub, leerPrecios, aplicarCliente, incorporada, soloNuevo, textoCambios } from './proyecto.js';
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
 import { revisarRecorrido } from './recorrido.js';
 import { revisarModulo, textoFalla, fisicaDe, nombreContra } from './fisica.js';
@@ -184,8 +186,9 @@ function normalizar(m) {
   if (!m.columnas?.length) m.columnas = [{ ancho: +m.ancho, frentes: [{ tipo: 'puerta', alto: +m.alto - Zde(m) }] }];
   const cu = cuerpoDe(m).m, W = +cu.ancho, HU = +cu.alto - Zde(m); // con placas agregadas, columnas y puertas van en el cuerpo
   const sw = m.columnas.reduce((a, c) => a + +c.ancho, 0) || 1;
-  m.columnas.forEach((c) => {
-    c.ancho = Math.round(+c.ancho * W / sw * 1000) / 1000; // 3 decimales: «Repartir en puertas iguales» necesita columnas exactas
+  const fijas = Math.abs(sw - W) > .01 ? repartirFijas(m.columnas, 'ancho', W) : null; // columnas con «no cambia»: el resto toma la diferencia
+  m.columnas.forEach((c, i) => {
+    c.ancho = Math.round((fijas ? fijas[i] : +c.ancho * W / sw) * 1000) / 1000; // 3 decimales: «Repartir en puertas iguales» necesita columnas exactas
     if (!c.frentes?.length) c.frentes = [{ tipo: 'puerta', alto: HU }];
     ajustarFilas(c.frentes, HU, c.ancho);
   });
@@ -228,8 +231,9 @@ function normalizar(m) {
 // Las filas de una lista suman su alto; las partes de una fila dividida, su ancho
 function ajustarFilas(frentes, alto, ancho) {
   const sh = frentes.reduce((a, f) => a + +f.alto, 0) || 1;
-  for (const f of frentes) {
-    f.alto = r1(+f.alto * alto / sh);
+  const fijas = Math.abs(sh - alto) > .05 ? repartirFijas(frentes, 'alto', alto) : null; // filas con «no cambia»
+  for (const [i, f] of frentes.entries()) {
+    f.alto = r1(fijas ? fijas[i] : +f.alto * alto / sh);
     if (f.tipo !== 'sub') continue;
     if (!f.columnas?.length) { f.tipo = 'abierto'; delete f.columnas; continue; }
     const sw = f.columnas.reduce((a, c) => a + +c.ancho, 0) || 1;
@@ -258,7 +262,7 @@ function bordesColumna(m, i, k, fila = 0) { // lo que no es hoja dentro de una c
 function igualarPuertas(m) {
   if (m.puertas_manual || m.tipo === 'esquinero' || m.artefacto || !(m.columnas?.length > 1)) return;
   const info = m.columnas.map((c, i) => {
-    const fs = c.frentes || [];
+    const fs = c.frentes || []; if (c.fijo) return null; // su ancho no cambia
     // Puertas y cajones normales se igualan juntos (dueño, 2026-12-30: la división del medio queda justo al medio); los cajones
     // especiales (tablas, especiero, basurero…), las secciones abiertas, las partes y la placa del rincón conservan su ancho
     const igualable = (f) => f.tipo === 'puerta' || f.tipo === 'puerta_doble' || (f.tipo === 'cajon' && !f.caja);
@@ -3106,10 +3110,35 @@ function seccionEsquinero(m, l, w) {
 // En «Ver solo este mueble», el + (abajo a la izquierda) abre el panel de sets: se arrastra una silueta sobre una
 // sección y la reemplaza por sus filas, con medidas estándar. Después se ajusta con las cotas y se sigue dividiendo.
 const panelSets = $('#sets'), botonSets = $('#sets-mas');
-panelSets.innerHTML = `<div class="ed-sets-cab"><b>Sets</b><button type="button" data-sets-cerrar title="Ocultar los sets">‹ Ocultar</button></div>
-  <p class="ed-ayuda">Arrastra un set sobre una puerta, un cajón o un hueco: la reemplaza. Los <b>largos</b> ocupan todo el alto, al lado de la columna donde los sueltes. Si no cumple sus condiciones, te pregunto qué cambiar. Después ajusta las medidas con las cotas.</p>`
-  + [...new Set(SETS.map((s) => s.grupo))].map((g) => `<p class="ed-sets-grupo">${g}</p><div class="ed-sets-lista">${SETS.filter((s) => s.grupo === g)
-    .map((s) => `<button type="button" class="ed-set" data-set="${s.id}" title="${textoCondiciones(s)}">${silueta(s)}<span>${s.nombre}</span></button>`).join('')}</div>`).join('');
+const predef = iniciarPredefinidos($('#predefinidos'), {
+  modelo: () => modelo, base: window.MODULOS || { modulos: [] }, leer: async () => (await leerPredefinidos()).datos, escribir: escribirPredefinidos, aviso, esc,
+  cambiar, muro: muroParaVano, alCambiar: () => { pintarSets(); props(); },
+  poner(m) {
+    cambiar((d) => { d.modulos.push(m); }); // primero las reglas de siempre (hojas de puerta) y sobre eso los tiradores
+    tiradoresDelModelo(m); guardar();
+    sel = { tipo: 'modulo', m: m.id }; if (vista === 'frente' || vista === 'inferior') setVista('planta');
+    render(); encuadrar(true); dibujarPlano();
+  },
+  variante(m, pre, v) {
+    const base = m.tiradores?.[0];
+    cambiar(() => { aplicarVariante(m, pre, v); normalizar(m); if (base) ponerTiradores(m, base); });
+    sel = { tipo: 'modulo', m: m.id }; render();
+  },
+  ancho: (m, v) => cambiar(() => aplicarCampo(m, 'ancho', v)),
+});
+// Tiradores de todas las secciones de un mueble, con el modelo y el color de «base»
+function ponerTiradores(m, base) { m.tiradores = []; for (const c of celdas(m)) rehacerTiradores(m, c.col, c.fila, base); }
+// Un mueble nuevo usa el tirador que ya usa el proyecto (si el proyecto no tiene, queda sin tiradores como cualquier mueble nuevo)
+function tiradoresDelModelo(m) { const base = modelo.modulos.filter((x) => x.id !== m.id && x.tipo !== 'esquinero').flatMap((x) => x.tiradores || []).find((t) => tiradorDef(t.modelo)); if (base) ponerTiradores(m, base); }
+// Los sets son los de partida más los propios (predefinidos-panel.js); se vuelven a pintar cuando se guarda uno
+function pintarSets() {
+  const sets = predef.sets();
+  panelSets.innerHTML = `<div class="ed-sets-cab"><b>Sets</b><button type="button" data-sets-cerrar title="Ocultar los sets">‹ Ocultar</button></div>
+  <p class="ed-ayuda">Arrastra un set sobre una puerta, un cajón o un hueco: la reemplaza. Los <b>largos</b> ocupan todo el alto, al lado de la columna donde los sueltes. Si no cumple sus condiciones, te pregunto qué cambiar. Después ajusta las medidas con las cotas.</p>
+  <p class="ed-ayuda">Con ✎ cambias sus medidas. Para crear uno, elige una puerta o un cajón y usa «Guardar esta columna como set».</p>`
+  + [...new Set(sets.map((s) => s.grupo))].map((g) => `<p class="ed-sets-grupo">${esc(g)}</p><div class="ed-predefs">${sets.filter((s) => s.grupo === g)
+    .map((s) => `<div class="ed-predef"><button type="button" class="ed-set" data-set="${esc(s.id)}" title="${esc(textoCondiciones(s))}">${silueta(s)}<span>${esc(s.nombre)}</span></button>${predef.editable(s) ? `<button type="button" class="ed-predef-ed" data-set-editar="${esc(s.id)}" aria-label="Editar «${esc(s.nombre)}»" title="Editar este set">✎</button>` : ''}</div>`).join('')}</div>`).join('') + predef.botonEscondidos('secciones');
+}
 function ponerSets(abierto) {
   panelSets.hidden = !abierto; $('.ed-main').classList.toggle('con-sets', abierto); botonSets.setAttribute('aria-expanded', String(abierto));
 }
@@ -3384,7 +3413,9 @@ function cumplir(set, d, plan) {
 }
 panelSets.addEventListener('click', (e) => {
   if (e.target.closest('[data-sets-cerrar]')) return mostrarSets(false);
-  const b = e.target.closest('[data-set]'); if (b && e.detail === 0) setEnElegida(SETS.find((s) => s.id === b.dataset.set)); // con el teclado
+  if (e.target.closest('[data-predef-mostrar]')) return predef.mostrarEscondidos('secciones');
+  const ed = e.target.closest('[data-set-editar]'); if (ed) return predef.dialogoSeccion(predef.set(ed.dataset.setEditar));
+  const b = e.target.closest('[data-set]'); if (b && e.detail === 0) setEnElegida(predef.set(b.dataset.set)); // con el teclado
 });
 // Lo que pasará al soltar el set ahí
 function textoDestino(set, d) {
@@ -3409,7 +3440,7 @@ function setEnElegida(set) {
 panelSets.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-set]'); if (!b || e.button > 0) return;
   e.preventDefault();
-  const set = SETS.find((s) => s.id === b.dataset.set), x0 = e.clientX, y0 = e.clientY; let fantasma = null;
+  const set = predef.set(b.dataset.set), x0 = e.clientX, y0 = e.clientY; let fantasma = null;
   const mover = (ev) => {
     if (!fantasma && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 5) { fantasma = document.createElement('div'); fantasma.className = 'ed-fantasma-set'; fantasma.innerHTML = silueta(set); document.body.append(fantasma); }
     if (!fantasma) return;
@@ -3799,7 +3830,7 @@ function props() {
       <div class="ed-botones"><button data-a="desagrupar">Desagrupar (editar libre)</button><button data-a="borrar-cocina" class="peligro">Eliminar ${esIsla ? 'esta isla' : 'esta cocina'}</button></div>
       </div>` : '';
     const bloqueG = bloqueGrupo(m);
-    h = `${bloquePl}${bloqueG}<p class="tit">${esc(m.nombre)}</p><p class="sub">${sel.tipo === 'cuerpo' ? 'Cuerpo' : 'Módulo'}</p>
+    h = `${bloquePl}${bloqueG}${pl ? '' : predef.bloque(m)}<p class="tit">${esc(m.nombre)}</p><p class="sub">${sel.tipo === 'cuerpo' ? 'Cuerpo' : 'Módulo'}</p>
       ${m.anexo?.brazo ? `<p class="ed-ayuda">Brazo de un esquinero, con las reglas de un basal. El alto, el zócalo y el fondo los pone el esquinero; si cambias el ancho, ese lado se alarga o se acorta.</p>${+m.anexo.franja > 0 ? `<div class="ed-campos">${num('franja', 'Espacio en el rincón (cajones)', m.franja ?? m.anexo.franja, { cls: 'ancho2' })}</div><p class="ed-ayuda">Del canto del cajón a la puerta del otro brazo, para que no tope con su tirador: de partida, lo que sale el tirador + 1 cm (${cm(m.anexo.franja)}). Lo tapa una tira del color del frente.</p>` : ''}` : ''}
       <div class="ed-campos">
         <label class="ed-campo ancho2">Nombre<input type="text" data-k="nombre" value="${esc(m.nombre)}"></label>
@@ -3849,6 +3880,8 @@ function props() {
         ${f.tipo === 'cajon' ? opciones('f.montaje', 'Frente del cajón', f.montaje || 'sobre', { sobre: 'Sobre los cantos (como una puerta)', dentro: 'Dentro de las separaciones' }, 'ancho2') : ''}
         ${num('f.alto', 'Alto del frente', f.alto)}${num('c.ancho', u.padre ? 'Ancho de esta parte' : 'Ancho de columna', col.ancho)}
       </div>
+      ${u.frentes.length > 1 ? `<label class="ed-check"><input type="checkbox" data-k="f.fijo"${f.fijo ? ' checked' : ''}> Este alto no cambia cuando cambia el mueble</label>` : ''}
+      ${!u.padre && m.columnas.length > 1 ? `<label class="ed-check"><input type="checkbox" data-k="c.fijo"${col.fijo ? ' checked' : ''}> Este ancho no cambia cuando cambia el mueble</label>` : ''}
       ${(f.tipo === 'panel' || f.rincon?.division) && (m.tipo === 'base' && (!m.anexo || m.anexo.brazo)) && !u.padre ? bloqueRincon(m, sel.col, f) : ''}
       ${esc2 ? avisoEscondida(m, sel.col, sel.fila) : ''}
       ${esEspeciero(f) ? '<p class="ed-ayuda">Especiero: base, una repisa por nivel con una baranda a cada lado, pieza de atrás y un travesaño arriba para el tercer riel. Se cobran 2 juegos de correderas. Cada pieza y su medida está en la lista de abajo.</p>' : ''}
@@ -3875,6 +3908,7 @@ function props() {
       })() : ''}
       <div class="ed-botones">
         ${m.tipo === 'isla' && f.sin_div?.length ? '<button data-a="poner-divhojas">Volver a poner las divisiones entre hojas</button>' : ''}
+        ${filasGuardables(u.frentes) ? '<button data-a="guardar-set" title="Guarda las filas de esta columna para usarlas en cualquier mueble">Guardar esta columna como set…</button>' : ''}
         <button data-a="div-h">Dividir en 2 filas</button><button data-a="div-v">Dividir en 2 columnas</button>
         ${u.i < u.frentes.length - 1 ? '<button data-a="unir-abajo">Unir con el de abajo</button>' : ''}
         ${u.padre ? (u.parte < u.padre.columnas.length - 1 ? '<button data-a="unir-der">Unir con la parte de la derecha</button>' : '') : sel.col < m.columnas.length - 1 ? '<button data-a="unir-der">Unir columna con la derecha</button>' : ''}
@@ -4448,6 +4482,8 @@ function aplicarCampo(m, k, v, s = {}) {
       lista[a].alto = v; lista[j].alto = vecino;
       if (q.id !== s.fila) setTimeout(() => aviso(`Cambió el alto de toda la fila (lo que va lado a lado mide lo mismo): ${cm(v)} cm, y la ${j > a ? 'de abajo' : 'de arriba'} queda en ${cm(vecino)} cm. Ctrl+Z deshace.`), 0);
     }
+    if (k === 'f.fijo') { if (v) fr[i].fijo = true; else delete fr[i].fijo; }
+    if (k === 'c.fijo') { const c = u?.columna || col; if (v) c.fijo = true; else delete c.fijo; }
     if (k === 'c.ancho') { // la columna vecina absorbe la diferencia
       medidaManual(m); // medida a mano: el mueble ya no iguala sus puertas solo
       const cols = u?.padre ? u.padre.columnas : m.columnas, n = u?.padre ? u.parte : s.col, j = n < cols.length - 1 ? n + 1 : n - 1;
@@ -4490,7 +4526,7 @@ function aplicarCampo(m, k, v, s = {}) {
     const av = ajustarEsquineroConVecinos(modelo, m, { ancho: +m.ancho, profundidad: v }); if (av.length) setTimeout(() => aviso(av.join('; ') + '.'), 0);
   } else if (k === 'ancho') {
     if (v < 10) return aviso('Ancho mínimo: 10 cm.');
-    const k2 = v / (+m.ancho || 1); m.columnas.forEach((c) => { c.ancho = +c.ancho * k2; }); m.ancho = v;
+    if (!m.columnas.some((c) => c.fijo)) { const k2 = v / (+m.ancho || 1); m.columnas.forEach((c) => { c.ancho = +c.ancho * k2; }); } m.ancho = v; // con una columna fija, normalizar() reparte
   } else if (k === 'alto') {
     if (v < Zde(m) + 10) return aviso('El alto tiene que superar el zócalo en al menos 10 cm.');
     m.alto = v; // normalizar() reparte los frentes en el nuevo alto
@@ -4560,6 +4596,7 @@ function alCambiarPanel(e) {
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'SELECT' ? e.target.value : parseFloat(e.target.value);
     if (e.target.type === 'number' && !(isFinite(v) && (v > 0 || (CERO_OK.includes(pk) && v >= 0)))) return;
     const p = { ...pl.p, [pk]: v };
+    if (plantillaEditada(pl) && !confirm('Cambiar esta medida rehace la cocina completa y se pierde lo que editaste a mano en sus muebles (puertas, cajones, tiradores, colores o lugar).\n\n¿Rehacerla igual? Para conservar tus cambios, cancela y usa «Desagrupar».')) { props(); return; }
     regenerarPlantilla(pl.g, pl.t, p);
     return;
   }
@@ -4781,6 +4818,8 @@ function alClicPanel(e) {
   }
   if (b.dataset.a === 'girar-' || b.dataset.a === 'girar+') { girarConAviso(modulo(sel.m), b.dataset.a === 'girar-' ? 90 : -90); return; }
   const m = modulo(sel.m), a = b.dataset.a;
+  if (predef.accion(a, m)) return;
+  if (a === 'guardar-set') { const u = ubicar(m, sel.col, sel.fila); if (u) predef.dialogoSeccion(null, JSON.parse(JSON.stringify(u.frentes))); return; }
   if (a === 'duplicar') {
     const c = JSON.parse(JSON.stringify(m)); c.id = uid(); c.x = +m.x + +m.ancho; c.nombre = m.nombre + ' (copia)'; delete c.union;
     c.tiradores.forEach((t) => { t.id = uid('t'); });
@@ -5637,6 +5676,14 @@ $$('.ed-tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
 }));
 
 // ===================== cocinas de referencia =====================
+// ¿Se editó a mano algún mueble de esta cocina? Se compara con los que arma la plantilla con esas mismas medidas
+function plantillaEditada(pl) {
+  const suyos = modelo.modulos.filter((m) => leerPlantilla(m)?.g === pl.g), de = generar(pl.t, pl.p, pl.g);
+  const forma = (m) => m.columnas.map((c) => c.frentes.map((f) => f.tipo).join()).join('|'), lejos = (a, b) => Math.abs((+a || 0) - (+b || 0)) > .6;
+  return suyos.length !== de.length || suyos.some((m, i) => { const n = de[i];
+    return forma(m) !== forma(n) || ['ancho', 'alto', 'profundidad', 'x', 'z', 'elevacion', 'rotacion'].some((k) => lejos(m[k], n[k])) || (m.tiradores || []).length > 0
+      || Object.keys(m.materiales || {}).length !== Object.keys(n.materiales || {}).length || (m.artefactos || []).length !== (n.artefactos || []).length || (m.luces || []).length !== (n.luces || []).length; });
+}
 function regenerarPlantilla(gid, tipo, p) {
   const idx = modelo.modulos.findIndex((m) => leerPlantilla(m)?.g === gid);
   const nuevos = generar(tipo, p, gid);

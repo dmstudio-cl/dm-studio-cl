@@ -156,8 +156,13 @@ permalink: /admin/editor/
       <div id="mat-acab"></div>
     </section>
     <section id="tab-cat" hidden>
+    <details class="ed-sec" data-sec="predefinidos" open>
+      <summary>Módulos predefinidos</summary>
+      <p class="ed-ayuda">Toca uno y queda en el primer espacio libre (o en el muro que elegiste). Con ✎ cambias sus medidas y qué se mantiene fijo. Para crear uno tuyo, arma un mueble y usa «Guardar como predefinido».</p>
+      <div id="predefinidos"></div>
+    </details>
     <details class="ed-sec" data-sec="cocinasderef" open>
-      <summary>Módulos y cocinas</summary>
+      <summary>Cocinas, islas y esquineros</summary>
       <p class="ed-ayuda">Inserta una cocina completa y ajusta sus medidas generales: los módulos se reparten solos.</p>
       <div class="ed-biblio ed-plantillas" id="plantillas">
         <button type="button" data-plantilla="lineal">Lineal</button>
@@ -258,6 +263,7 @@ permalink: /admin/editor/
   window.MELAMINAS = {{ site.data.melaminas | jsonify }};
   window.ACABADOS = {{ site.data.acabados.acabados | default: empty | jsonify }};
   window.PINTURAS = {{ site.data.acabados.pinturas | default: empty | jsonify }};
+  window.MODULOS = {{ site.data.modulos | jsonify }}; // módulos predefinidos de partida; los propios van en el repo privado
   window.REGLAS_COCINA = {{ site.data.reglas_cocina | jsonify }}; // reglas de diseño de cocina (Decap → Ajustes)
 </script>
 <script type="module" src="{{ '/assets/js/editor/acceso.js' | relative_url }}"></script>

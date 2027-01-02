@@ -83,6 +83,18 @@ export async function escribirPrecios(cfg, sha, mensaje) {
   });
   return { sha: r.content.sha, commit: r.commit.sha.slice(0, 7) };
 }
+// Módulos y secciones predefinidos propios (dueño, 2027-01-02): config/predefinidos.json del repo privado. Todavía sin archivo = vacío.
+export async function leerPredefinidos() {
+  if (!tokenGitHub()) return { datos: null, sha: null };
+  try { const f = await gh('contents/config/predefinidos.json?ref=main'); return { datos: JSON.parse(b64dec(f.content)), sha: f.sha }; }
+  catch (e) { if (/respondió 404/.test(e.message)) return { datos: null, sha: null }; throw e; }
+}
+// cambio(datos) → datos nuevos. Se aplica sobre lo último guardado, para no pisar lo de otra pestaña.
+export async function escribirPredefinidos(cambio, mensaje) {
+  const { datos, sha } = await leerPredefinidos(), nuevo = cambio(datos);
+  await gh('contents/config/predefinidos.json', { method: 'PUT', body: JSON.stringify({ message: mensaje, content: b64enc(JSON.stringify(nuevo, null, 2) + '\n'), ...(sha ? { sha } : {}), branch: 'main' }) });
+  return nuevo;
+}
 // Borrador del editor (dueño, 2026-12-09): el editor ya no publica; «Pasar al estudio» guarda lo suyo en `borrador` dentro del
 // mismo archivo. El cliente no lo ve: lo ve el estudio (Worker) y desde ahí se publica. Un valor null = esa clave se quita.
 export const CLAVES_BORRADOR = ['modulos', 'tapacanto', 'colores', 'union_cubierta', 'cubierta_fusiones', 'cubierta_cotas', 'cubierta_cortes', 'cubiertas_cotizar_estudio', 'personas_cocina', 'recorrido', 'objetos', 'despiece', 'espacio', 'opciones', 'costos', 'gastos_fijos'];

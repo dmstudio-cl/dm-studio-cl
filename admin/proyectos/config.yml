@@ -78,6 +78,7 @@ collections:
         fields:
           - { label: ID (lo asigna el editor), name: id, widget: string, required: false }
           - { label: Cocina de referencia (la usa el editor), name: plantilla, widget: string, required: false }
+          - { label: Módulo predefinido del que salió (lo pone el editor), name: predef, widget: string, required: false }
           - { label: Nombre, name: nombre, widget: string, hint: "Ej: Mueble A, Aéreo sobre encimera" }
           - { label: Tipo, name: tipo, widget: select, default: base, options: [base, aereo, torre, isla, esquinero] }
           - { label: Ancho, name: ancho, widget: number, value_type: float }
@@ -188,6 +189,7 @@ collections:
             summary: "{{fields.ancho}} cm · {{fields.frentes}}"
             fields:
               - { label: Ancho, name: ancho, widget: number, value_type: float }
+              - { label: Su ancho no cambia cuando cambia el mueble, name: fijo, widget: boolean, required: false }
               - label: Frentes (de arriba a abajo)
                 name: frentes
                 widget: list
@@ -195,6 +197,7 @@ collections:
                 fields:
                   - { label: Tipo, name: tipo, widget: select, options: [puerta, puerta_doble, cajon, panel, abierto, campana, sub] }
                   - { label: Alto, name: alto, widget: number, value_type: float }
+                  - { label: Su alto no cambia cuando cambia el mueble, name: fijo, widget: boolean, required: false }
                   - { label: Bisagra, name: bisagra, widget: select, default: izquierda, options: [izquierda, derecha, arriba, abajo], required: false }
                   - { label: Distancia del tirador al canto (cm), name: tirador_margen, widget: number, value_type: float, required: false, hint: "Vacío = la del mueble (2,5 cm de partida)" }
                   - { label: Tope de apertura (grados), name: tope, widget: number, value_type: int, required: false, hint: "Vacío = lo que dé la bisagra" }
