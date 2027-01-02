@@ -1471,18 +1471,30 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
           const hoja = (x0, x1, lado, ang, key) => { // bisagra en el canto izquierdo o derecho; abre hacia afuera
             const w = x1 - x0, izq = lado === 'izq', base = { x: izq ? x0 : x1, y: 0, z: ZF }, rd = rinc.find((q) => q.puerta === c.col);
             const bo = esEscondida(fr) && bolsillos(m).find((b) => b.col === c.col && b.fila === c.fila && b.lado === lado); // escondida: gira 90° y entra
-            const abierta = bo ? { x: bo.centro + (izq ? -T / 2 : T / 2), y: 0, z: ZF - w + 1, ry: izq ? -90 : 90 } // rincón: 180°, apoyada sobre los tiradores de al lado
+            const abierta = bo ? { x: bo.centro + (izq ? -T / 2 : T / 2), y: 0, z: ZF, ry: izq ? -90 : 90 } // rincón: 180°, apoyada sobre los tiradores de al lado
               : rd ? { ...base, z: ZF + rd.tirador, ry: (izq ? -1 : 1) * 180 } : { ...base, ry: (izq ? -1 : 1) * Math.min(ang, +fr.tope || ang) }; // tope de apertura puesto en el editor
-            const gr = grupoMovil(G, key, base, abierta, .9, abiertos);
+            let gr = grupoMovil(G, key, base, abierta, .9, abiertos);
+            if (bo) { // en 2 pasos, como en el taller: primero gira y después entra derecha; al cerrar, al revés
+              const gira = gr; gr = grupoMovil(gira, key, { x: 0, y: 0, z: 0 }, { x: (izq ? -1 : 1) * (w - 1), y: 0, z: 0 }, .9, abiertos);
+              gira.el.dataset.esperaCierra = '.9'; gr.el.dataset.esperaAbre = '.9';
+            }
             gr.box({ w, h: hh, d: T, x: izq ? w / 2 : -w / 2, y: yy, z: -T / 2, tex: MF, ref });
             (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0, x1, ox: base.x, oz: base.z });
           };
+          // abatible: gira 90° sobre su canto de arriba o de abajo, hacia la habitación. El grupo que gira va entre dos giros
+          // de 90° que se anulan (el motor gira sobre Y y Z); así la hoja y su tirador quedan con sus caras de siempre
+          const abatible = (x0, x1, key, i) => {
+            const arr = fr.bisagra === 'arriba', yh = yy + (arr ? hh : -hh) / 2, w = x1 - x0, gira = Math.min(90, +fr.tope || 90);
+            const gr = grupoMovil(G.group({ x: x0, y: yh, z: ZF, ry: 90 }), key, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, rz: arr ? -gira : gira }, .9, abiertos).group({ x: 0, y: 0, z: 0, ry: -90 });
+            gr.box({ w, h: hh, d: T, x: w / 2, y: (arr ? -hh : hh) / 2, z: -T / 2, tex: MF, ref, ...(i == null ? {} : { hoja: i }) });
+            (grupos[`${c.col}|${c.fila}`] ||= []).push({ gr, x0, x1, ox: x0, oy: yh, oz: ZF });
+          };
           if (c.tipo === 'puerta') {
-            if (fr.bisagra === 'arriba' || fr.bisagra === 'abajo') B({ w: fw, h: fh, d: T, x: c.x, y: cy, z: zf }, MF, ref); // abatible: por ahora queda cerrada
+            if (esAbatible(fr)) abatible(x0f, FI ? FI.x1 : x0f + fw, ref);
             else { const lado = fr.bisagra === 'derecha' ? 'der' : 'izq'; hoja(x0f, FI ? FI.x1 : x0f + fw, lado, FI ? 110 : anguloBisagra(m, c, lado === 'der' ? c.x1 : c.x0), ref); }
           } else if (c.tipo === 'puerta_doble') {
             const n = c.hojas, lw = FI ? FI.w : (fw - (n - 1) * GAP) / n, paso = FI ? FI.w + FI.sep : lw + GAP;
-            if (esAbatible(fr)) for (let i = 0; i < n; i++) B({ w: lw, h: hh, d: T, x: (FI ? FI.hojas[i].x0 : x0f + i * paso) + lw / 2, y: yy, z: ZF - T / 2, hoja: i }, MF, ref); // abatibles: por ahora cerradas
+            if (esAbatible(fr)) for (let i = 0; i < n; i++) { const a = FI ? FI.hojas[i].x0 : x0f + i * paso; abatible(a, a + lw, `${ref}|h${i}`, i); }
             else for (let i = 0; i < n; i++) {
               const a = FI ? FI.hojas[i].x0 : x0f + i * paso, lado = i <= (n - 1) / 2 ? 'izq' : 'der';
               const ang = i === 0 ? anguloBisagra(m, c, c.x0) : i === n - 1 ? anguloBisagra(m, c, c.x1) : 110; // las del medio abren hacia otra puerta
@@ -1561,7 +1573,7 @@ export function dibujar(st, modelo, { capas = {}, mats = {}, sel = null, fabrica
         const def = tiradorDef(t.modelo);
         if (!c || !def) return;
         const tx = c.x + (+t.dx || 0), gm = abre && (grupos[`${c.col}|${c.fila}`] || []).find((q) => tx >= q.x0 - .5 && tx <= q.x1 + .5); // se mueve con su puerta o cajón
-        const g = gm ? gm.gr.group({ x: tx - gm.ox, y: c.y + (+t.dy || 0), z: ZF - gm.oz, rz: +t.rot || 0 }) : G.group({ x: tx, y: c.y + (+t.dy || 0), z: ZF, rz: +t.rot || 0 });
+        const g = gm ? gm.gr.group({ x: tx - gm.ox, y: c.y + (+t.dy || 0) - (gm.oy || 0), z: ZF - gm.oz, rz: +t.rot || 0 }) : G.group({ x: tx, y: c.y + (+t.dy || 0), z: ZF, rz: +t.rot || 0 });
         const color = { bg: COLORES_TIRADOR[t.color] || t.color || COLORES_TIRADOR.negro };
         // el perfil se estira al largo indicado (p. ej. el ancho del cajón)
         const piezas = t.modelo === 'perfil' && +t.largo ? def.piezas.map((p) => ({ ...p, w: +t.largo })) : def.piezas;

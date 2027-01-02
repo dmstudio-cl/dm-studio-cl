@@ -1,0 +1,18 @@
+# Revisor de aperturas y calce al instalar, con muebles inventados. Sin internet, llaves ni datos de clientes.
+name: Físicas de los módulos
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  fisicas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node pruebas/fisicas.mjs
