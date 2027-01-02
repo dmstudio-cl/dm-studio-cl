@@ -47,7 +47,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
   async function cargar() {
     const P = await modulos();
     if (!window.MELAMINAS) window.MELAMINAS = await fetch(`${window.DM.base}/assets/data/melaminas.json`).then((r) => r.json()).catch(() => []);
-    const { raw } = await P.leerProyecto(proyecto.id);
+    const { raw } = await P.leerModelo(proyecto.id); // aprobado: el archivo exacto que aprobó el cliente
     // con borrador, la elección del cliente que el editor ya incorporó no manda (dueño, 2026-12-29: unión 90° del editor vs 45° vieja del cliente)
     const sel = raw.borrador ? P.soloNuevo(proyecto.seleccion, P.incorporada(raw.borrador, P.firmaMat(proyecto.seleccion))) : proyecto.seleccion;
     const efectivo = P.conBorrador(raw), modelo = aModelo(efectivo, uid);

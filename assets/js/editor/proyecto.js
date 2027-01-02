@@ -1,10 +1,11 @@
 import { despiece } from './despiece.js';
 import { opcionesRepisas, repisasEditables } from './repisas.js';
-import { optimizarDespiece } from './optimizador.js';
+import { optimizarDespiece, piezasQueNoCaben, UTIL } from './optimizador.js';
+import { estaCongelado, TEXTO_CONGELADO, reabrir, recongelar } from './congelado.js';
 import { gastosQueFaltan } from './insumos.js';
 import { aMelamina, sinColoresViejos } from './colores.js';
 import { tiposPosibles, tieneVecinos, cambiarTipoConVecinos, aplicarEsquinerosCliente } from './vecinos.js';
-import { tapasFijas } from './esquinero.js';
+import { tapasFijas, SOLUCIONES } from './esquinero.js';
 // Proyectos de clientes en el editor: abrir desde el repo privado, ver y responder comentarios,
 // y "Publicar versión" (commit en el repo + registro en el chat + aviso al cliente).
 //
@@ -63,7 +64,30 @@ export async function crearProyecto({ titulo, nombre, email, telefono, comuna })
 
 export async function leerProyecto(id) {
   const f = await gh(`contents/proyectos/${encodeURIComponent(id)}.json?ref=main`);
-  return { raw: JSON.parse(b64dec(f.content)), sha: f.sha };
+  const raw = JSON.parse(b64dec(f.content));
+  leidos.set(f.sha, { version: raw.version, estado: raw.estado, reabierta: raw.reabierta });
+  return { raw, sha: f.sha };
+}
+const leidos = new Map(); // estado con que se leyó cada archivo: al guardar sobre él se revisa si estaba congelado
+// Aprobación del cliente en esa versión (Worker). Con un Worker anterior, que no tiene esta ruta, manda solo el estado.
+async function leerAprobacion(id, version) {
+  try { return (await api('aprobacion', { p: id, params: { v: +version || 1 } })).aprobacion; }
+  catch (e) { if (/Ruta no encontrada/.test(e.message)) return null; throw e; }
+}
+// El proyecto como hay que mostrarlo: congelado, el archivo exacto que se aprobó, sin borrador; si no, el de hoy con su borrador.
+export async function leerModelo(id) {
+  const { raw, sha } = await leerProyecto(id), ap = await leerAprobacion(id, raw.version), congelado = estaCongelado(raw, ap);
+  if (!congelado) return { raw, sha, ap, congelado };
+  let foto = raw;
+  if (ap?.blob && ap.blob !== sha) foto = { ...JSON.parse(b64dec((await gh(`git/blobs/${ap.blob}`)).content)), titulo: raw.titulo, estado: raw.estado, cliente: raw.cliente, access_key: raw.access_key };
+  const { borrador, ...r } = foto;
+  return { raw: r, sha, ap, congelado };
+}
+// Cambia el estado: 'editar' vuelve a abrir un proyecto aprobado; 'congelar' lo deja otra vez como se aprobó.
+export async function cambiarEstado(id, que) {
+  const { raw, sha } = await leerProyecto(id);
+  await escribirProyecto(id, que === 'editar' ? reabrir(raw) : recongelar(raw), sha, `Proyecto: «${id}» ${que === 'editar' ? 'pasa a «Cambios solicitados» para editarlo' : 'vuelve a «Aprobado»'}`, { soloEstado: true });
+  await api('sincronizar', { method: 'POST', p: id, body: {} }).catch(() => {}); // el Worker vuelve a leer el repositorio
 }
 // Configuración de precios del repo privado (SKU de Imperial de cada plancha, tapacanto…). null si no hay sesión.
 export async function leerPrecios() {
@@ -93,11 +117,16 @@ export function conBorrador(raw) {
 }
 // Un proyecto con borrador puede pesar más de 500 KB: ahí se guarda sin sangría (la mitad), que el Worker lee más rápido.
 const textoProyecto = (raw) => { const t = JSON.stringify(raw, null, 2); return (t.length > 400e3 ? JSON.stringify(raw) : t) + '\n'; };
-export async function escribirProyecto(id, raw, sha, mensaje) {
+export async function escribirProyecto(id, raw, sha, mensaje, { soloEstado = false } = {}) {
+  if (!soloEstado) { // nada se guarda sobre una propuesta congelada, venga de donde venga
+    const antes = leidos.get(sha) || raw, ap = await leerAprobacion(id, antes.version);
+    if (estaCongelado(antes, ap)) throw new Error(TEXTO_CONGELADO);
+  }
   const r = await gh(`contents/proyectos/${encodeURIComponent(id)}.json`, {
     method: 'PUT',
     body: JSON.stringify({ message: mensaje, content: b64enc(textoProyecto(raw)), sha, branch: 'main' }),
   });
+  leidos.set(r.content.sha, { version: raw.version, estado: raw.estado, reabierta: raw.reabierta });
   return { sha: r.content.sha, commit: r.commit.sha.slice(0, 7) };
 }
 
@@ -212,7 +241,39 @@ async function leerCliente(id) {
   const d = await api('proyecto', { p: id });
   if (!bordesSitio) bordesSitio = await fetch(`${window.DM.base}/assets/data/bordes.json`).then((r) => r.json()).catch(() => []);
   const sel = d.seleccion || null;
-  return { sel, tiradores: d.opciones?.tiradores || [], cubiertas: d.opciones?.cubiertas || [], bordes: Array.isArray(bordesSitio) ? bordesSitio : [], aprobacion: d.aprobacion || null, cotizar: d.aprobacion?.cubiertas_cotizar || sel?.cubiertas_cotizar || [], firma: firmaMat(sel) };
+  return { sel, tiradores: d.opciones?.tiradores || [], cubiertas: d.opciones?.cubiertas || [], bordes: Array.isArray(bordesSitio) ? bordesSitio : [], aprobacion: d.aprobacion || null, congelado: !!d.congelado, cotizar: d.aprobacion?.cubiertas_cotizar || sel?.cubiertas_cotizar || [], firma: firmaMat(sel) };
+}
+
+export function variantesEsquineros(modelo) {
+  // Esquineros (dueño, 2026-11-25/26): el cliente elige el tipo en el portal. Sin vecinos, entre los que calzan con
+  // sus medidas; agrupado con basales, entre todos los que se pueden armar reacomodando la cocina. Por cada tipo se
+  // manda la esquina completa: los muebles que cambian (esquinero y vecinos, como quedan), los que desaparecen
+  // (absorbidos) y su despiece. El Worker cotiza el elegido y el precio de cada esquina; el portal la dibuja.
+  const variantes = {}, esquinas = {};
+  const grupoIds = (M, e) => M.modulos.filter((x) => x.id === e.id || (e.grupo && x.grupo === e.grupo && !x.artefacto && x.tipo !== 'esquinero')).map((x) => x.id);
+  for (const m of modelo.modulos.filter((x) => x.tipo === 'esquinero')) {
+    const base = grupoIds(modelo, m); esquinas[m.id] = base;
+    for (const sol of tiposPosibles(modelo, m)) {
+      if (sol === m.solucion) continue;
+      const c = JSON.parse(JSON.stringify(modelo)), ce = c.modulos.find((x) => x.id === m.id);
+      if (tieneVecinos(c, ce)) cambiarTipoConVecinos(c, ce, sol); else ce.solucion = sol; // sin vecinos: mismas medidas (solo los tipos que calzan)
+      const ids = grupoIds(c, ce), todos = new Set([...ids, ...base]), dv = despiece(c), deEsta = (o) => todos.has(o.m);
+      (variantes[m.id] ||= {})[sol] = { ids, quitados: base.filter((id) => !ids.includes(id)), modulos: c.modulos.filter((x) => ids.includes(x.id)).map(enRaw),
+        repisas_op: opcionesRepisas(c, despiece, ids), piezas: dv.piezas.filter(deEsta), por_modulo: Object.fromEntries(ids.map((id) => [id, dv.por_modulo?.[id] || {}])),
+        esquinero: (dv.esquineros || []).find((o) => o.m === m.id) || null, cajones: (dv.cajones || []).filter(deEsta), cubiertas: (dv.cubiertas || []).filter((o) => (o.partes || [o]).some((x) => todos.has(x.m))) };
+    }
+  }
+  return { variantes, esquinas };
+}
+
+// Piezas más grandes que la plancha: las del modelo y las que aparecerían con otro tipo de esquina que el cliente puede elegir
+export function piezasGrandes(modelo) {
+  const out = piezasQueNoCaben(despiece(modelo).piezas), vistas = new Set(out.map((p) => `${p.m}|${p.nombre}|${p.largo}|${p.corto}`));
+  for (const tipos of Object.values(variantesEsquineros(modelo).variantes)) for (const [sol, v] of Object.entries(tipos)) for (const p of piezasQueNoCaben(v.piezas)) {
+    const k = `${p.m}|${p.nombre}|${p.largo}|${p.corto}`; if (vistas.has(k)) continue;
+    vistas.add(k); out.push({ ...p, si: SOLUCIONES[sol]?.nombre || sol });
+  }
+  return out;
 }
 
 /**
@@ -227,8 +288,8 @@ export function iniciarProyectos(ed) {
   const dlgP = $('#dlg-proyectos'), dlgV = $('#dlg-publicar');
 
   function pintarBarra() {
-    btnProy.textContent = info ? `${info.raw.titulo} · v${info.raw.version || 1}${info.borrador ? ' · borrador' : ''}` : 'Modelo local ▾';
-    btnPub.textContent = 'Pasar al estudio';
+    btnProy.textContent = info ? `${info.raw.titulo} · v${info.raw.version || 1}${info.congelado ? ' · aprobado 🔒' : info.borrador ? ' · borrador' : ''}` : 'Modelo local ▾';
+    btnPub.textContent = info?.congelado ? 'Aprobado: cambiar estado' : 'Pasar al estudio';
     btnProy.title = info ? `${info.raw.cliente?.nombre || ''} · ${info.raw.estado || ''}` : 'Abrir un proyecto de cliente';
     btnPub.hidden = !info;
     $('#tab-btn-coment').hidden = !info;
@@ -297,8 +358,8 @@ export function iniciarProyectos(ed) {
   });
 
   async function abrir(id) {
-    const { raw, sha } = await leerProyecto(id);
-    info = { id, sha, raw: conBorrador(raw), borrador: raw.borrador || null, perfil: null }; // raw = lo que ve el editor (con su borrador)
+    const { raw, sha, congelado } = await leerModelo(id);
+    info = { id, sha, raw: conBorrador(raw), borrador: raw.borrador || null, perfil: null, congelado }; // raw = lo que ve el editor (con su borrador)
     try { info.perfil = (await api('perfil', { p: id })).perfil; } catch { /* sin perfil */ }
     try { info.cliente = await leerCliente(id); info.cliente.visto = info.cliente.base = info.cliente.firma; } catch { info.cliente = null; } // lo que eligió en su portal
     pintarContacto();
@@ -312,6 +373,12 @@ export function iniciarProyectos(ed) {
   async function revisarCliente() {
     if (!info) return false;
     let cli; try { cli = await leerCliente(info.id); } catch { return false; }
+    if (info.congelado) return false; // aprobado: no hay nada que aplicar
+    if (cli.congelado) { // lo aprobó con el editor abierto
+      await abrir(info.id);
+      if (info.congelado) ed.aviso('El cliente acaba de aprobar la propuesta: quedó congelada. Lo que no alcanzaste a pasar al estudio sigue guardado en este navegador.');
+      return info.congelado;
+    }
     const hay = ed.clienteNuevo(cli);
     pintarContacto();
     return hay;
@@ -425,6 +492,7 @@ export function iniciarProyectos(ed) {
   // ve renderizado (luz, movimientos, materiales), se ajusta la luz y recién ahí se publica al cliente.
   btnPub.addEventListener('click', async () => {
     if (!info) return;
+    if (info.congelado) return pedirEstado();
     // advertencias de módulo sin confirmar (dueño, 2026-12-07): así no se publica ni se actualiza el modelo
     const pend = ed.modelo().modulos.flatMap((m) => tapasFijas(m).filter((t) => !t.ok).map((t) => ({ ...t, id: m.id, nombre: m.nombre })));
     if (pend.length) {
@@ -440,6 +508,47 @@ export function iniciarProyectos(ed) {
     }
     // si el cliente cambió materiales recién, primero se decide si aplicarlos (si no, se perderían)
     if (await revisarCliente()) { ed.aviso('El cliente cambió materiales en su portal recién: revisa el aviso de abajo antes de pasar al estudio.'); return; }
+    if (info.congelado) return;
+    grandes = piezasGrandes(ed.modelo());
+    if (grandes.length) avisoGrandes(1); else formPasar();
+  });
+  // Piezas que no caben en la plancha (dueño, 2027-01-02): no pasa al estudio hasta corregirlas o confirmarlo 2 veces.
+  let grandes = [];
+  const cmT = (v) => (Math.round(v) / 10).toFixed(1).replace('.0', '').replace('.', ',');
+  function avisoGrandes(paso) {
+    const n = grandes.length, una = n === 1;
+    $('.ed-dlg-cuerpo', dlgV).innerHTML = `
+      <div class="ed-form" data-grandes="${paso}">
+        <p class="ed-error"><b>${paso === 1 ? `${una ? 'Una pieza no cabe' : `${n} piezas no caben`} en la plancha.` : '¿Seguro? Confírmalo otra vez.'}</b></p>
+        <p class="ed-ayuda">${paso === 1 ? `La plancha de melamina deja cortar hasta ${cmT(UTIL.base)} × ${cmT(UTIL.altura)} cm. Divide el mueble o cambia su medida.` : `Imperial no puede cortar ${una ? 'esta pieza' : 'estas piezas'} y el precio cuenta una plancha entera por cada una.`}</p>
+        <ul class="ed-ayuda">${grandes.slice(0, 12).map((p) => `<li><b>${esc(p.mueble || 'Mueble')}</b> · ${esc(p.nombre)}: ${cmT(p.largo)} × ${cmT(p.corto)} cm${p.si ? ` (si el cliente elige la esquina «${esc(p.si)}»)` : ''}</li>`).join('')}${n > 12 ? `<li>y ${n - 12} más</li>` : ''}</ul>
+        <div class="ed-botones"><button type="button" class="ed-primario" data-corregir>Ir a corregir</button>${paso === 1 ? '<button type="button" data-igual>Pasar igual…</button>' : `<button type="button" class="peligro" data-igual2>Sí, pasar con ${una ? 'esa pieza' : 'esas piezas'}</button>`}</div>
+      </div>`;
+    if (!dlgV.open) dlgV.showModal();
+    $('[data-corregir]', dlgV).focus();
+  }
+  // Propuesta aprobada: se edita de nuevo solo cambiando el estado del proyecto
+  function pedirEstado() {
+    const v = +info.raw.version || 1;
+    $('.ed-dlg-cuerpo', dlgV).innerHTML = `
+      <div class="ed-form">
+        <p class="ed-ayuda"><b>«${esc(info.raw.titulo)}» está aprobado y congelado.</b> Sus muebles, piezas y precios no cambian.</p>
+        <p class="ed-ayuda">Para editarlo, pásalo a «Cambios solicitados». El cliente sigue viendo lo que aprobó hasta que publiques la versión ${v + 1}, y tendrá que aprobarla de nuevo.</p>
+        <div class="ed-botones"><button type="button" class="ed-primario" data-cerrar>Dejarlo congelado</button><button type="button" data-reabrir>Pasar a «Cambios solicitados»</button></div>
+        <p class="ed-error" data-estado-msg aria-live="polite"></p>
+      </div>`;
+    dlgV.showModal();
+  }
+  dlgV.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-corregir]')) { dlgV.close(); ed.elegir(grandes[0].m); return; }
+    if (e.target.closest('[data-igual]')) return avisoGrandes(2);
+    if (e.target.closest('[data-igual2]')) return formPasar();
+    const b = e.target.closest('[data-reabrir]'); if (!b) return;
+    b.disabled = true; b.textContent = 'Cambiando…';
+    try { await cambiarEstado(info.id, 'editar'); dlgV.close(); await abrir(info.id); ed.aviso('El proyecto está en «Cambios solicitados»: ya puedes editarlo.'); }
+    catch (err) { $('[data-estado-msg]', dlgV).textContent = err.message; b.disabled = false; b.textContent = 'Reintentar'; }
+  });
+  function formPasar() {
     $('.ed-dlg-cuerpo', dlgV).innerHTML = `
       <form id="form-version" class="ed-form">
         <p class="ed-ayuda">Se guarda el modelo como <b>borrador</b> de <b>${esc(info.raw.titulo)}</b>. <b>El cliente no lo ve todavía</b>: lo revisas en el portal del estudio (luz, movimientos, materiales) y desde ahí lo publicas.</p>
@@ -447,9 +556,9 @@ export function iniciarProyectos(ed) {
         <div class="ed-botones"><button type="submit" class="ed-primario" id="v-enviar">Pasar al estudio</button><button type="button" data-cerrar>Cancelar</button></div>
         <div id="v-resultado"></div>
       </form>`;
-    dlgV.showModal();
+    if (!dlgV.open) dlgV.showModal();
     $('#v-msg').focus();
-  });
+  }
   dlgV.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) dlgV.close(); });
   dlgV.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -488,24 +597,7 @@ export function iniciarProyectos(ed) {
       raw.despiece.planchas = optimizarDespiece(raw.despiece).map((g) => ({ material: g.material, espesor: g.espesor, planchas: g.planchas, m2: Math.round(g.m2Piezas * 100) / 100 }));
       // melaminas que se pueden girar en la plancha (unicolor): el Worker re-optimiza las planchas de los muebles elegidos
       raw.despiece.libres = (window.MELAMINAS || []).filter((x) => /unicolor/i.test(x.linea || '')).map((x) => x.id);
-      // Esquineros (dueño, 2026-11-25/26): el cliente elige el tipo en el portal. Sin vecinos, entre los que calzan con
-      // sus medidas; agrupado con basales, entre todos los que se pueden armar reacomodando la cocina. Por cada tipo se
-      // manda la esquina completa: los muebles que cambian (esquinero y vecinos, como quedan), los que desaparecen
-      // (absorbidos) y su despiece. El Worker cotiza el elegido y el precio de cada esquina; el portal la dibuja.
-      const variantes = {}, esquinas = {};
-      const grupoIds = (M, e) => M.modulos.filter((x) => x.id === e.id || (e.grupo && x.grupo === e.grupo && !x.artefacto && x.tipo !== 'esquinero')).map((x) => x.id);
-      for (const m of modelo.modulos.filter((x) => x.tipo === 'esquinero')) {
-        const base = grupoIds(modelo, m); esquinas[m.id] = base;
-        for (const sol of tiposPosibles(modelo, m)) {
-          if (sol === m.solucion) continue;
-          const c = JSON.parse(JSON.stringify(modelo)), ce = c.modulos.find((x) => x.id === m.id);
-          if (tieneVecinos(c, ce)) cambiarTipoConVecinos(c, ce, sol); else ce.solucion = sol; // sin vecinos: mismas medidas (solo los tipos que calzan)
-          const ids = grupoIds(c, ce), todos = new Set([...ids, ...base]), dv = despiece(c), deEsta = (o) => todos.has(o.m);
-          (variantes[m.id] ||= {})[sol] = { ids, quitados: base.filter((id) => !ids.includes(id)), modulos: c.modulos.filter((x) => ids.includes(x.id)).map(enRaw),
-            repisas_op: opcionesRepisas(c, despiece, ids), piezas: dv.piezas.filter(deEsta), por_modulo: Object.fromEntries(ids.map((id) => [id, dv.por_modulo?.[id] || {}])),
-            esquinero: (dv.esquineros || []).find((o) => o.m === m.id) || null, cajones: (dv.cajones || []).filter(deEsta), cubiertas: (dv.cubiertas || []).filter((o) => (o.partes || [o]).some((x) => todos.has(x.m))) };
-        }
-      }
+      const { variantes, esquinas } = variantesEsquineros(modelo);
       raw.despiece.repisas_op = opcionesRepisas(modelo, despiece); // repisas que el cliente puede sumar en el portal
       if (Object.keys(variantes).length) { raw.despiece.variantes_esquinero = variantes; raw.despiece.esquinas = esquinas; }
       // espacio: muros y etiquetas del editor; se conservan los datos que solo viven en Decap (fotos, etc.)
@@ -515,7 +607,7 @@ export function iniciarProyectos(ed) {
       const borrador = Object.fromEntries(CLAVES_BORRADOR.map((k) => [k, raw[k] ?? null]));
       const selFirma = info.cliente?.firma || info.borrador?.sel_firma; // la elección del cliente que este modelo ya incluye
       repo.borrador = { ...borrador, ...(selFirma ? { sel_firma: selFirma } : {}), ...(nota ? { nota } : {}), fecha: new Date().toISOString() };
-      const { sha: nuevo, commit } = await escribirProyecto(info.id, repo, sha, `Proyecto: «${info.id}» pasado al estudio${nota ? ` · ${nota}` : ''}`.slice(0, 200));
+      const { sha: nuevo, commit } = await escribirProyecto(info.id, repo, sha, `Proyecto: «${info.id}» pasado al estudio${grandes.length ? ` · ${grandes.length} piezas más grandes que la plancha, confirmadas` : ''}${nota ? ` · ${nota}` : ''}`.slice(0, 200));
       info = { ...info, raw: conBorrador(repo), borrador: repo.borrador, sha: nuevo };
       ed.abrir(info.raw, info, { conservarVista: true });
       pintarBarra();

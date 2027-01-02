@@ -124,7 +124,18 @@ function respaldar(id, m, motivo) {
   lista.unshift({ fecha: Date.now(), motivo, modelo: m });
   try { localStorage.setItem(claveResp(id), JSON.stringify(lista.slice(0, 8))); } catch (e) {}
 }
+import { leerModelo } from './proyecto.js';
+// Propuesta aprobada (dueño, 2027-01-02): se puede mirar todo, pero cualquier cambio vuelve a como se aprobó y no se guarda.
+// El trabajo sin publicar que ya había en este navegador queda intacto y se ofrece al cambiar el estado.
+let fotoAprobada = null;
+function volverALoAprobado() {
+  hist.length = 0; fut.length = 0; vivoSnap = null;
+  if (JSON.stringify(modelo) === fotoAprobada) return;
+  modelo = JSON.parse(fotoAprobada); validarSel(); render();
+  aviso('Proyecto aprobado y congelado: el cambio no se aplicó. Para editar, usa «Aprobado: cambiar estado» arriba.');
+}
 function guardar() {
+  if (fotoAprobada) { setTimeout(() => { if (fotoAprobada) volverALoAprobado(); }, 0); return; }
   try {
     if (proyActual) localStorage.setItem(claveProy(proyActual.id), JSON.stringify({ sha: proyActual.sha, modelo, cliente: proyActual.cliente?.firma })); // cliente: su elección ya incluida
     else localStorage.setItem(CLAVE, JSON.stringify(modelo));
@@ -5452,7 +5463,7 @@ async function exportar() {
   const origen = proyActual ? { proyecto: proyActual.id, version: proyActual.raw?.version || null } : {};
   if (!proyActual || !tokenGitHub()) return descargarModelo(modelo, origen);
   let repo = null;
-  try { const { raw } = await leerProyecto(proyActual.id); repo = aModelo(conBorrador(raw), uid); repo.modulos.forEach(normalizar); origen.version = raw.version || null; origen.con_borrador = !!raw.borrador; }
+  try { const { raw } = await leerModelo(proyActual.id); repo = aModelo(conBorrador(raw), uid); repo.modulos.forEach(normalizar); origen.version = raw.version || null; origen.con_borrador = !!raw.borrador; }
   catch (e) { aviso('No pude leer el proyecto para comparar; bajo lo que hay en pantalla.'); return descargarModelo(modelo, origen); }
   if (JSON.stringify(repo.modulos.map((m) => m.id)) === JSON.stringify(modelo.modulos.map((m) => m.id)) && JSON.stringify(repo.modulos) === JSON.stringify(modelo.modulos)) return descargarModelo(modelo, origen);
   const r = await elegirDescarga(modelo, repo); if (!r) return;
@@ -5716,7 +5727,7 @@ iniciarProyectos({
       let deCliente = selCli ? aplicarCliente(modelo, selCli) : null;
       // tipo de esquina que eligió el cliente: se aplica solo, reacomodando a los vecinos (dueño, 2026-11-26)
       let esqCliente = selCli ? aplicarEsquinerosCliente(modelo, selCli) : [];
-      if (!conservarVista) { // ¿quedó un borrador sin publicar? (aunque el proyecto haya cambiado después en el administrador)
+      if (!conservarVista && !info.congelado) { // ¿quedó un borrador sin publicar? (aunque el proyecto haya cambiado después en el administrador)
         let b = null; try { b = JSON.parse(localStorage.getItem(claveProy(info.id))); } catch (e) {}
         if (b?.modelo?.modulos && JSON.stringify(b.modelo.modulos) !== JSON.stringify(modelo.modulos)) {
           respaldar(info.id, b.modelo, 'borrador sin publicar');
@@ -5741,9 +5752,11 @@ iniciarProyectos({
     if (!modelo.frente) modelo.frente = MEL[0]?.id || '';
     modelo.modulos.forEach(normalizar);
     pintarSelMel(); pintarColores();
-    guardar(); render();
+    fotoAprobada = null;
+    if (info?.congelado) fotoAprobada = JSON.stringify(modelo); else guardar();
+    render();
     if (!conservarVista) { zoom = 1; pan2d.planta = [0, 0]; pan2d.frente = [0, 0]; encuadrar(true); dibujarPlano(); }
-    if (raw && modelo.modulos.length === 0) { setVista('frente'); setHerr('dibujar'); aviso('Proyecto vacío: dibuja el primer módulo arrastrando.'); }
+    if (raw && !info.congelado && modelo.modulos.length === 0) { setVista('frente'); setHerr('dibujar'); aviso('Proyecto vacío: dibuja el primer módulo arrastrando.'); }
   },
   pines(lista) { pines = lista; render({ panel: false }); },
   // Nueva lectura de la elección del cliente: tirador, cubierta, borde y muebles se ven al tiro; los materiales, con aviso.
