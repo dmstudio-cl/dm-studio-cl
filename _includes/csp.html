@@ -1,0 +1,3 @@
+{%- comment -%} Solo corre código del propio sitio y solo se conecta a estos servicios. Un servicio nuevo se agrega aquí. {%- endcomment -%}
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' https:; worker-src 'self' blob:; connect-src 'self' data: blob: {{ site.data.sitio.worker_url }} https://api.web3forms.com https://api.github.com; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">

@@ -1,0 +1,9 @@
+{
+  "actualizado": "2026-11-28",
+  "portal": "/proyectos/",
+  "proyectos": [
+    { "id": "2026-cocina-nunoa", "estado": "propuesta", "access_key": "DM-7KQX-M4TR" },
+    { "id": "2026-closet-principal", "estado": "aprobado", "access_key": "DM-H9WB-2FNC" },
+    { "id": "2026-isla-providencia", "estado": "fabricacion", "access_key": "DM-V3PD-8YJL" }
+  ]
+}

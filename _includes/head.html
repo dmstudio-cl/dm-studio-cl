@@ -1,5 +1,5 @@
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include csp.html %}<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0b0d">
 {% seo %}
 <link rel="icon" type="image/png" href="{{ '/assets/img/marca/favicon.png' | relative_url }}">
@@ -11,7 +11,7 @@
 <script type="importmap">
 {
   "imports": {
-    "animejs": "https://cdn.jsdelivr.net/npm/animejs@{{ site.anime_version }}/dist/bundles/anime.esm.min.js"
+    "animejs": "{{ '/assets/js/vendor/anime.esm.min.js' | relative_url }}"
   }
 }
 </script>
