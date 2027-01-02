@@ -1,6 +1,6 @@
 // Optimizador de planchas (como el de Imperial, Lepton Sistemas): acomoda las piezas de cada melamina en
 // planchas de 2500 × 1830 mm con cortes de guillotina en franjas a lo largo de los 2500 mm.
-// - Refilado: 10 mm por lado de la plancha (útil 2490 × 1820). Sierra: 3,2 mm.
+// - Refilado: 10 mm en total por dirección (útil 2490 × 1820, el máximo que acepta Imperial). Sierra: 3,2 mm.
 // - La veta de la plancha corre a lo largo de los 2500 mm («base»). Regla del estudio: toda pieza va con su lado
 //   más largo a lo largo de la base. Una melamina con veta (maderas, piedras y textiles) no se gira;
 //   las unicolor se pueden girar libremente.

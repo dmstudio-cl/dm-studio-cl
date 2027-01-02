@@ -1,7 +1,8 @@
 // Excel para el optimizador de Imperial (su «Template_optimizador»): un archivo por melamina.
 // Formato del template: A3 «SKU» y B3 el SKU de la plancha; G2:M2 «TAPACANTO» y G3 su SKU; fila 4 los títulos
 // CANTIDAD · BASE (largo, mm) · ALTURA (ancho, mm) · NOMBRE · VETA (1 = puede girar, 0 = veta fija) y desde la
-// fila 5 las piezas, con el tapacanto de cada canto en G, I (cantos del largo) y K, M (cantos del ancho): 1 = lleva.
+// fila 5 las piezas, con el tapacanto de cada canto en G, I (cantos del largo) y K, M (cantos del ancho): 0 = sin canto,
+// 1 = «Tapacanto 1», 2 = «Tapacanto 2» (comprobado con su importador, 2027-01-02). Quién es el 1 y el 2: pedido-imperial.js.
 // Las medidas son las de CORTE: ya descuentan el espesor de cada canto con tapacanto (Imperial lo enchapa después).
 const SHEETJS = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 let cargando = null;
@@ -25,7 +26,8 @@ export function aMinimo(x, y) {
 // Filas del template: piezas iguales se juntan (misma medida, nombre, veta y cantos). Las piezas bajo el mínimo
 // de Imperial se agrandan al mínimo (se repasan en el taller).
 // Columnas de tapacanto confirmadas con su web: G = Sup, I = Inf (cantos del largo), K = Izq, M = Der (cantos del ancho).
-export function filasImperial(grupo) {
+// cantos(p) → { n: [los 2 del ancho, los 2 del alto] con 0, 1 o 2, taller: cantos que no van a Imperial } o null
+export function filasImperial(grupo, cantos = null) {
   const filas = new Map();
   for (const p of grupo.piezas) {
     const v = +p.alto >= +p.ancho; // la veta va por el lado más largo, que es la «base» (largo) en Imperial
@@ -33,12 +35,15 @@ export function filasImperial(grupo) {
     [base, altura] = aMinimo(base, altura);
     const cb = v ? p.cantos.alto : p.cantos.ancho, ca = v ? p.cantos.ancho : p.cantos.alto; // cantos del largo y del ancho
     const pieza = p.nombre.replace(/\s*\((visible|pino|cholguán)\)/g, '').replace(/^Caja de cajón: /, 'Cajón ').replace(/hoja (\d+) de \d+/, 'hoja $1');
-    const marca = p.canto_aparte ? ` [canto ${p.canto_aparte}]` : ''; // otro tapacanto que el de la plancha: se elige en su optimizador
+    const propios = cantos?.(p), aparte = propios ? propios.taller && `taller ${propios.taller}` : p.canto_aparte && `canto ${p.canto_aparte}`;
+    const marca = aparte ? ` [${aparte.slice(0, 27)}]` : ''; // tapacanto que no va en el pedido
     const nombre = `${`${String(p.mueble || '').slice(0, 16)} · ${pieza}`.replace(/\s+/g, ' ').slice(0, 45 - marca.length).trim()}${marca}`;
     // Tapacanto por borde: si la pieza trae edges (sup/inf/izq/der en su propio marco) se usan; si no, se reparte
     // desde los conteos (primero el borde superior/izquierdo). G=Sup, I=Inf (bordes del largo); K=Izq, M=Der (del ancho).
     let g, i, k, m;
-    if (p.edges) { const e = p.edges;
+    if (propios) { const [a, b, c, d] = propios.n;
+      [g, i, k, m] = v ? [c, d, a, b] : [a, b, c, d];
+    } else if (p.edges) { const e = p.edges;
       [g, i, k, m] = v ? [e.izq ? 1 : 0, e.der ? 1 : 0, e.sup ? 1 : 0, e.inf ? 1 : 0] : [e.sup ? 1 : 0, e.inf ? 1 : 0, e.izq ? 1 : 0, e.der ? 1 : 0];
     } else { g = cb >= 1 ? 1 : 0; i = cb >= 2 ? 1 : 0; k = ca >= 1 ? 1 : 0; m = ca >= 2 ? 1 : 0; }
     const fila = { base, altura, nombre, veta: p.libre ? 1 : 0, g, i, k, m };
@@ -88,14 +93,14 @@ export function llenarTemplate(hoja, textos, filas, { sku = '', tapacanto = '' }
   return { hoja: out, textos: sst };
 }
 
-export async function descargarImperial(grupo, { sku = '', tapacanto = '', archivo = 'imperial' } = {}) {
+export async function descargarImperial(grupo, { sku = '', tapacanto = '', archivo = 'imperial', filas = null } = {}) {
   const XLSX = await sheetjs();
   const res = await fetch(`${window.DM?.base || ''}/assets/data/imperial-template.xlsx`, { cache: 'no-cache' });
   if (!res.ok) throw new Error('No se encontró el template de Imperial.');
   const zip = XLSX.CFB.read(new Uint8Array(await res.arrayBuffer()), { type: 'array' });
   const leer = (ruta) => new TextDecoder().decode(XLSX.CFB.find(zip, `/${ruta}`).content);
   const escribir = (ruta, txt) => { XLSX.CFB.find(zip, `/${ruta}`).content = new TextEncoder().encode(txt); };
-  const { hoja, textos } = llenarTemplate(leer('xl/worksheets/sheet1.xml'), leer('xl/sharedStrings.xml'), filasImperial(grupo), { sku, tapacanto });
+  const { hoja, textos } = llenarTemplate(leer('xl/worksheets/sheet1.xml'), leer('xl/sharedStrings.xml'), filas || filasImperial(grupo), { sku, tapacanto });
   escribir('xl/worksheets/sheet1.xml', hoja);
   escribir('xl/sharedStrings.xml', textos);
   const datos = XLSX.CFB.write(zip, { type: 'array', fileType: 'zip' });

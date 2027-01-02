@@ -37,7 +37,8 @@ import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajust
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
 import { optimizarDespiece, optimizarCholguan, optimizarTerciado, svgPlancha, vetaLibre } from './optimizador.js';
-import { descargarImperial, skuDe, bajoMinimo } from './imperial.js';
+import { descargarImperial, bajoMinimo } from './imperial.js';
+import { prepararPedido, textoPedido } from './pedido-imperial.js';
 import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos, estadoTapacanto } from './tapacantos.js';
 import { bloqueElemento, nombreElemento, aplicarElemento } from './elemento.js';
 import { ubicacionesTirador, margenTirador, PUERTA_ALTA } from './tirador-auto.js';
@@ -5315,7 +5316,7 @@ function abrirDespiece() {
             .map((p) => `${p.mueble} · ${p.nombre} ${Math.round(p.corte.ancho * 10)} × ${Math.round(p.corte.alto * 10)} mm`);
           return chicas.length ? `<p class="ed-ayuda ed-err">Imperial no corta bajo 300 × 100 mm. Estas ${chicas.length} se piden al mínimo y se repasan en el taller: ${chicas.map(esc).join('; ')}.</p>` : '';
         })()}
-        ${(() => { const n = d.piezas.filter((p) => p.canto_aparte).length; return n ? `<p class="ed-ayuda">${n} pieza${n > 1 ? 's llevan' : ' lleva'} un tapacanto distinto al de su plancha: en el Excel va${n > 1 ? 'n' : ''} con «[canto …]» en el nombre para elegirlo en el optimizador de Imperial.</p>` : ''; })()}
+        ${d.piezas.some((p) => p.canto_aparte) ? '<p class="ed-ayuda">Hay piezas con un tapacanto distinto al de su plancha. Imperial acepta 2 por pedido: el Excel marca cuál lleva cada canto (1 o 2) y, al descargarlo, aquí se indica cuál elegir en cada uno.</p>' : ''}
         ${grupos.some((g) => g.noCaben.length) ? `<p class="ed-ayuda ed-err">Hay piezas más grandes que la plancha: ${grupos.flatMap((g) => g.noCaben).map((p) => esc(`${p.mueble} · ${p.nombre}`)).join(', ')}.</p>` : ''}
         <details><summary>Ver el esquema de corte</summary>${grupos.map((g) => g.tableros.map((t, j) => `<p class="ed-ayuda">${esc(nombreMat(g.material))} · plancha ${j + 1} de ${g.planchas}</p>${svgPlancha(t)}`).join('')).join('')}</details>
         <p class="ed-ayuda" id="imperial-msg"></p>`;
@@ -5373,19 +5374,10 @@ async function exportarImperial(i) {
   const g = ultimaOptimizacion[i], msg = $('#imperial-msg'); if (!g) return;
   try {
     const cfg = await leerPrecios().catch(() => null);
-    const e = (cfg?.planchas || []).find((x) => x.codigo === g.material);
-    const sku = skuDe(e?.url_imperial); let tapacanto = e?.tapacanto_sku || '', pedido = '';
-    if (hayRollos(cfg)) { // con rollos: el SKU del rollo más grande que se pide para el color de esta melamina, y el pedido completo
-      const col = colorTapacanto(cfg, g.material), el = col && elegirTapacanto(cfg, col, 15);
-      if (el && !el.motivo) {
-        const m = cantosPorColor(modelo, despiece(modelo).piezas).filter((t) => (t.color === 'frente' ? modelo.frente : t.color) === g.material).reduce((n, t) => n + t.m, 0);
-        const r = comprarRollos(el.rollos, m || 1); tapacanto = r.rollos[0]?.sku || tapacanto; pedido = textoRollos(r.rollos);
-      }
-    }
+    const r = prepararPedido(g, { modelo, cfg, nombre: nombreMaterial });
     const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    await descargarImperial(g, { sku, tapacanto, archivo: `imperial-${slug(proyActual?.raw?.titulo || modelo.nombre || 'proyecto')}-${slug(nombreMaterial(g.material))}-${g.espesor}mm` });
-    if (msg) msg.textContent = sku ? `Descargado el Excel de ${nombreMaterial(g.material)} (SKU ${sku}${tapacanto ? `, tapacanto ${tapacanto}` : ''}).${pedido ? ` Tapacanto a pedir: ${pedido}.` : ''}`
-      : `Descargado el Excel de ${nombreMaterial(g.material)} sin SKU: agrega el link de Imperial de esa plancha en Configuración de precios (o escríbelo en la celda B3).`;
+    await descargarImperial(g, { ...r, archivo: `imperial-${slug(proyActual?.raw?.titulo || modelo.nombre || 'proyecto')}-${slug(nombreMaterial(g.material))}-${g.espesor}mm` });
+    if (msg) msg.innerHTML = `<b>${esc(nombreMaterial(g.material))}</b><br>${textoPedido(r, nombreMaterial).map(esc).join('<br>')}`;
   } catch (err) { if (msg) msg.textContent = `No se pudo crear el Excel: ${err.message}`; }
 }
 // Precios leídos de Imperial (Santa Rosa) y Homecenter por el Worker (cada hora, de a poco). Solo el estudio los ve.
