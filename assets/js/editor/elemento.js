@@ -54,7 +54,7 @@ function tapacantos(m, piezas, { modelo, elegir, esc, esfera, nombre }) {
   if (!bloques) return '';
   return `<div class="ed-plantilla ed-el"><p class="sub">Tapacanto de cada borde</p>${bloques}
     <p class="ed-el-hoja">Espesor general del proyecto</p><div class="ed-campos">${elegir('el.tcg.blanco', 'Blanco', general.blanco, mmDe('blanco'))}${elegir('el.tcg.color', 'Color', general.color, mmDe('color'))}</div>
-    <p class="ed-ayuda">La medida de corte descuenta el espesor de cada canto. Los bordes distintos al general van marcados en el Excel de Imperial para elegirlos en su optimizador.</p></div>`;
+    <p class="ed-ayuda">La medida de corte descuenta el espesor de cada canto. Imperial acepta hasta 2 tapacantos distintos por pedido de una melamina; el Excel indica cuál lleva cada borde.</p></div>`;
 }
 
 function tiradores(m, col, fila, { elegir, catalogo }) {

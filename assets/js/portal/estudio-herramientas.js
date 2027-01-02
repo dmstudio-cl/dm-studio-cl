@@ -3,10 +3,10 @@
 import { despiece, resumenDespiece } from '../editor/despiece.js';
 import { optimizarDespiece } from '../editor/optimizador.js';
 import { resumenInsumos } from '../editor/insumos.js';
-import { descargarImperial, skuDe } from '../editor/imperial.js';
-import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos, estadoTapacanto } from '../editor/tapacantos.js';
+import { descargarImperial } from '../editor/imperial.js';
+import { prepararPedido, textoPedido } from '../editor/pedido-imperial.js';
+import { estadoTapacanto } from '../editor/tapacantos.js';
 import { gastosQueFaltan } from '../editor/insumos.js';
-import { cantosPorColor } from '../editor/despiece.js';
 import { laminasHTML } from '../editor/laminas.js';
 import { cortesCubierta, svgPiezas, centroDe, esquinas, slugCub, fusionarPiezas, separarPieza, moverCorte, agregarCorte, quitarCorteManual, lineasCortes, recortarExtremo } from '../editor/cubierta-cortes.js';
 import { muros, espacioPortal } from '../editor/modelo.js';
@@ -395,17 +395,9 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       const b = e.target.closest('[data-i]'); if (!b) return;
       const g = grupos[+b.dataset.i], msg = dlg.querySelector('#imp-msg');
       try {
-        const pl = (cfg?.planchas || []).find((x) => x.codigo === g.material);
-        const sku = skuDe(pl?.url_imperial); let tapacanto = pl?.tapacanto_sku || '', pedido = '';
-        if (hayRollos(cfg)) {
-          const col = colorTapacanto(cfg, g.material), el = col && elegirTapacanto(cfg, col, 15);
-          if (el && !el.motivo) {
-            const m = cantosPorColor(modelo, d.piezas).filter((t) => (t.color === 'frente' ? modelo.frente : t.color) === g.material).reduce((n, t) => n + t.m, 0);
-            const r = comprarRollos(el.rollos, m || 1); tapacanto = r.rollos[0]?.sku || tapacanto; pedido = textoRollos(r.rollos);
-          }
-        }
-        await descargarImperial(g, { sku, tapacanto, archivo: `imperial-${slug(proyecto.titulo)}-${slug(nombreMat(g.material))}-${g.espesor}mm` });
-        msg.textContent = sku ? `Descargado (SKU ${sku}${tapacanto ? `, tapacanto ${tapacanto}` : ''}).${pedido ? ` Tapacanto a pedir: ${pedido}.` : ''}` : 'Descargado sin SKU: agrega el link de Imperial de esa plancha en la configuración de precios.';
+        const r = prepararPedido(g, { modelo, cfg, nombre: nombreMat });
+        await descargarImperial(g, { ...r, archivo: `imperial-${slug(proyecto.titulo)}-${slug(nombreMat(g.material))}-${g.espesor}mm` });
+        msg.innerHTML = textoPedido(r, nombreMat).map(esc).join('<br>');
       } catch (err) { msg.textContent = `No se pudo crear el Excel: ${err.message}`; }
     });
   }

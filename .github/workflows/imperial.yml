@@ -1,0 +1,18 @@
+# Reglas del optimizador de Imperial en el Excel de cortes. Sin internet, llaves ni datos de clientes.
+name: Pedido a Imperial
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  imperial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node pruebas/imperial.mjs
