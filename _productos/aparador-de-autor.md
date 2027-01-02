@@ -2,6 +2,7 @@
 title: "Aparador de autor"
 categoria: "Mobiliario"
 ejemplo: true
+published: true
 precio:
 disponible: false
 imagenes: []

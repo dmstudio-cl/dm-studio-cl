@@ -1,17 +1,21 @@
-// Página del carrito y cierre del pedido (Mercado Pago por producto o WhatsApp).
-import { cart, clp, orderId, orderMessage } from './cart.js';
+// Página del carrito y cierre del pedido (Mercado Pago por producto, WhatsApp o correo).
+import { cart, clp, orderId, orderMessage, orderLines, orderTotal } from './cart.js';
+import { actualizarLineas } from './catalogo.js';
 
 const root = document.querySelector('[data-cart-page]');
 const list = root.querySelector('[data-items]');
 const sum = root.querySelector('[data-summary]');
 const empty = root.querySelector('[data-empty]');
+const avisos = root.querySelector('[data-avisos]');
+const enviado = root.querySelector('[data-enviado]');
+const pedido = root.querySelector('[data-pedido]');
 const tpl = document.querySelector('#cart-item');
 let id = sessionStorage.getItem('dm_order') || orderId();
 try { sessionStorage.setItem('dm_order', id); } catch { /* ignore */ }
 
 function paint() {
   const items = cart.items();
-  empty.hidden = items.length > 0;
+  empty.hidden = items.length > 0 || !enviado.hidden;
   sum.hidden = items.length === 0;
   list.replaceChildren(...items.map((it, i) => {
     const n = tpl.content.firstElementChild.cloneNode(true);
@@ -39,8 +43,37 @@ function paint() {
 
   const wa = sum.querySelector('[data-wa]');
   const msg = encodeURIComponent(orderMessage(id));
-  if (window.DM.whatsapp) { wa.href = `https://wa.me/${window.DM.whatsapp}?text=${msg}`; wa.removeAttribute('aria-disabled'); }
-  else { wa.setAttribute('aria-disabled', 'true'); wa.title = 'WhatsApp aún no configurado'; }
+  if (window.DM.whatsapp) wa.href = `https://wa.me/${window.DM.whatsapp}?text=${msg}`;
+  wa.hidden = !window.DM.whatsapp;
+  sum.querySelector('[data-wa-nota]').hidden = !window.DM.whatsapp;
+
+  // El pedido por correo lleva el mismo detalle que el de WhatsApp.
+  pedido.elements.subject.value = `Pedido ${id} · dmstudio.cl`;
+  pedido.elements.pedido.value = [`Orden ${id}`, ...orderLines(), orderTotal()].join('\n');
+}
+
+// El pedido llega por correo al estudio; recién ahí se vacía el carrito.
+pedido.addEventListener('dm:enviado', () => {
+  enviado.querySelector('[data-orden]').textContent = id;
+  enviado.hidden = false;
+  avisos.hidden = true;
+  id = orderId();
+  try { sessionStorage.setItem('dm_order', id); } catch { /* ignore */ }
+  cart.clear();
+});
+
+// Lo guardado en el navegador puede ser antiguo: precios y opciones se revisan con el catálogo de hoy.
+async function revisar() {
+  if (!cart.items().length) return;
+  try {
+    const r = await fetch(`${window.DM.base}/assets/data/catalogo.json`, { cache: 'no-cache' });
+    if (!r.ok) return;
+    const { items, avisos: textos } = actualizarLineas(cart.items(), await r.json());
+    cart.replace(items);
+    avisos.replaceChildren(...textos.map((t) => Object.assign(document.createElement('p'), { className: 'note note-red', textContent: t })));
+    avisos.hidden = !textos.length;
+  } catch { /* sin conexión: queda como estaba; el estudio confirma el total */ }
 }
 cart.subscribe(paint);
 paint();
+revisar();

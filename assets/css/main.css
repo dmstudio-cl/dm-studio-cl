@@ -208,9 +208,10 @@ em { font-style: italic; color: var(--bone-2); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips label { position: relative; cursor: pointer; }
 .chips input { position: absolute; opacity: 0; }
-.chips span { display: inline-block; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line-2); font-size: .85rem; }
+.chips label > span { display: inline-block; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line-2); font-size: .85rem; }
 .chips input:checked + span { background: var(--bone); color: var(--ink); border-color: var(--bone); }
 .chips input:focus-visible + span { outline: 2px solid var(--bone); outline-offset: 2px; }
+.chips .no-combina > span { opacity: .45; border-style: dashed; }
 .note { border-left: 2px solid var(--wood); padding: 10px 14px; background: rgba(169, 125, 77, .08); font-size: .88rem; color: var(--bone); border-radius: 0 8px 8px 0; margin: 16px 0; }
 .note-red { border-color: var(--red-accent); background: rgba(180, 50, 46, .08); }
 .prose { max-width: 68ch; color: #d8d3ca; }

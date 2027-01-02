@@ -2,7 +2,8 @@
 layout: default
 ---
 {% assign p = page %}
-{% assign img0 = p.imagenes | first %}
+{% assign en_stock = p.disponible %}{% if p.stock and p.stock < 1 %}{% assign en_stock = false %}{% endif %}
+{% capture disp %}{% if en_stock %}En stock{% if p.stock %} · {{ p.stock }} {% if p.stock == 1 %}unidad{% else %}unidades{% endif %}{% endif %}{% else %}Fabricación por encargo{% endif %}{% endcapture %}
 <div class="wrap">
   <article class="detail">
     <div class="detail-media">
@@ -10,6 +11,7 @@ layout: default
         {% for img in p.imagenes %}
           <img data-slide="img{{ forloop.index0 }}" src="{{ img | relative_url }}" alt="{{ p.title }}" {% unless forloop.first %}hidden loading="lazy"{% endunless %}>
         {% endfor %}
+        {% unless p.imagenes.size > 0 or p.modelo_css or p.procedural %}<img src="{{ '/assets/img/marca/logo-512.webp' | relative_url }}" alt="" style="object-fit:contain;padding:18%;opacity:.5">{% endunless %}
         {% if p.modelo_css or p.procedural %}
           <div class="viewer" data-slide="3d" data-viewer-lazy {% if p.modelo_css %}data-modelo-css="{{ p.modelo_css | relative_url }}"{% else %}data-procedural="{{ p.procedural }}"{% endif %} {% if p.imagenes.size > 0 %}hidden{% else %}data-viewer{% endif %}>
             <div class="viewer-loading">Cargando modelo…</div>
@@ -50,7 +52,7 @@ layout: default
               <div class="chips">
                 {% for v in op.valores %}
                   <label>
-                    <input type="radio" name="op{{ oi }}" value="{{ forloop.index0 }}" {% if forloop.first %}checked{% endif %}>
+                    <input type="radio" name="op{{ oi }}" data-op="{{ op.nombre | escape }}" value="{{ v.nombre | escape }}" {% if forloop.first %}checked{% endif %}>
                     <span>{{ v.nombre }}{% if v.recargo and v.recargo != 0 %} · +<span data-clp="{{ v.recargo }}">{{ v.recargo }}</span>{% endif %}</span>
                   </label>
                 {% endfor %}
@@ -58,33 +60,44 @@ layout: default
             </fieldset>
           </div>
         {% endfor %}
+        {% for m in p.medidas %}{% if m.nombre and m.min and m.max > m.min and m.partida >= m.min and m.partida <= m.max %}
+          <div class="option field">
+            <label for="med{{ forloop.index0 }}">{{ m.nombre }} (cm)</label>
+            <input id="med{{ forloop.index0 }}" data-medida="{{ m.nombre | escape }}" type="number" inputmode="decimal" min="{{ m.min }}" max="{{ m.max }}" step="any" value="{{ m.partida }}">
+            <small>De {{ m.min }} a {{ m.max }} cm{% if m.paso and m.paso > 0 %}, de a {{ m.paso }} cm{% endif %}{% if p.precio and m.recargo_cm and m.recargo_cm > 0 %} · +<span data-clp="{{ m.recargo_cm }}">{{ m.recargo_cm }}</span> por cm sobre {{ m.partida }}{% endif %}</small>
+          </div>
+        {% endif %}{% endfor %}
+        <p class="note note-red" data-aviso role="status" hidden></p>
 
         <p class="note">Plazo de fabricación: <b data-lead>{% if p.plazo %}{{ p.plazo }} días hábiles{% else %}A coordinar{% endif %}</b>{% if p.plazo_personalizado %}<br><small class="muted">Personalizar el modelo extiende el plazo a {{ p.plazo_personalizado }} días hábiles.</small>{% endif %}</p>
 
         <div class="actions">
           <button class="btn btn-primary" type="submit">{% if p.precio %}Agregar al carrito{% else %}Agregar para cotizar{% endif %}</button>
-          {% if p.link_mercadopago and p.opciones == nil %}<a class="btn" href="{{ p.link_mercadopago }}" target="_blank" rel="noopener">Comprar ahora · Mercado Pago</a>{% endif %}
+          {% if p.link_mercadopago and p.link_mercadopago != "" and p.precio %}<a class="btn" data-pago href="{{ p.link_mercadopago }}" target="_blank" rel="noopener">Comprar ahora · Mercado Pago</a>{% endif %}
         </div>
       </form>
 
       <table class="specs">
         {% if p.material and p.material != "" %}<tr><th>Material</th><td>{{ p.material }}</td></tr>{% endif %}
         {% if p.dimensiones and p.dimensiones != "" %}<tr><th>Dimensiones</th><td class="mono">{{ p.dimensiones }}</td></tr>{% endif %}
-        <tr><th>Disponibilidad</th><td>{% if p.disponible %}En stock{% else %}Fabricación por encargo{% endif %}</td></tr>
+        {% if p.peso_kg %}<tr><th>Peso</th><td class="mono">{{ p.peso_kg }} kg</td></tr>{% endif %}
+        <tr><th>Disponibilidad</th><td data-disp="{{ disp }}">{{ disp }}</td></tr>
+        {% if p.despacho and p.despacho != "" %}<tr><th>Despacho</th><td>{{ p.despacho }}</td></tr>{% endif %}
+        {% if p.cuidados and p.cuidados != "" %}<tr><th>Cuidados</th><td>{{ p.cuidados }}</td></tr>{% endif %}
+        {% if p.garantia and p.garantia != "" %}<tr><th>Garantía</th><td>{{ p.garantia }}</td></tr>{% endif %}
       </table>
       <div class="prose">{{ content }}</div>
     </div>
   </article>
 </div>
-<script type="application/json" data-product>
+<script type="application/json" data-product>{% include producto-datos.html p=p %}</script>
+{% if p.precio and p.ejemplo != true %}<script type="application/ld+json">
 {
-  "id": {{ p.slug | default: p.title | slugify | jsonify }},
-  "titulo": {{ p.title | jsonify }},
-  "precio": {{ p.precio | default: 0 }},
-  "imagen": {% if img0 %}{% include thumb.html src=img0 %}{{ thumb | relative_url | jsonify }}{% else %}{{ '/assets/img/marca/logo-192.webp' | relative_url | jsonify }}{% endif %},
-  "plazo": {{ p.plazo | default: 0 }},
-  "plazo_personalizado": {{ p.plazo_personalizado | default: 0 }},
-  "link_mercadopago": {{ p.link_mercadopago | default: "" | jsonify }},
-  "opciones": {% if p.opciones %}{{ p.opciones | jsonify }}{% else %}[]{% endif %}
+  "@context": "https://schema.org", "@type": "Product",
+  "name": {{ p.title | jsonify }},
+  "description": {{ p.resumen | default: p.title | jsonify }},
+  "brand": { "@type": "Brand", "name": {{ site.title | jsonify }} },
+  "image": [{% for img in p.imagenes %}{{ img | absolute_url | jsonify }}{% unless forloop.last %},{% endunless %}{% endfor %}],
+  "offers": { "@type": "Offer", "priceCurrency": "CLP", "price": {{ p.precio }}, "url": {{ p.url | absolute_url | jsonify }}, "availability": "https://schema.org/{% if en_stock %}InStock{% else %}MadeToOrder{% endif %}" }
 }
-</script>
+</script>{% endif %}

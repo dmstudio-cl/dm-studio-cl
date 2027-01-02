@@ -1,0 +1,5 @@
+---
+layout: null
+sitemap: false
+---
+[{% for p in site.productos %}{% include producto-datos.html p=p %}{% unless forloop.last %},{% endunless %}{% endfor %}]

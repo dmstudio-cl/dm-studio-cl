@@ -55,15 +55,31 @@ collections:
     slug: "{{slug}}"
     sortable_fields: [orden, title, precio]
     summary: "{{title}} · ${{precio}}"
+    view_filters:
+      - { label: Ocultos, field: published, pattern: false }
+      - { label: Por encargo, field: disponible, pattern: false }
+      - { label: De ejemplo, field: ejemplo, pattern: true }
+    view_groups:
+      - { label: Categoría, field: categoria }
     fields:
+      - { label: Publicado, name: published, widget: boolean, default: true, hint: "Desactivado = no aparece en el sitio (sirve para prepararlo con calma)." }
       - { label: Nombre, name: title, widget: string }
-      - { label: Categoría, name: categoria, widget: string, default: Mobiliario }
+      - label: Categoría
+        name: categoria
+        widget: select
+        default: Mobiliario
+        options: [Melamina, Mobiliario, Cocina, Iluminación, Decoración, Escritorio, Música, Objetos, Restauración, Diseño]
       - { label: Precio (CLP, sin puntos), name: precio, widget: number, value_type: int, required: false, hint: "Vacío = 'Precio a consultar'" }
       - { label: En stock, name: disponible, widget: boolean, default: true, hint: "Desactivado = se fabrica por encargo" }
+      - { label: Unidades listas, name: stock, widget: number, value_type: int, min: 0, required: false, hint: "Opcional. 0 = pasa solo a «por encargo». No baja sola al vender: actualízala tú." }
       - { label: Fotos, name: imagenes, widget: list, required: false, field: { label: Foto, name: foto, widget: image } }
       - { label: Modelo 3D (CSS), name: modelo_css, widget: file, required: false, hint: "Archivo .json exportado desde el Editor de modelos (botón «Guardar .json»)." }
       - { label: Material, name: material, widget: string, required: false }
       - { label: Dimensiones, name: dimensiones, widget: string, required: false }
+      - { label: Peso (kg), name: peso_kg, widget: number, value_type: float, required: false }
+      - { label: Despacho y embalaje, name: despacho, widget: string, required: false, hint: "Ej: va armado, con esquineros de cartón. Solo Región Metropolitana." }
+      - { label: Cuidados, name: cuidados, widget: string, required: false }
+      - { label: Garantía, name: garantia, widget: string, required: false }
       - { label: Plazo de fabricación (días hábiles), name: plazo, widget: number, value_type: int, required: false }
       - { label: Plazo si se personaliza (días hábiles), name: plazo_personalizado, widget: number, value_type: int, required: false }
       - label: Opciones personalizables
@@ -79,7 +95,31 @@ collections:
             fields:
               - { label: Valor, name: nombre, widget: string }
               - { label: Recargo (CLP), name: recargo, widget: number, value_type: int, default: 0 }
-      - { label: Link de pago Mercado Pago, name: link_mercadopago, widget: string, required: false, hint: "Solo se muestra en productos sin opciones." }
+      - label: Medidas que el cliente puede cambiar
+        name: medidas
+        label_singular: Medida
+        widget: list
+        required: false
+        summary: "{{fields.nombre}} · {{fields.min}} a {{fields.max}} cm"
+        hint: "En cm. Una medida mayor a la de partida suma el recargo por cm; una menor no descuenta. Cambiarla usa el plazo personalizado. Las fotos y el modelo 3D no cambian."
+        fields:
+          - { label: Nombre, name: nombre, widget: string, hint: "Ej: Largo, Alto, Fondo" }
+          - { label: Medida de partida, name: partida, widget: number, value_type: float }
+          - { label: Mínima, name: min, widget: number, value_type: float }
+          - { label: Máxima, name: max, widget: number, value_type: float }
+          - { label: Se cambia de a (cm), name: paso, widget: number, value_type: float, default: 1 }
+          - { label: Recargo por cm extra (CLP), name: recargo_cm, widget: number, value_type: int, default: 0 }
+      - label: Valores que no se combinan
+        name: no_combina
+        label_singular: Combinación
+        widget: list
+        required: false
+        summary: "{{fields.a}} ✕ {{fields.b}}"
+        hint: "Escribe los 2 valores tal como están en las opciones. Ej: Nogal y Aceite teñido."
+        fields:
+          - { label: Valor, name: a, widget: string }
+          - { label: No va con, name: b, widget: string }
+      - { label: Link de pago Mercado Pago, name: link_mercadopago, widget: string, required: false, hint: "Cobra el precio base: solo se muestra cuando el cliente no cambió ninguna opción ni medida." }
       - { label: Resumen, name: resumen, widget: text, required: false }
       - { label: Producto de ejemplo, name: ejemplo, widget: boolean, default: false, required: false }
       - { label: Orden, name: orden, widget: number, value_type: int, default: 99 }
