@@ -4,7 +4,7 @@ import { bordesPieza, bisagrasSeccion, cantosPorColor } from './despiece.js';
 import { celdas, tablero, TIRADORES, tiradorDef } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { margenTirador, MARGEN_TIRADOR } from './tirador-auto.js';
-import { TIPOS_BISAGRA, ESPESORES_DE, ALTO_TENSOR_15, ANCHO_BISAGRA_EXTRA, cantoGeneral, textoMm } from './herrajes.js';
+import { TIPOS_BISAGRA, ESPESORES_DE, ALTO_TENSOR_15, ANCHO_BISAGRA_EXTRA, cantoGeneral, mmDeColor, textoMm } from './herrajes.js';
 
 const cm = (v) => `${Math.round(v * 10) / 10}`.replace('.', ',');
 const LADO = { sup: 'Arriba', inf: 'Abajo', izq: 'Izquierda', der: 'Derecha', frente: 'Delante', atras: 'Atrás' };
@@ -38,14 +38,16 @@ function bisagras(m, col, fila, f, { elegir, esc }) {
     ${alto15 ? `<p class="ed-ayuda ed-error">Sobre ${ALTO_TENSOR_15} cm en 15 mm la puerta tiende a pandearse: ponle un tensor embutido o hazla en 18 mm.</p>` : ''}</div>`;
 }
 
-function tapacantos(m, piezas, { modelo, elegir, esc, esfera, nombre }) {
+function tapacantos(m, piezas, { modelo, elegir, esc, esfera, nombre, espesores }) {
   if (!piezas.length) return '';
   const general = cantoGeneral(modelo), mmDe = (tono) => ESPESORES_DE[tono].map((v) => [v, `${textoMm(v)} mm`]);
   const bloques = piezas.filter((p) => p.tipo === 'tablero').map((p, _, todas) => {
     const filas = bordesPieza(m, p, general).map((e) => {
-      const lleva = e.dePartida || e.mid, dePartida = lleva ? `General (${textoMm(general[e.tono])} mm)` : 'Sin canto (de partida)';
-      const lista = [['', dePartida], ...mmDe(e.tono), ...(lleva ? [[0, 'Sin canto']] : [])];
       const color = e.mid || (p.material === 'frente' ? modelo.frente : p.material);
+      const lleva = e.dePartida || e.mid, dePartida = lleva ? `${general.de?.[color] ? 'Del color' : 'General'} (${textoMm(mmDeColor(general, color, e.tono))} mm)` : 'Sin canto (de partida)';
+      const venden = espesores?.(color), medidas = venden?.length ? venden.map((v) => [v, `${textoMm(v)} mm`]) : mmDe(e.tono); // los que vende Imperial en ese color
+      if (e.propio > 0 && !medidas.some(([v]) => v === e.propio)) medidas.push([e.propio, `${textoMm(e.propio)} mm`]);
+      const lista = [['', dePartida], ...medidas, ...(lleva && !e.ultimo ? [[0, 'Sin canto']] : [])];
       return `<div class="ed-el-canto"><button type="button" data-elc="${esc(e.clave)}" title="Color del canto: ${esc(e.mid ? nombre(e.mid) : 'el de la pieza')} · tocar para cambiar"${e.lleva ? '' : ' disabled'}><i class="ed-esfera" style="${e.lleva ? esfera(color) : 'background: transparent'}"></i></button>
         ${elegir(`el.tc|${e.clave}`, LADO[e.lado], e.propio ?? '', lista)}</div>`;
     }).join('');
@@ -108,7 +110,7 @@ function compra(m, col, fila, { modelo, despiece: d, esc, nombre }) {
 // Aplica un cambio de la sección «Elemento» (claves «el.…» o «el.…|…»). Devuelve true si la clave era suya.
 export function aplicarElemento(modelo, m, k, v, s, catalogo, aCatalogo) {
   if (!k.startsWith('el.')) return false;
-  if (k.startsWith('el.tcg.')) { modelo.tapacanto = { ...cantoGeneral(modelo), [k.slice(7)]: +v }; return true; }
+  if (k.startsWith('el.tcg.')) { const g = cantoGeneral(modelo); modelo.tapacanto = { blanco: g.blanco, color: g.color, [k.slice(7)]: +v }; return true; }
   if (k.startsWith('el.tc|')) {
     const clave = k.slice(6); m.cantos = { ...(m.cantos || {}) };
     if (v === '') delete m.cantos[clave]; else m.cantos[clave] = +v;

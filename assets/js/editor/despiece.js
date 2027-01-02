@@ -26,7 +26,7 @@ import { despieceEsquinero, vuelosEsquinero } from './esquinero.js';
 import { piezaPlacaZocalo, cantosPlacaZocalo, cantosPlacaZocaloL, NOMBRES_ZOCALO } from './zocalo.js';
 import { insumosPorModulo } from './insumos.js';
 import { aMelamina, BLANCA, acabadoDe } from './colores.js';
-import { bisagrasPorMedida, PLURAL_BISAGRA, cantoGeneral, CANTO_DE_PARTIDA, textoMm } from './herrajes.js';
+import { bisagrasPorMedida, PLURAL_BISAGRA, cantoGeneral, cantoElegido, mmDeColor, CANTO_DE_PARTIDA, textoMm } from './herrajes.js';
 // soporte trasero en melamina: tiene material propio que no es pintura ni tinte
 const enMelamina = (m, k) => !!m.materiales?.[k] && !String(m.materiales[k]).startsWith('color:');
 
@@ -82,7 +82,7 @@ export function planoPieza(m, p) {
 export function bordesPieza(m, p, general = CANTO_DE_PARTIDA) {
   const plano = planoPieza(m, p), comun = claveDePieza(p.k), base = p.hoja != null ? `${p.k}|h${p.hoja}` : comun, n0 = p.cantos_base || p.cantos || {};
   const normal = /^soporte/.test(p.k) ? 'inf' : m.tipo === 'esquinero' && p.k === 'cuerpo|der' ? (m.esquina === 'izq' ? 'der' : 'izq') : 'frente'; // el borde que ya lleva canto cuando es uno solo
-  const blanca = p.material === BLANCA && !p.canto_color;
+  const blanca = p.material === BLANCA && !p.canto_color, dePieza = limpio(p.canto || (p.canto_color ? 'frente' : p.material)); // color de los cantos sin color propio
   const par = (lados, n) => lados.map((lado) => {
     const clave = `${base}|canto:${lado}`, otra = p.hoja != null ? `${comun}|canto:${lado}` : null;
     const mid = m.materiales?.[clave] || (otra && m.materiales?.[otra]) || null;
@@ -90,9 +90,16 @@ export function bordesPieza(m, p, general = CANTO_DE_PARTIDA) {
     const dePartida = n >= 2 || (n === 1 && (lados.includes(normal) ? lado === normal : lado === lados[0]));
     const lleva = propio != null ? +propio > 0 : !!mid || dePartida;
     const tono = mid ? (esCantoBlanco(limpio(mid)) ? 'blanco' : 'color') : blanca ? 'blanco' : 'color';
-    return { lado, clave, lleva, dePartida, mid: lleva ? mid : null, tono, propio: propio != null ? +propio : null, mm: lleva ? +propio || general[tono] : 0 };
+    const color = limpio(mid) || dePieza;
+    return { lado, clave, lleva, dePartida, mid: lleva ? mid : null, tono, propio: propio != null ? +propio : null, elegido: cantoElegido(general, color), mm: lleva ? +propio || mmDeColor(general, color, tono) : 0 };
   });
-  return [...par(plano === 'xz' ? ['frente', 'atras'] : ['sup', 'inf'], n0.ancho || 0), ...par(plano === 'zy' ? ['frente', 'atras'] : ['izq', 'der'], n0.alto || 0)];
+  const bordes = [...par(plano === 'xz' ? ['frente', 'atras'] : ['sup', 'inf'], n0.ancho || 0), ...par(plano === 'zy' ? ['frente', 'atras'] : ['izq', 'der'], n0.alto || 0)];
+  // El soporte delantero lleva siempre al menos 1 canto enchapado (dueño, 2027-01-02): se pueden agregar, no quitar el último
+  if (p.k === 'soporte|frente' && p.tipo !== 'pino') {
+    if (!bordes.some((e) => e.lleva)) { const e = bordes.find((x) => x.lado === normal); Object.assign(e, { lleva: true, propio: null, mid: m.materiales?.[e.clave] || null }); e.mm = mmDeColor(general, limpio(e.mid) || dePieza, e.tono); }
+    const con = bordes.filter((e) => e.lleva); if (con.length === 1) con[0].ultimo = true;
+  }
+  return bordes;
 }
 // Metros de tapacanto por color y espesor, que es como se compra: [{ color, tono, mm, m }] de las piezas dadas.
 export function cantosPorColor(modelo, piezas) {
@@ -104,7 +111,7 @@ export function cantosPorColor(modelo, piezas) {
     const m = muebles.get(p.m); if (!m) continue;
     const dePieza = p.canto || (p.canto_color ? 'frente' : p.material); // división con canto propio, o piezas blancas de la isla con el color del frente
     bordesPieza(m, p, general).forEach((e, i) => { if (e.lleva) sumar(e.mid || dePieza, e.tono, e.mm, i < 2 ? p.ancho : p.alto); });
-    if (p.tapacanto_taller) { const tono = p.material === BLANCA && !p.canto_color ? 'blanco' : 'color'; sumar(dePieza, tono, general[tono], p.tapacanto_taller); }
+    if (p.tapacanto_taller) { const tono = p.material === BLANCA && !p.canto_color ? 'blanco' : 'color'; sumar(dePieza, tono, mmDeColor(general, limpio(dePieza), tono), p.tapacanto_taller); }
   }
   return [...grupos.values()].sort((a, b) => b.m - a.m);
 }
@@ -299,18 +306,18 @@ export function despiece(modelo) {
         porCanto[`${tono}|${mm}`] = (porCanto[`${tono}|${mm}`] || 0) + largo;
         const k = `${propio}|${tonoPropio}|${midPropio}`, v = tc.get(k) || [0, propio, tonoPropio, midPropio]; v[0] += largo; tc.set(k, v);
       };
-      const notas = [], marcas = new Set();
+      const notas = [], marcas = new Set(), deTaller = limpio(p.canto || (p.canto_color ? 'frente' : p.material));
       bordes.forEach((e, i) => {
         const lado = NOMBRE_LADO[e.lado] || e.lado;
         if (!e.lleva) { if (e.propio === 0 && (e.dePartida || e.mid)) notas.push(`sin canto ${lado}`); return; }
-        sumar(i < 2 ? a : b, e.tono, e.mm, e.propio || 0, e.mid ? e.tono[0] : '', e.mid ? limpio(e.mid) : '');
-        const grueso = e.propio && e.propio !== general[e.tono] ? ` ${textoMm(e.mm)} mm` : '';
+        sumar(i < 2 ? a : b, e.tono, e.mm, e.propio || e.elegido || 0, e.mid ? e.tono[0] : '', e.mid ? limpio(e.mid) : '');
+        const grueso = e.propio && e.propio !== (e.elegido || general[e.tono]) ? ` ${textoMm(e.mm)} mm` : '';
         if (e.mid) notas.push(`canto ${lado} ${limpio(e.mid)}${grueso}`); else if (grueso) notas.push(`canto ${lado}${grueso}`);
         // distinto del tapacanto de su plancha: va marcado para elegirlo en el optimizador de Imperial
         const dePlancha = p.material === BLANCA ? 'blanco' : 'color';
-        if (e.mid || e.tono !== dePlancha || e.mm !== general[dePlancha]) marcas.add(`${e.tono === dePlancha && !e.mid ? '' : 'otro color '}${textoMm(e.mm)}`);
+        if (e.mid || e.tono !== dePlancha || e.mm !== mmDeColor(general, limpio(p.material), dePlancha)) marcas.add(`${e.tono === dePlancha && !e.mid ? '' : 'otro color '}${textoMm(e.mm)}`);
       });
-      if (taller) sumar(taller, tonoPieza, general[tonoPieza], 0, ''); // cantos que se enchapan en el taller (ej. el calado de la base del esquinero)
+      if (taller) sumar(taller, tonoPieza, mmDeColor(general, deTaller, tonoPieza), cantoElegido(general, deTaller), ''); // cantos que se enchapan en el taller (ej. el calado de la base del esquinero)
       if (tc.size) p.tc = [...tc.values()].map(([l, e, t, c]) => (c ? [r1(l), e, t, c] : [r1(l), e, t])); // 4.º: color propio del canto (para cobrar sus rollos)
       if (marcas.size) p.canto_aparte = [...marcas].join(' / ');
       if (notas.length) p.nombre = `${p.nombre} · ${notas.join(', ')}`;
@@ -454,7 +461,7 @@ export function despiece(modelo) {
       add(`${k}|bolsillo`, 'Puerta escondida: división del bolsillo', mat(`${k}|bolsillo`, mat('cuerpo', cuerpoDef)), Dk, r1(y1 - y0), { ancho: 0, alto: 1 }, 'tablero', { eje_z: true, ...(rebaje ? { nota: 'Rebaje arriba de 10 cm: 1,5 cm adelante y 2 cm atrás' } : {}) });
       // tapacanto en sus 4 cantos (dueño, 2026-11-29); «tira» es el ancho de corte que pide Imperial, así que la medida final suma los 2 cantos
       const mTira = mat(`${k}|tira`, mat('cuerpo', cuerpoDef));
-      add(`${k}|tira`, 'Puerta escondida: tira de las bisagras (va sobre las correderas)', mTira, r1(bo.tira + general[mTira === BLANCA ? 'blanco' : 'color'] / 5), r1(y1 - y0 - 1), { ancho: 2, alto: 2 }, 'tablero', { eje_z: true });
+      add(`${k}|tira`, 'Puerta escondida: tira de las bisagras (va sobre las correderas)', mTira, r1(bo.tira + mmDeColor(general, mTira, mTira === BLANCA ? 'blanco' : 'color') / 5), r1(y1 - y0 - 1), { ancho: 2, alto: 2 }, 'tablero', { eje_z: true });
       const corr = CORREDERAS.filter((l) => l <= Dk - 2).pop() || CORREDERAS[0];
       herrajes.correderas[corr] = (herrajes.correderas[corr] || 0) + 1;
     }
@@ -593,7 +600,9 @@ export function despiece(modelo) {
   // luces y anclajes de cada mueble (el Worker les pone precio)
   for (const [id, x] of Object.entries(insumosPorModulo(modelo, piezas))) porModulo[id] = { ...(porModulo[id] || {}), ...x };
   return { version: 3, piezas, herrajes, por_modulo: porModulo, cubiertas, ...(sinterizado.length ? { sinterizado } : {}), cajones, esquineros, tapacanto_m: Math.round(canto) / 100,
-    tapacanto_blanco_m: Math.round(cantoBlanco) / 100, tapacanto_color_m: Math.round(canto - cantoBlanco) / 100, tapacanto_mm: general.color, tapacanto_general: general,
+    tapacanto_blanco_m: Math.round(cantoBlanco) / 100, tapacanto_color_m: Math.round(canto - cantoBlanco) / 100, tapacanto_mm: general.color, tapacanto_general: { blanco: general.blanco, color: general.color },
+    // lo elegido del catálogo de Imperial (dueño, 2027-01-02): con esto el Worker sabe qué plancha y qué rollo cobrar
+    ...(modelo.planchas_de ? { planchas_de: modelo.planchas_de } : {}), ...(modelo.canto_de ? { canto_de: modelo.canto_de } : {}), ...(modelo.canto_auto ? { auto: true } : {}),
     tapacanto_det: Object.entries(porCanto).map(([k, v]) => ({ tono: k.split('|')[0], mm: +k.split('|')[1], m: Math.round(v) / 100 })) };
 }
 

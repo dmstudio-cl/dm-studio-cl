@@ -102,7 +102,12 @@ export function optimizarDespiece(d, { frente } = {}) {
     const [ancho, alto] = aMinimo(Math.round(p.corte.ancho * 10), Math.round(p.corte.alto * 10));
     g.piezas.push({ ...p, ancho, alto, libre: vetaLibre(mat) });
   }
-  return Object.values(grupos).map((g) => ({ ...g, ...optimizar(g.piezas) }));
+  // la plancha elegida del catálogo de Imperial puede ser de otro formato (d.planchas_de, dueño 2027-01-02)
+  return Object.values(grupos).map((g) => ({ ...g, ...optimizar(g.piezas, { plancha: planchaDeFormato(d.planchas_de?.[`${g.material}|${g.espesor}`]?.formato) }) }));
+}
+export function planchaDeFormato(formato) {
+  const f = String(formato || '').split('x').map(Number);
+  return f[0] > 0 && f[1] > 0 ? { ...PLANCHA, base: Math.max(...f), altura: Math.min(...f) } : PLANCHA;
 }
 
 // Cholguán (2026-11-20): no se vende por m², se compra la plancha entera. Formato según la Configuración de precios

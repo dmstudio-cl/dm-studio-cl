@@ -2,9 +2,9 @@
 // aquí se ve renderizado con la «Lámina» y con lo que elige el cliente, se ajusta la luz y recién se publica.
 // Solo carga para el estudio (sesión de GitHub); el cliente nunca recibe nada de esto.
 import { iniciarLuz } from '../editor/luz.js';
-import { muros, metaMuro, espacioPortal, TONOS_LUZ, tapaSube, pistonDe } from '../editor/modelo.js';
+import { muros, metaMuro, espacioPortal, TONOS_LUZ, tapaSube, pistonDe, uid } from '../editor/modelo.js';
 import { resumenPiston, DENSIDADES, CAMPOS_TAPA, ponerCampoTapa } from '../editor/pistones.js';
-import { aMelamina } from '../editor/colores.js';
+import { aMelamina, RETIRADAS } from '../editor/colores.js';
 import { SOLUCIONES, ORDEN_SOLUCIONES } from '../editor/esquinero.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,6 +39,7 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       ${materiales ? `<details class="pe-luz" data-modo="proyecto"><summary>Materiales del proyecto</summary>
         <p class="small muted">Con lo que parte el cliente (él puede cambiarlo dentro de lo permitido). Se guarda en el borrador.</p>
         <label class="ed-campo">Melamina de frentes<select class="ed-input" data-mat="melamina">${materiales.melaminas.map((m) => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('')}</select></label>
+        <button type="button" class="btn" data-medidas>Medidas de planchas y tapacantos</button>
         <label class="ed-campo">Cubierta inicial<select class="ed-input" data-mat="cubierta"><option value="">Sin elegir (la primera disponible)</option>${materiales.cubiertas.map((c) => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')}</select></label>
         <p class="small muted" style="margin-top:8px">Colores por pieza: en «Personalizar» toca una pieza y un color (igual que el cliente). Con este botón pasan a ser la base del proyecto.</p>
         <button type="button" class="btn" data-pe="piezas">Adoptar los colores por pieza de esta vista como base</button>
@@ -127,12 +128,52 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
       msg('Guardado en el borrador. El cliente no lo ve hasta que publiques.');
     }).catch((e) => msg(`No se pudo guardar: ${e.message}`));
   }
+  // Medidas de cada color (dueño, 2027-01-02): las planchas y los tapacantos que vende Imperial, igual que en el editor.
+  // Un cambio de espesor vuelve a calcular las piezas del proyecto; todo queda en el borrador.
+  let catalogo = null; // { C, cat, cfg, todos } se lee una vez, al usarlo
+  const leerMedidas = () => (catalogo ||= (async () => {
+    const [C, cat, cfg, todos] = await Promise.all([import('../editor/catalogo-imperial.js'), E.leerCatalogo(), E.leerPrecios(), window.MELAMINAS || fetch(`${window.DM.base}/assets/data/melaminas.json`).then((r) => r.json())]);
+    if (!cat || !cfg) throw new Error('no se pudo leer el catálogo de Imperial');
+    window.MELAMINAS = todos; return { C, cat, cfg, todos };
+  })().catch((e) => { catalogo = null; throw e; }));
+  async function masColores() { // en el estudio se puede partir con cualquier color que Imperial venda con plancha y tapacanto
+    const s = caja.querySelector('[data-mat=melamina]'); if (!s || s.dataset.lleno) return;
+    s.dataset.lleno = '1';
+    try {
+      const { C, cat, cfg, todos } = await leerMedidas(), ya = new Set([...s.options].map((o) => o.value)), v = s.value;
+      const mas = todos.filter((m) => !ya.has(m.id) && !RETIRADAS.has(m.id) && C.planchasDe(cat, cfg, m.id).some((x) => x.sirve && x.stock > 0) && C.cantosDe(cat, cfg, m.id).some((c) => c.hay));
+      if (mas.length) s.insertAdjacentHTML('beforeend', `<optgroup label="Más colores en Imperial">${mas.map((m) => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('')}</optgroup>`);
+      s.value = v || proyecto.opciones?.melamina_inicial || '';
+    } catch (e) { console.warn('Catálogo de Imperial', e); }
+  }
+  const enEditor = (m) => m.tipo === 'isla' || m.tipo === 'esquinero' || m.anexo || JSON.stringify(m.columnas || '').includes('"rincon"'); // otro espesor mueve sus frentes
+  async function medidas(mat) {
+    try {
+      msg('Leyendo las medidas de Imperial…'); await cola;
+      const [{ C, cat, cfg, todos }, { elegirMedidas }, { raw }] = await Promise.all([leerMedidas(), import('../editor/medidas-dialogo.js'), E.leerProyecto(id)]);
+      const modelo = E.aModelo(E.conBorrador(raw), uid), u = C.usados(modelo), nombre = (x) => todos.find((m) => m.id === x)?.nombre || x;
+      const mats = [...u.keys()].filter((x) => todos.some((m) => m.id === x)); msg('');
+      if (!mats.length) return msg('El proyecto todavía no tiene piezas de melamina.');
+      const r = await elegirMedidas({ modelo, cat, cfg, mats, mat: u.has(mat) ? mat : mats[0], espesores: Object.fromEntries([...u].map(([c, x]) => [c, [...x.espesores].sort((a, b) => a - b)])), nombre, clase: 'pdialog', boton: 'btn btn-red', nota: 'Queda en el borrador y el precio se actualiza en cerca de un minuto.' });
+      if (!r) return;
+      const ids = [...(u.get(r.mat)?.muebles || [])], cambian = r.plancha ? modelo.modulos.filter((m) => ids.includes(m.id) && (+m.tablero || C.ESPESOR_ESTANDAR) !== +r.plancha.espesor) : [], fijo = cambian.find(enEditor);
+      if (fijo) return msg(`«${fijo.nombre || fijo.id}» cambia de forma con otro espesor: pásalo a ${r.plancha.espesor} mm en el editor, donde se reacomodan sus puertas.`);
+      persistir((base) => {
+        const m = E.aModelo(base, uid), t = {}; C.aplicarMedida(m, cat, cfg, { ...r, ids }); C.completarCantos(m, cat, cfg); E.guardarMedidas(t, m);
+        return { modulos: m.modulos.map(E.enRaw), despiece: E.armarDespiece(m), planchas_de: t.planchas_de || null, canto_de: t.canto_de || null, canto_auto: t.canto_auto || null };
+      }, `medidas de ${nombre(r.mat)}`);
+    } catch (e) { msg(`No se pudieron leer las medidas: ${e.message}`); }
+  }
+  caja.addEventListener('toggle', (e) => { if (e.target.open && e.target.querySelector?.('[data-mat=melamina]')) masColores(); }, true);
+  caja.addEventListener('focusin', (e) => { if (e.target.matches('[data-mat=melamina]')) masColores(); });
+  caja.addEventListener('click', (e) => { if (e.target.closest('[data-medidas]')) medidas(caja.querySelector('[data-mat=melamina]')?.value); });
   caja.addEventListener('change', (e) => {
     const s = e.target.closest('[data-mat]');
     if (s && materiales) { // melamina de frentes o cubierta inicial del proyecto
       const k = s.dataset.mat === 'melamina' ? 'melamina_inicial' : 'cubierta_inicial', v = s.value;
       materiales.aplicar(s.dataset.mat, v);
       persistir((base) => { const o = { ...(base.opciones || {}) }; if (v) o[k] = v; else delete o[k]; return { opciones: o }; }, s.dataset.mat === 'melamina' ? 'melamina de frentes' : 'cubierta inicial');
+      if (v && s.dataset.mat === 'melamina') medidas(v); // al aplicar un color se muestran sus medidas
       return;
     }
     const f = e.target.closest('[data-lm]');

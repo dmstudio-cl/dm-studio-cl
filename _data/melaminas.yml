@@ -521,3 +521,921 @@
   linea: "Unicolor"
   tipo: generico
   hex: "#f4f2ee"
+# Otras melaminas que vende Imperial (2027-01-02). Con «marca» solo se ofrecen en el editor y el estudio: el cliente las ve si el
+# proyecto las usa o si están en sus «Melaminas habilitadas».
+- id: vesto-nogal-terracota
+  nombre: "Nogal Terracota Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#7e5b3d"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-nogal-terracota.webp
+- id: vesto-aserrado-nordico
+  nombre: "Aserrado Nórdico Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#5b4f42"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-aserrado-nordico.webp
+- id: vesto-roble-provenzal
+  nombre: "Roble Provenzal Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#ccc0b2"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-roble-provenzal.webp
+- id: vesto-teka-artico
+  nombre: "Teka Ártico Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#dedbcf"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-teka-artico.webp
+- id: vesto-gris-humo
+  nombre: "Gris Humo Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#b6b6b1"
+  marca: "Vesto"
+- id: vesto-grafito
+  nombre: "Grafito Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#504f54"
+  marca: "Vesto"
+- id: vesto-negro
+  nombre: "Negro Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#26262b"
+  marca: "Vesto"
+- id: vesto-cedro
+  nombre: "Cedro Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#75381d"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-cedro.webp
+- id: vesto-coigue
+  nombre: "Coigüe Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#c79362"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-coigue.webp
+- id: vesto-cerezo
+  nombre: "Cerezo Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#6a2c11"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-cerezo.webp
+- id: vesto-wengue
+  nombre: "Wengue Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#412d20"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-wengue.webp
+- id: vesto-peral
+  nombre: "Peral Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#cc7849"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-peral.webp
+- id: vesto-rojo-colonial
+  nombre: "Rojo Colonial Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#ad2515"
+  marca: "Vesto"
+- id: otra-roble-dakar
+  nombre: "Roble Dakar (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#604f45"
+  marca: "Otra"
+  imagen: /assets/img/melaminas/otra-roble-dakar.webp
+- id: vesto-roble-cava
+  nombre: "Roble Cava Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#99806b"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-roble-cava.webp
+- id: vesto-awoura
+  nombre: "Awoura Vesto"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#b4a996"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-awoura.webp
+- id: vesto-toscana
+  nombre: "Toscana Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#cdc6b0"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-toscana.webp
+- id: otra-roble-americano
+  nombre: "Roble Americano"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#c0a16f"
+  marca: "Otra"
+  imagen: /assets/img/melaminas/otra-roble-americano.webp
+- id: vesto-roble-dakar
+  nombre: "Roble Dakar Vesto (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#1f1a18"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-roble-dakar.webp
+- id: finsa-cambrian-oak
+  nombre: "Cambrian Oak Finsa"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#bda389"
+  marca: "Finsa"
+  imagen: /assets/img/melaminas/finsa-cambrian-oak.webp
+- id: vesto-caramel
+  nombre: "Caramel Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#704b2e"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-caramel.webp
+- id: vesto-cendra-escandinava
+  nombre: "Cendra Escandinava Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#958274"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-cendra-escandinava.webp
+- id: vesto-roble-rustico
+  nombre: "Roble Rústico Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#c49c77"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-roble-rustico.webp
+- id: vesto-legno
+  nombre: "Legno Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#d6d4cf"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-legno.webp
+- id: vesto-taupe-ultra-mate
+  nombre: "Taupe Ultra Mate Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#bfb2a1"
+  marca: "Vesto"
+- id: vesto-espresso
+  nombre: "Espresso Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#181411"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-espresso.webp
+- id: vesto-nodo
+  nombre: "Nodo Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#9d8a7a"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-nodo.webp
+- id: vesto-venezia
+  nombre: "Venezia Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#e3e3e5"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-venezia.webp
+- id: vesto-tokai
+  nombre: "Tokai Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#e5d4c1"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-tokai.webp
+- id: alvic-marmol-blanco-brillo
+  nombre: "Mármol Blanco Brillo Alvic"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#e2e2e2"
+  marca: "Alvic"
+  imagen: /assets/img/melaminas/alvic-marmol-blanco-brillo.webp
+- id: vistelle-cristalino-blanco
+  nombre: "Cristalino Blanco Vistelle"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#e6e6e5"
+  marca: "Vistelle"
+- id: melasek-alto-brillo-blanco
+  nombre: "Blanco Alto Brillo Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#f0f0f0"
+  marca: "Melasek"
+- id: vesto-seda-giorno
+  nombre: "Seda Giorno Vesto"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#bdb3a7"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-seda-giorno.webp
+- id: vesto-seda-notte
+  nombre: "Seda Notte Vesto"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#877c78"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-seda-notte.webp
+- id: vesto-lino-chiaro
+  nombre: "Lino Chiaro Vesto"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#e0dfdd"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-lino-chiaro.webp
+- id: vesto-alaska
+  nombre: "Alaska Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#eeedeb"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-alaska.webp
+- id: melasek-alto-brillo-negro
+  nombre: "Negro Alto Brillo Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#000000"
+  marca: "Melasek"
+- id: melasek-super-mate-blanca
+  nombre: "Blanca Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#f0efec"
+  marca: "Melasek"
+- id: melasek-super-mate-negro
+  nombre: "Negro Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#000000"
+  marca: "Melasek"
+- id: otra-negro
+  nombre: "Negro (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#1a1512"
+  marca: "Otra"
+  imagen: /assets/img/melaminas/otra-negro.webp
+- id: otra-rivera
+  nombre: "Rivera (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#bb9b81"
+  marca: "Otra"
+  imagen: /assets/img/melaminas/otra-rivera.webp
+- id: melasek-super-mate-gris-grafito
+  nombre: "Gris Grafito Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#747474"
+  marca: "Melasek"
+- id: finsa-gris-gu
+  nombre: "Gris GU Finsa"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#494949"
+  marca: "Finsa"
+- id: finsa-roble-azabache
+  nombre: "Roble Azabache Finsa"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#2d2d2d"
+  marca: "Finsa"
+  imagen: /assets/img/melaminas/finsa-roble-azabache.webp
+- id: finsa-gris-tormenta
+  nombre: "Gris Tormenta Finsa"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#65787c"
+  marca: "Finsa"
+- id: finsa-vison-chic
+  nombre: "Visón Chic Finsa"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#a89e92"
+  marca: "Finsa"
+- id: vesto-gris-hilado
+  nombre: "Gris Hilado Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#b9b6af"
+  marca: "Vesto"
+- id: vesto-grafito-hilado
+  nombre: "Grafito Hilado Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#5d5956"
+  marca: "Vesto"
+- id: melasek-alto-brillo-grafito
+  nombre: "Grafito Alto Brillo Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#949597"
+  marca: "Melasek"
+- id: finsa-gris-suave-arenado
+  nombre: "Gris Suave Arenado Finsa"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#c8c7cc"
+  marca: "Finsa"
+- id: melasek-alto-brillo-vison
+  nombre: "Visón Alto Brillo Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#9b8c79"
+  marca: "Melasek"
+- id: melasek-super-mate-almendra
+  nombre: "Almendra Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#dad3a7"
+  marca: "Melasek"
+- id: melasek-super-mate-vison
+  nombre: "Visón Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#9b8c79"
+  marca: "Melasek"
+- id: vesto-okuzai
+  nombre: "Okuzai Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#9c7959"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-okuzai.webp
+- id: vesto-tatami-hilado
+  nombre: "Tatami Hilado Vesto"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#ebe9dd"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-tatami-hilado.webp
+- id: vesto-tori
+  nombre: "Tori Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#b7a797"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-tori.webp
+- id: vesto-zen
+  nombre: "Zen Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#ddd7d1"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-zen.webp
+- id: vesto-java
+  nombre: "Java Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#4b3735"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-java.webp
+- id: finsa-roble-palma
+  nombre: "Roble Palma Finsa"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#665b52"
+  marca: "Finsa"
+  imagen: /assets/img/melaminas/finsa-roble-palma.webp
+- id: vesto-toffee
+  nombre: "Toffee Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#a07359"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-toffee.webp
+- id: vesto-cocoa
+  nombre: "Cocoa Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#4b2e20"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-cocoa.webp
+- id: vesto-carbon-ultra-mate
+  nombre: "Carbón Ultra Mate Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#4a4b46"
+  marca: "Vesto"
+- id: vesto-titanio-metalizado
+  nombre: "Titanio Metalizado Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#595047"
+  marca: "Vesto"
+- id: vesto-platino-metalizado
+  nombre: "Platino Metalizado Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#78746e"
+  marca: "Vesto"
+- id: vesto-humo-ultra-mate
+  nombre: "Humo Ultra Mate Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#b6b3ac"
+  marca: "Vesto"
+- id: vesto-himalaya-ultra-mate
+  nombre: "Himalaya Ultra Mate Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#d0afa0"
+  marca: "Vesto"
+- id: mikado
+  nombre: "Mikado"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#837063"
+  marca: "Masisa"
+  imagen: /assets/img/melaminas/mikado.webp
+- id: vesto-nougat
+  nombre: "Nougat Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#e4cbbd"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-nougat.webp
+- id: vesto-antalya-ultra-mate
+  nombre: "Antalya Ultra Mate Vesto"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#7d7368"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-antalya-ultra-mate.webp
+- id: vesto-marmara-ultra-mate
+  nombre: "Marmara Ultra Mate Vesto"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#f1f1f1"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-marmara-ultra-mate.webp
+- id: vesto-jerez
+  nombre: "Jerez Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#cfb89a"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-jerez.webp
+- id: melasek-ultra-mate-negro
+  nombre: "Negro Ultra Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#373737"
+  marca: "Melasek"
+- id: melasek-ultra-mate-gris-grafito
+  nombre: "Gris Grafito Ultra Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#5b6064"
+  marca: "Melasek"
+- id: melasek-ultra-brillo-grafito
+  nombre: "Grafito Ultra Brillo Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#969698"
+  marca: "Melasek"
+- id: vesto-pinot-gris
+  nombre: "Pinot Gris Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#beb1a9"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-pinot-gris.webp
+- id: vesto-jade
+  nombre: "Jade Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#9aad97"
+  marca: "Vesto"
+- id: vesto-bourbon
+  nombre: "Bourbon Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#d4bfa5"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-bourbon.webp
+- id: vesto-tuareg
+  nombre: "Tuareg Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#022a32"
+  marca: "Vesto"
+- id: melasek-super-mate-azul-marino
+  nombre: "Azul Marino Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#313743"
+  marca: "Melasek"
+- id: rehau-alto-brillo-humo
+  nombre: "Humo Alto Brillo Rehau"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#6a6965"
+  marca: "Rehau"
+- id: rehau-super-mate-humo
+  nombre: "Humo Súper Mate Rehau"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#70716c"
+  marca: "Rehau"
+- id: rehau-super-mate-verde
+  nombre: "Verde Súper Mate Rehau"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#859288"
+  marca: "Rehau"
+- id: moscova
+  nombre: "Moscova"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#ece9de"
+  marca: "Masisa"
+  imagen: /assets/img/melaminas/moscova.webp
+- id: finsa-roble-eternity
+  nombre: "Roble Eternity Finsa"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#66594d"
+  marca: "Finsa"
+  imagen: /assets/img/melaminas/finsa-roble-eternity.webp
+- id: swedspan-walnut-aida
+  nombre: "Walnut Aida Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#a3775d"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-walnut-aida.webp
+- id: swedspan-cherry-orba
+  nombre: "Cherry Orba Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#6f4243"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-cherry-orba.webp
+- id: swedspan-oakland
+  nombre: "Oakland Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#6b564c"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-oakland.webp
+- id: swedspan-reno-walnut
+  nombre: "Reno Walnut Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#ab8666"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-reno-walnut.webp
+- id: swedspan-midland
+  nombre: "Midland Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#643d3a"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-midland.webp
+- id: swedspan-tempa-walnut
+  nombre: "Tempa Walnut Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#9f7a66"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-tempa-walnut.webp
+- id: finsa-aluminio-lineal
+  nombre: "Aluminio Lineal Finsa"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#756e68"
+  marca: "Finsa"
+  imagen: /assets/img/melaminas/finsa-aluminio-lineal.webp
+- id: finsa-terracota-lineal
+  nombre: "Terracota Lineal Finsa"
+  linea: "Piedras y Textiles"
+  textura: "Imperial"
+  tipo: fantasia
+  hex: "#563837"
+  marca: "Finsa"
+  imagen: /assets/img/melaminas/finsa-terracota-lineal.webp
+- id: finsa-nogal-slow
+  nombre: "Nogal Slow Finsa"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#9e734d"
+  marca: "Finsa"
+  imagen: /assets/img/melaminas/finsa-nogal-slow.webp
+- id: finsa-roble-denver
+  nombre: "Roble Denver Finsa"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#b89575"
+  marca: "Finsa"
+  imagen: /assets/img/melaminas/finsa-roble-denver.webp
+- id: vesto-avella
+  nombre: "Avella Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#543b2c"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-avella.webp
+- id: vesto-arcilla
+  nombre: "Arcilla Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#c5b9ad"
+  marca: "Vesto"
+- id: vesto-morel
+  nombre: "Morel Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#dcc89d"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-morel.webp
+- id: vesto-obsidian
+  nombre: "Obsidian Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#806f67"
+  marca: "Vesto"
+- id: vesto-enebro
+  nombre: "Enebro Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#5a6257"
+  marca: "Vesto"
+- id: vesto-umbra
+  nombre: "Umbra Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#2a2425"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-umbra.webp
+- id: swedspan-wenge-trappy
+  nombre: "Wenge Trappy Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#65656a"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-wenge-trappy.webp
+- id: vesto-african-wengue
+  nombre: "African Wengue Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#391e0b"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-african-wengue.webp
+- id: vesto-avellana
+  nombre: "Avellana Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#928165"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-avellana.webp
+- id: vesto-malta
+  nombre: "Malta Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#b59e75"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-malta.webp
+- id: pinto-leitao-cerezo-veta
+  nombre: "Cerezo Veta Pinto Leitao (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#6c3915"
+  marca: "Pinto Leitao"
+  imagen: /assets/img/melaminas/pinto-leitao-cerezo-veta.webp
+- id: pinto-leitao-zebrano
+  nombre: "Zebrano Pinto Leitao (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#48291a"
+  marca: "Pinto Leitao"
+  imagen: /assets/img/melaminas/pinto-leitao-zebrano.webp
+- id: pinto-leitao-lineiro
+  nombre: "Lineiro Pinto Leitao (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#ebc191"
+  marca: "Pinto Leitao"
+  imagen: /assets/img/melaminas/pinto-leitao-lineiro.webp
+- id: pinto-leitao-cipres
+  nombre: "Ciprés Pinto Leitao (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#a7957d"
+  marca: "Pinto Leitao"
+  imagen: /assets/img/melaminas/pinto-leitao-cipres.webp
+- id: pinto-leitao-euca-tenido
+  nombre: "Eucalipto Teñido Pinto Leitao (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#5f5546"
+  marca: "Pinto Leitao"
+  imagen: /assets/img/melaminas/pinto-leitao-euca-tenido.webp
+- id: pinto-leitao-haya-faggio
+  nombre: "Haya Faggio Pinto Leitao (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#c48248"
+  marca: "Pinto Leitao"
+  imagen: /assets/img/melaminas/pinto-leitao-haya-faggio.webp
+- id: swedspan-cherry-veta
+  nombre: "Cherry Veta Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#aa6042"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-cherry-veta.webp
+- id: swedspan-beech
+  nombre: "Beech Swedspan (2da selección)"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#9b876f"
+  marca: "Swedspan"
+  imagen: /assets/img/melaminas/swedspan-beech.webp
+- id: melasek-super-mate-light-blue
+  nombre: "Light Blue Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#a3b0c0"
+  marca: "Melasek"
+- id: melasek-super-mate-terra
+  nombre: "Terra Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#734643"
+  marca: "Melasek"
+- id: melasek-super-mate-olive
+  nombre: "Olive Súper Mate Melasek"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#5a5c59"
+  marca: "Melasek"
+- id: vesto-niebla
+  nombre: "Niebla Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#bbbbbb"
+  marca: "Vesto"
+- id: vesto-opera
+  nombre: "Ópera Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#4f2f30"
+  marca: "Vesto"
+- id: vesto-mosaico
+  nombre: "Mosaico Vesto"
+  linea: "Unicolor"
+  textura: "Imperial"
+  tipo: unicolor
+  hex: "#90765d"
+  marca: "Vesto"
+- id: vesto-opalo
+  nombre: "Ópalo Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#ae835a"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-opalo.webp
+- id: vesto-ambar
+  nombre: "Ámbar Vesto"
+  linea: "Maderas"
+  textura: "Imperial"
+  tipo: madera
+  hex: "#ad866e"
+  marca: "Vesto"
+  imagen: /assets/img/melaminas/vesto-ambar.webp

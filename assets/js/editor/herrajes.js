@@ -21,8 +21,12 @@ export const CANTO_DE_PARTIDA = { blanco: .45, color: 1 };
 export const ESPESORES_DE = { blanco: [.45, 1.5], color: ESPESORES_CANTO }; // el blanco de 1 mm no se vende (dueño, 2026-11-30)
 export function cantoGeneral(modelo) {
   const de = (k) => (ESPESORES_DE[k].includes(+modelo?.tapacanto?.[k]) ? +modelo.tapacanto[k] : CANTO_DE_PARTIDA[k]);
-  return { blanco: de('blanco'), color: de('color') };
+  return { blanco: de('blanco'), color: de('color'), ...(modelo?.canto_de ? { de: modelo.canto_de, frente: modelo.frente } : {}) };
 }
+// Espesor del tapacanto de un color: el que se eligió entre los que vende Imperial (modelo.canto_de, dueño 2027-01-02) o,
+// sin elegir, el general de su tono. El corte descuenta este mismo espesor.
+export const cantoElegido = (general, color) => +general?.de?.[color === 'frente' ? general.frente : color] || 0;
+export const mmDeColor = (general, color, tono) => cantoElegido(general, color) || general[tono];
 export const textoMm = (v) => `${v}`.replace('.', ',');
 // Nombre del precio de cada tapacanto en la Configuración de precios (el Worker usa los mismos)
 export const claveCantoPrecio = (tono, mm) => (tono === 'blanco' ? { .45: 'tapacanto_blanco_ml', 1: 'tapacanto_blanco_1_ml', 1.5: 'tapacanto_blanco_15_ml' } : { .45: 'tapacanto_045_ml', 1: 'tapacanto_ml', 1.5: 'tapacanto_15_ml' })[mm];

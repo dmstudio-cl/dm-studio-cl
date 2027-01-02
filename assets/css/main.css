@@ -290,3 +290,25 @@ em { font-style: italic; color: var(--bone-2); }
   .reveal.in { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
+
+/* Medidas de un color: planchas y tapacantos de Imperial (editor y estudio) */
+.dm-medidas { width: min(560px, calc(100vw - 24px)); max-height: 90vh; padding: 0; overflow: hidden; }
+.dm-medidas[open] { display: flex; flex-direction: column; }
+.dm-med-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line-2); }
+.dm-med-cab h2 { margin: 0; font-size: 1.25rem; line-height: 1.2; }
+.dm-med-cab button { background: none; border: 0; color: inherit; font-size: 1rem; padding: 6px; cursor: pointer; }
+.dm-med-cuerpo { padding: 14px 18px 0; overflow: auto; display: grid; gap: 6px; }
+.dm-med-tit { margin: 8px 0 2px; font-weight: 600; }
+.dm-med { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 10px; cursor: pointer; }
+.dm-med:has(input:checked) { border-color: var(--bone); background: rgba(236, 231, 221, .07); }
+.dm-med:focus-within { outline: 2px solid var(--bone); outline-offset: 1px; }
+.dm-med.no { opacity: .5; cursor: default; }
+.dm-med input { margin: 0; accent-color: #b4322e; }
+.dm-med b { display: block; font-weight: 500; }
+.dm-med small { display: block; font-size: .74rem; opacity: .75; }
+.dm-med-v { text-align: right; white-space: nowrap; font-size: .88rem; }
+.dm-med-nota { margin: 4px 0; font-size: .8rem; opacity: .8; }
+.dm-med-ojo { opacity: 1; color: #e0a15a; }
+.dm-med-sel { display: grid; gap: 4px; font-size: .8rem; }
+.dm-med-sel select { padding: 8px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--ink-2); color: inherit; font: inherit; }
+.dm-med-pie { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 16px; background: var(--ink-2); }

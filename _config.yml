@@ -48,3 +48,4 @@ exclude:
   - vendor
   - .jekyll-cache
   - docker-compose.yml
+  - pruebas   # prueba fija de piezas (node pruebas/piezas.mjs); no se publica
