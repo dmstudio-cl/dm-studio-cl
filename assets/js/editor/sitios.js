@@ -1,7 +1,7 @@
 // Sitios de un mueble donde se puede dejar un electrodoméstico o un bidón (dueño, 2026-12-11): cubierta, base y repisas
 // (a la vista o detrás de una puerta), cajones y las bandejas de los carros en L. Las medidas son en ejes del mueble
 // (x desde su izquierda, z desde atrás, y desde su base). «mueve» = los grupos que se abren y arrastran lo que está encima.
-import { CT, espesorCub, celdas, cuerpoDe, tablero, girar, cubiertaDe, nivelesRepisa, traseraPorDetras, CORREDERAS_M } from './modelo.js';
+import { CT, espesorCub, celdas, cuerpoDe, tablero, girar, cubiertaDe, nivelesRepisa, traseraPorDetras, correderaDe, largoCaja } from './modelo.js';
 import { frenteDe } from './secciones.js';
 import { rincones, HOLGURA, RETIRO } from './rincon.js';
 
@@ -31,8 +31,7 @@ export function sitiosDe(modelo, m) {
     const x0 = c.x0 + (c.x0 < .05 ? T : T / 2), x1 = c.x1 - (c.x1 > W - .05 ? T : T / 2);
     const sinBase = abajo && Array.isArray(m.quitar) && m.quitar.includes('piso');
     if (c.tipo === 'cajon') { // el fondo de la caja; sale con su cajón
-      const fr = frenteDe(m, c.col, c.fila) || {}, lc = Math.max(10, D - (zT > .5 ? T : 0) - 2);
-      const corr = CORREDERAS_M.filter((l) => l <= lc).pop() || CORREDERAS_M[0];
+      const fr = frenteDe(m, c.col, c.fila) || {}, corr = correderaDe(largoCaja(m, fr, zT));
       const piso = (abajo ? Z + T : c.y0 + T / 2) + .5 + (fr.caja ? T : .8);
       add({ nombre: `Dentro del cajón${col}`, y: piso, libre: c.y1 - piso - 1, x0: x0 + 1.25 + T, x1: x1 - 1.25 - T, z0: D - corr + T, z1: D - T,
         mueve: [{ key: `${id}|f|${c.col}|${c.fila}`, d: { x: 0, y: 0, z: corr } }] });

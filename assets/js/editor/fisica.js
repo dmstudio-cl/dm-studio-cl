@@ -6,6 +6,7 @@ import { dibujar, celdas } from './modelo.js';
 import { partesInterior } from './esquinero.js';
 import { frenteDe } from './secciones.js';
 
+const COMPLETA = .99; // parte de su recorrido desde la que cuenta como abierta del todo (menos de 1° en una puerta de 90°)
 const TOL = .5, PASOS = 24, rad = (d) => d * Math.PI / 180;
 
 // ---------- transformaciones rígidas (giro 3×3 + traslado)
@@ -25,7 +26,7 @@ const falsoEl = () => ({ style: {}, dataset: {}, classList: { add: nada, remove:
 const leerTf = (t) => { const m = /translate3d\(([-\d.e]+)em, ([-\d.e]+)em, ([-\d.e]+)em\) rotateY\(([-\d.e]+)deg\)(?: rotateZ\(([-\d.e]+)deg\))?/.exec(t || ''); return m ? { x: +m[1], y: -m[2], z: +m[3], ry: +m[4], rz: -(+m[5] || 0) } : { x: 0, y: 0, z: 0, ry: 0, rz: 0 }; }; // el motor escribe rotateZ(-rz)
 const giraDe = (an) => Math.max(Math.abs(an.a.ry - an.c.ry), Math.abs(an.a.rz - an.c.rz)); // grados que gira una parte (sobre Y o sobre Z)
 
-function escenario(modelo, abrirId, mats, fabricacion = true) {
+export function escenario(modelo, abrirId, mats, fabricacion = true) {
   const obra = { cuerpos: [], anims: new Map(), ids: new Set(modelo.modulos.map((m) => m.id)), actual: '' };
   const caja = (M, o, nodo) => {
     const { w, h, d, x = 0, y = 0, z = 0, tex, emisiva = false, ref = '' } = o;
@@ -76,8 +77,8 @@ function escenario(modelo, abrirId, mats, fabricacion = true) {
 // ---------- choques (eje separador, 15 ejes)
 const punto = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const resta = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const obb = (M, h) => ({ c: M.t, a: [[M.r[0], M.r[3], M.r[6]], [M.r[1], M.r[4], M.r[7]], [M.r[2], M.r[5], M.r[8]]], h });
-function cruce(A, B, normal) { // cuánto se atraviesan dos cajas orientadas; 0 = no se tocan
+export const obb = (M, h) => ({ c: M.t, a: [[M.r[0], M.r[3], M.r[6]], [M.r[1], M.r[4], M.r[7]], [M.r[2], M.r[5], M.r[8]]], h });
+export function cruce(A, B, normal) { // cuánto se atraviesan dos cajas orientadas; 0 = no se tocan
   const d = resta(B.c, A.c); let min = Infinity;
   const eje = (L) => {
     const ra = A.h[0] * Math.abs(punto(A.a[0], L)) + A.h[1] * Math.abs(punto(A.a[1], L)) + A.h[2] * Math.abs(punto(A.a[2], L));
@@ -112,6 +113,7 @@ function barrido(ctx, key, est, corre = null, t0 = 0, t1 = 1) {
   const lleva = (a) => { for (let x = a ? obra.anims.get(a) : null; x; x = x.sup) if (sinPaso(x.key) === key) return true; return false; };
   const mias = obra.cuerpos.filter((b) => lleva(b.an)); if (!mias.length) return { t: t1 };
   const mod = (id) => modulos.get(id), mio = mias[0].mod;
+  const vuelta = key === 'giro'; // la puerta giratoria da la vuelta entera: también se mira contra su propio mueble
   const juntos = (a, b) => unidad(a) === unidad(b) || mod(unidad(a))?.union?.con === unidad(b);
   const pos = (t) => { const e2 = new Map(est); e2.set(key, t); return mias.map((b) => obb(donde(obra, b, sinPaso(b.an) === key ? t : est.get(sinPaso(b.an)) || 0, e2), b.h)); };
   const A0 = pos(t0), A1 = pos(t1), otros = [];
@@ -120,10 +122,10 @@ function barrido(ctx, key, est, corre = null, t0 = 0, t1 = 1) {
     // en el space corner todo se revisa (con sus soportes verticales ya no se rozan). En los demás,
     // las piezas de un mismo esquinero (con su brazo) vienen hechas para moverse juntas: sin ingletes en el modelo se rozan
     // (salvo entre el brazo y su esquinero cuando la otra también se mueve: ahí sí se pueden topar)
-    if (o.mod && mod(unidad(o.mod))?.tipo === 'esquinero' && mod(unidad(o.mod)).solucion !== '3' && juntos(o.mod, mio) && !(o.an && !!mod(o.mod)?.anexo?.brazo !== !!mod(mio)?.anexo?.brazo)) continue;
+    if (!vuelta && o.mod && mod(unidad(o.mod))?.tipo === 'esquinero' && mod(unidad(o.mod)).solucion !== '3' && juntos(o.mod, mio) && !(o.an && !!mod(o.mod)?.anexo?.brazo !== !!mod(mio)?.anexo?.brazo)) continue;
     const O = obb(donde(obra, o, est.get(sinPaso(o.an)) || 0, est), o.h);
     if (corre && !(o.mod && ctx.propios.has(o.mod))) O.c = [O.c[0] + corre[0], O.c[1] + corre[1], O.c[2] + corre[2]];
-    const cerca = mias.some((b, i) => {
+    const cerca = vuelta || mias.some((b, i) => {
       const a = A0[i].c, z = A1[i].c, medio = [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2, (a[2] + z[2]) / 2];
       return Math.hypot(...resta(medio, O.c)) < Math.hypot(...resta(a, z)) * 1.2 + b.radio + o.radio + 6;
     });
@@ -169,9 +171,24 @@ function barrido(ctx, key, est, corre = null, t0 = 0, t1 = 1) {
 function conPrevias(ctx, key, corre = null) {
   const est = new Map(), previas = [];
   let r = barrido(ctx, key, est, corre);
-  while (r.t < .97 && r.con?.an && ctx.propios.has(r.con.mod) && previas.length < 6) {
+  while (r.t < COMPLETA && r.con?.an && ctx.propios.has(r.con.mod) && previas.length < 6) {
     const k = sinPaso(r.con.an); if (k === key || est.has(k)) break;
     est.set(k, 1); previas.push(k); r = barrido(ctx, key, est, corre);
+  }
+  // lo del rincón sale en varios pasos (puerta → bandeja → carro): si lo frena algo que no se mueve, se busca el orden más
+  // corto de hasta 3 partes que, abiertas antes, le despejan el paso (lo mismo que hace el portal al tocarlo)
+  if (r.t < COMPLETA && !corre && key.includes('|rinc|') && !(r.con?.mod && !ctx.propios.has(r.con.mod))) {
+    const claves = partesDe(ctx.obra, ctx.propios);
+    const busca = (e, hondo) => {
+      const q = barrido(ctx, key, e); if (q.t >= COMPLETA) return { q, e };
+      if (!hondo) return null;
+      for (const k of claves) {
+        if (k === key || e.has(k) || barrido(ctx, k, e).t < COMPLETA) continue;
+        const res = busca(new Map(e).set(k, 1), hondo - 1); if (res) return res;
+      }
+      return null;
+    };
+    for (let h = 1; h <= 3; h++) { const res = busca(new Map(), h); if (res) return { ...res.q, previas: [...res.e.keys()] }; }
   }
   return { ...r, previas };
 }
@@ -179,6 +196,7 @@ function conPrevias(ctx, key, corre = null) {
 // ---------- cómo se llama cada cosa
 export function nombreParte(modelo, ctx, key) {
   const p = key.split('|');
+  if (key === 'giro') return 'La puerta giratoria';
   if (p.length === 1) { const m = modelo.modulos.find((x) => x.id === ctx.deClave); return partesInterior(m || {}).find((q) => q.key === key)?.nombre || 'Una puerta'; }
   const m = modelo.modulos.find((x) => x.id === p[0]);
   if (p[1] === 'tapa') return 'La cubierta con su conservadora (sube con pistones)';
@@ -232,7 +250,7 @@ function separacion(ctx, key, ry) {
 const unidad0 = (modelo, id) => modelo.modulos.find((x) => x.id === id)?.anexo?.esq || id; // el esquinero al que pertenece un brazo
 // Revisa las partes que se mueven de un mueble (el brazo va con su esquinero). Devuelve solo lo que no abre completo.
 // Las partes que se mueven. Lo apoyado sobre el carro de otro mueble (un bidón) no vuelve a ese carro parte de este
-const partesDe = (obra, propios) => [...obra.anims.keys()].filter((k) => !k.endsWith('#2') && k !== 'giro'
+const partesDe = (obra, propios, giro = false) => [...obra.anims.keys()].filter((k) => !k.endsWith('#2') && (giro || k !== 'giro')
   && obra.cuerpos.some((b) => sinPaso(b.an) === k && (!b.ref.startsWith('obj|') || propios.has(k.split('|')[0]))));
 
 // El mismo cálculo para el editor y para el estudio/portal (dueño, 2026-12-11: «la fabricación siempre manda»): los sólidos
@@ -249,11 +267,12 @@ export function revisarModulo(modelo, id, mats = {}) {
   const m0 = modelo.modulos.find((x) => x.id === id); if (!m0 || m0.artefacto) return { partes: 0, fallas: [] };
   const { modulos, unidad, raiz, propios, ctx } = contextoFisico(modelo, unidad0(modelo, id), mats, id);
   const obra = ctx.obra;
-  const claves = partesDe(obra, propios);
+  const claves = partesDe(obra, propios, true);
+  const vuelta = obra.anims.get('giro'); if (vuelta) vuelta.a = { ...vuelta.a, ry: vuelta.c.ry + 360 }; // «Dejar girada» son 180°, pero en uso da la vuelta completa
   const fallas = [];
   for (const key of claves) {
     const r = conPrevias(ctx, key);
-    if (r.t >= .97) continue;
+    if (r.t >= COMPLETA) continue;
     const an = obra.anims.get(key), gira = giraDe(an) > 1;
     const total = gira ? giraDe(an) : Math.hypot(an.a.x - an.c.x, an.a.y - an.c.y, an.a.z - an.c.z);
     const f = { id: raiz, key, parte: nombreParte(modelo, ctx, key), contra: nombreChoque(modelo, ctx, r.con), gira, total: Math.round(total), logra: Math.floor(total * r.t) };
@@ -262,6 +281,9 @@ export function revisarModulo(modelo, id, mats = {}) {
     if (key.split('|')[1] === 'rinc' && /^(cuerpo\|dv|a\|)/.test(String(r.con?.an || r.con?.ref || '').split('|').slice(1).join('|'))) f.libre_arriba = true; // el carro choca con la cuba: se sube el espacio libre de arriba
     // puertas de una hoja: probar con las bisagras al otro lado, o dejarlas con tope
     const p = key.split('|');
+    if (key === 'giro') f.vuelta = true;
+    const esc = key.split('|')[1] === 'f' && frenteDe(modulos.get(key.split('|')[0]), +key.split('|')[2], +key.split('|')[3]);
+    if (esc?.escondida && r.t > .45) { f.bolsillo = true; f.alta = /piso|base|techo|soporte|\|div/.test(r.con?.ref || ''); } // giró completa y no entra a guardarse
     if (gira && p[1] === 'f' && p.length >= 4) {
       const fr = frenteDe(modulos.get(p[0]), +p[2], +p[3]);
       if (fr?.tipo === 'puerta' && !fr.escondida && fr.bisagra !== 'arriba' && fr.bisagra !== 'abajo') {
@@ -269,7 +291,7 @@ export function revisarModulo(modelo, id, mats = {}) {
         const copia = JSON.parse(JSON.stringify(modelo));
         frenteDe(copia.modulos.find((x) => x.id === p[0]), +p[2], +p[3]).bisagra = otro;
         const ctx2 = { ...ctx, modulos: new Map(copia.modulos.map((x) => [x.id, x])), obra: escenario(copia, raiz, mats) };
-        if (conPrevias(ctx2, key).t >= .97) f.bisagra = otro;
+        if (conPrevias(ctx2, key).t >= COMPLETA) f.bisagra = otro;
       }
       if (fr && f.logra >= 80) f.tope = Math.floor(f.logra / 5) * 5;
     }
@@ -286,8 +308,9 @@ export function fisicaDe(modelo, id, mats = {}) {
 }
 
 export function textoFalla(f) {
-  const abre = f.logra < 3 ? 'no abre' : f.gira ? `abre ${f.logra}° de ${f.total}°` : `sale ${f.logra} de ${f.total} cm`;
+  const abre = f.logra < 3 ? (f.vuelta ? 'no gira' : 'no abre') : f.bolsillo ? 'gira, pero no entra en su bolsillo' : f.vuelta ? `no da la vuelta completa (se detiene a los ${f.logra}°)` : f.gira ? `abre ${f.logra}° de ${f.total}°` : `sale ${f.logra} de ${f.total} cm`;
   const arreglos = [];
+  if (f.bolsillo && f.alta) arreglos.push('que la puerta quede más baja que el hueco (hoy tapa por fuera la base o el soporte, y así no puede guardarse)');
   if (f.separar) arreglos.push(`dejar ${String(f.separar.cm).replace('.', ',')} cm más ${f.separar.lado} (pieza de ajuste o mover)`);
   if (f.libre_arriba) arreglos.push('subir «Libre arriba» del rincón (5 cm o más deja pasar la cuba y el sifón)');
   if (f.tapa) arreglos.push(`bajar la «Apertura» de la cubierta a ${f.tapa}° (panel de la cubierta) o subir lo que tiene encima`);

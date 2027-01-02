@@ -33,6 +33,7 @@ import { iniciarProyectos, aModelo, conBorrador, leerProyecto, api, tokenGitHub,
 import { evaluarCocina, sugerirOrden } from './reglas-cocina.js';
 import { revisarRecorrido } from './recorrido.js';
 import { revisarModulo, textoFalla, fisicaDe, nombreContra } from './fisica.js';
+import { revisarEncaje, sinRevisar, cercaDelTecho, textoTecho } from './encaje.js';
 import { pegarAlEsquinero, repegar, anchoEsquinero, cambiarTipoConVecinos, ajustarEsquineroConVecinos, aplicarEsquinerosCliente, limpiarAnexos, agregarSeccion, armarBrazo, admiteBrazo, puertaDelRincon, sincronizarBrazo, esquineroDelRincon } from './vecinos.js';
 import { candidatosUnion, unirCompartimentos, separarCompartimentos, sincronizarUniones, anchoPuertaCentral, nombreLado } from './union.js';
 import { evaluarCubierta } from './cubiertas.js';
@@ -1790,12 +1791,31 @@ function notificar(a) {
   const caja = $('#avisos'); if (!caja) return;
   const t = document.createElement('button');
   t.type = 'button'; t.className = `ed-nota ed-nota-${a.nivel}`; t.textContent = a.texto;
+  if (a.techo) t.dataset.techo = a.techo;
   let reloj = 0;
   const irse = (ms) => { clearTimeout(reloj); reloj = setTimeout(() => { t.classList.add('fuera'); setTimeout(() => t.remove(), 600); }, ms); };
   t.addEventListener('mouseenter', () => { clearTimeout(reloj); t.classList.remove('fuera'); }); // mientras se lee, no se va
   t.addEventListener('mouseleave', () => irse(2500));
-  t.addEventListener('click', () => { t.remove(); if (a.id) marcarPaso(a.id, true); });
+  t.addEventListener('click', () => { t.remove(); if (a.ver) a.ver(); else if (a.id) marcarPaso(a.id, true); });
   caja.append(t); irse(7000);
+}
+// Aviso emergente al llegar a 5 cm del techo (dueño, 2027-01-02). Sale una vez al acercarse y otra si lo pasa; al alejarse
+// se olvida, así vuelve a salir si se acerca de nuevo. Espera a que se suelte el mueble o se termine de escribir la medida.
+let techoT = 0, techoVistos = new Map(), techoDe = null;
+function avisarTecho() {
+  clearTimeout(techoT);
+  techoT = setTimeout(() => {
+    const de = proyActual?.id || '', A = cercaDelTecho(modelo), clave = (a) => a.m || a.o, nivel = (a) => (a.libre < 0 ? 'rojo' : 'amarillo');
+    if (de !== techoDe) { techoDe = de; techoVistos = new Map(); }
+    const nuevos = A.filter((a) => techoVistos.get(clave(a)) !== nivel(a) && !(techoVistos.get(clave(a)) === 'rojo'));
+    techoVistos = new Map(A.map((a) => [clave(a), nivel(a)]));
+    const ver = (a) => () => { if (a.m ? !modulo(a.m) : !(modelo.objetos || []).some((o) => o.id === a.o)) return; sel = a.m ? { tipo: 'modulo', m: a.m } : { tipo: 'objeto', o: a.o }; render(); };
+    for (const t of document.querySelectorAll('#avisos [data-techo]')) { // el que sigue a la vista dice siempre la medida de ahora
+      const a = A.find((x) => clave(x) === t.dataset.techo); if (!a || nuevos.includes(a)) t.remove(); else t.textContent = textoTecho(a);
+    }
+    nuevos.slice(0, 2).forEach((a) => notificar({ techo: clave(a), nivel: nivel(a), texto: textoTecho(a), ver: ver(a) }));
+    if (nuevos.length > 2) notificar({ nivel: 'amarillo', texto: `Y ${nuevos.length - 2} más a menos de 5 cm del techo: están en «Revisión de aperturas y calce».` });
+  }, 350);
 }
 function marcarPaso(id, siempre) {
   const a = paso.r?.avisos.find((x) => x.id === id); if (!a) return;
@@ -1830,21 +1850,27 @@ $('#revision')?.addEventListener('change', (e) => {
 // ===================== revisión de aperturas (dueño, 2026-12-07) =====================
 // Cada puerta, cajón y repisa se abre «por dentro» como un sólido (fisica.js). Lo que no abre completo se avisa aquí y
 // en el panel del mueble, con la medida que falta y cómo cambiar la apertura. No mueve nada solo.
-let fisica = { clave: '', hechos: '', fallas: [], partes: 0 }, fisicaT = 0;
+// Con todo cerrado se mira además si calza al instalar (encaje.js), y lo que no se pudo revisar se dice, no se da por bueno.
+let fisica = { clave: '', hechos: '', fallas: [], partes: 0, avisos: [], sin: [] }, fisicaT = 0;
 function programarFisica() {
   const clave = JSON.stringify([modelo.modulos, modelo.espacio, modelo.objetos]);
   if (clave === fisica.clave) return;
   fisica.clave = clave; clearTimeout(fisicaT); fisicaT = setTimeout(() => revisarAperturas(clave), 700);
 }
 function revisarAperturas(clave) {
-  const copia = JSON.parse(JSON.stringify(modelo)), M = mats(), fallas = [];
+  const copia = JSON.parse(JSON.stringify(modelo)), M = mats(), fallas = [], sin = [];
   const cola = copia.modulos.filter((m) => !m.artefacto && !m.anexo?.brazo); // el brazo va con su esquinero
   let partes = 0;
   const paso = (i) => { // un mueble a la vez, para no trabar la pantalla
     if (clave !== fisica.clave) return;
-    if (i >= cola.length) { fisica = { clave, hechos: clave, fallas, partes }; pintarFisica(); return; }
+    if (i >= cola.length) {
+      let avisos = [];
+      try { const r = revisarEncaje(copia, M); avisos = r.avisos; sin.push(...r.sin); } catch (e) { console.warn('Calce al instalar:', e); sin.push('Calce al instalar: no se pudo revisar.'); }
+      sin.push(...sinRevisar(copia));
+      fisica = { clave, hechos: clave, fallas, partes, avisos, sin }; pintarFisica(); return;
+    }
     try { const r = revisarModulo(copia, cola[i].id, M); partes += r.partes; fallas.push(...r.fallas.map((f) => ({ ...f, mueble: cola[i].nombre || 'Mueble' }))); }
-    catch (e) { console.warn('Revisión de aperturas:', cola[i].id, e); }
+    catch (e) { console.warn('Revisión de aperturas:', cola[i].id, e); sin.push(`Aperturas de «${cola[i].nombre || 'Mueble'}»: no se pudieron revisar.`); }
     fisicaT = setTimeout(() => paso(i + 1), 0);
   };
   paso(0);
@@ -1854,18 +1880,28 @@ function filaFalla(f, i, conMueble) {
   return `<div class="ed-falla ed-rev-${rojo ? 'rojo' : 'amarillo'}"><i></i><span>${conMueble ? `<b>${esc(f.mueble)}</b><br>` : ''}<small>${esc(x.que)}</small><small class="ed-rev-ayuda">${esc(x.arreglo)}</small>
     <span class="ed-botones">${conMueble ? `<button type="button" data-fis-ver="${i}">Ver el mueble</button>` : ''}${f.bisagra ? `<button type="button" data-fis-bis="${i}">Bisagras a la ${f.bisagra}</button>` : ''}${f.tope ? `<button type="button" data-fis-tope="${i}">Poner tope a ${f.tope}°</button>` : ''}</span></span></div>`;
 }
+function filaCalce(a, i, conMueble) {
+  const ver = conMueble && (a.id ? modulo(a.id) : (modelo.objetos || []).some((o) => o.id === a.o));
+  return `<div class="ed-falla ed-rev-${a.nivel}"><i></i><span><small>${esc(a.que)}</small><small class="ed-rev-ayuda">${esc(a.arreglo)}</small>${ver ? `<span class="ed-botones"><button type="button" data-calce-ver="${i}">Ver ${a.id ? 'el mueble' : 'el objeto'}</button></span>` : ''}</span></div>`;
+}
 function pintarFisica() {
   const box = $('#fisica'), mio = $('#fisica-sel'); if (!box || !mio) return;
   if (!fisica.hechos) { box.innerHTML = '<p class="ed-ayuda">Revisando…</p>'; mio.innerHTML = ''; return; }
-  const F = fisica.fallas;
-  box.innerHTML = `<p class="ed-rev-resumen">${F.length ? `<span class="r">${F.length} ${F.length === 1 ? 'no abre completo' : 'no abren completo'}</span>` : ''}<span class="v">${fisica.partes - F.length} abren bien</span></p>
+  const F = fisica.fallas, E = fisica.avisos, S = fisica.sin;
+  box.innerHTML = `<p class="ed-rev-resumen">${F.length ? `<span class="r">${F.length} ${F.length === 1 ? 'no abre completo' : 'no abren completo'}</span>` : ''}<span class="v">${fisica.partes - F.length} abren bien</span>${E.length ? `<span class="${E.some((a) => a.nivel === 'rojo') ? 'r' : 'a'}">${E.length} ${E.length === 1 ? 'aviso' : 'avisos'} de calce</span>` : ''}${S.length ? `<span>${S.length} sin revisar</span>` : ''}</p>
     <div class="ed-rev-lista">${F.map((f, i) => filaFalla(f, i, true)).join('')}</div>
-    <p class="ed-ayuda">Se abre cada puerta, cajón y repisa y se mira con qué topa (muebles, muros, artefactos). La puerta giratoria y las abatibles todavía no se revisan.</p>`;
+    ${E.length ? `<p class="ed-ayuda"><b>Calce al instalar</b></p><div class="ed-rev-lista">${E.map((a, i) => filaCalce(a, i, true)).join('')}</div>` : ''}
+    ${S.length ? `<p class="ed-ayuda"><b>Sin revisar</b></p>${S.map((x) => `<p class="ed-ayuda">${esc(x)}</p>`).join('')}` : ''}
+    <p class="ed-ayuda">Se abre cada puerta, cajón y repisa y se mira con qué topa (muebles, muros, artefactos). Con todo cerrado se mira si los muebles se enciman, caben bajo el techo, se pueden levantar armados y tienen dónde sostenerse. Todavía no se revisan pesos, desplome de muros ni desnivel del piso.</p>`;
   const m = sel?.m ? modulo(sel.m) : null, raiz = m?.anexo?.brazo ? m.anexo.esq : m?.id;
   const suyas = F.map((f, i) => [f, i]).filter(([f]) => f.id === raiz);
-  mio.innerHTML = suyas.length ? `<div class="ed-rev-lista"><p class="ed-ayuda"><b>Aperturas de este mueble</b></p>${suyas.map(([f, i]) => filaFalla(f, i, false)).join('')}</div>` : '';
+  const calza = E.map((a, i) => [a, i]).filter(([a]) => (a.id && a.id === (m?.anexo?.esq || m?.id)) || (a.o && a.o === sel?.o));
+  mio.innerHTML = (suyas.length ? `<div class="ed-rev-lista"><p class="ed-ayuda"><b>Aperturas de este mueble</b></p>${suyas.map(([f, i]) => filaFalla(f, i, false)).join('')}</div>` : '')
+    + (calza.length ? `<div class="ed-rev-lista"><p class="ed-ayuda"><b>Calce al instalar</b></p>${calza.map(([a, i]) => filaCalce(a, i, false)).join('')}</div>` : '');
 }
 function accionFisica(e) {
+  const c = e.target.closest('[data-calce-ver]'), av = c && fisica.avisos[+c.dataset.calceVer];
+  if (av) { sel = av.id ? { tipo: 'modulo', m: av.id } : { tipo: 'objeto', o: av.o }; if (vista !== '3d') setVista('3d'); else render(); return; }
   const b = e.target.closest('[data-fis-ver], [data-fis-bis], [data-fis-tope]'); if (!b) return;
   const f = fisica.fallas[+(b.dataset.fisVer ?? b.dataset.fisBis ?? b.dataset.fisTope)]; if (!f) return;
   const [id, , col, fila] = f.key.split('|');
@@ -1908,6 +1944,7 @@ function render({ panel = true } = {}) {
   if (panel) { arbol(); props(); pintarAcabTab(); pintarRevision(); pintarFisica(); }
   programarFisica();
   programarPaso();
+  avisarTecho();
   if (v34) giroAuto(); // la puerta giratoria sigue girando después de redibujar
   opcionesMuroFrente();
   verBotonSets();
@@ -4126,7 +4163,7 @@ function cerrarEd(key) {
   } else abiertosEd.claves = abiertosEd.claves.filter((k) => !(k === key || k.startsWith(key + '|')));
   const gs = gruposAbre(key); gs.forEach((g) => mover(g, false));
   props(); clearTimeout(cerrarEd.t);
-  cerrarEd.t = setTimeout(() => { abiertosEd.activo = abiertosEd.claves.length > 0; render(); }, gs.length ? 900 : 0);
+  cerrarEd.t = setTimeout(() => { abiertosEd.activo = abiertosEd.claves.length > 0; render(); }, gs.length ? 900 + Math.max(...gs.map((g) => +g.dataset.esperaCierra || 0)) * 1000 : 0);
 }
 function alternarFrenteEd(s) {
   const key = `${s.m}|f|${s.col}|${s.fila}`;
