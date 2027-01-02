@@ -119,13 +119,14 @@ export async function iniciarPanelEstudio({ api, proyecto, refrescar, caja, coti
   // Guarda en el borrador del repo lo que arma `construir(base)` (base = lo publicado más el borrador); de a uno, en orden
   function persistir(construir, nota) {
     msg('Guardando en el borrador…');
-    cola = cola.then(async () => {
+    return (cola = cola.then(async () => {
       const { raw, sha } = await E.leerProyecto(id);
       raw.borrador = { ...(raw.borrador || {}), ...construir(E.conBorrador(raw)), fecha: new Date().toISOString() };
       await E.escribirProyecto(id, raw, sha, `Proyecto: «${id}» ${nota} (borrador)`);
       proyecto.borrador = { nota: raw.borrador.nota || '', fecha: raw.borrador.fecha };
       msg('Guardado en el borrador. El cliente no lo ve hasta que publiques.');
-    }).catch((e) => msg(`No se pudo guardar: ${e.message}`));
+      return true;
+    }).catch((e) => { msg(`No se pudo guardar: ${e.message}`); return false; }));
   }
   caja.addEventListener('change', (e) => {
     const s = e.target.closest('[data-mat]');

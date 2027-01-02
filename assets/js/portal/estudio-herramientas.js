@@ -8,6 +8,7 @@ import { hayRollos, colorTapacanto, elegirTapacanto, comprarRollos, textoRollos,
 import { gastosQueFaltan } from '../editor/insumos.js';
 import { cantosPorColor } from '../editor/despiece.js';
 import { laminasHTML } from '../editor/laminas.js';
+import { personalizarLaminas, leerLaminas } from '../editor/laminas-editar.js';
 import { cortesCubierta, svgPiezas, centroDe, esquinas, slugCub, fusionarPiezas, separarPieza, moverCorte, agregarCorte, quitarCorteManual, lineasCortes, recortarExtremo } from '../editor/cubierta-cortes.js';
 import { muros, espacioPortal } from '../editor/modelo.js';
 import { uid } from '../editor/modelo.js';
@@ -70,7 +71,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
   // soloCubiertas: solo las hojas que se mandan a la marmolería a cotizar.
   // En la planta de «Cubiertas» (dueño, 2026-12-14) se unen piezas con «Editar» → elegir → «Fusionar» y se agregan colores
   // a cotizar con la esfera «+»: se guarda en el borrador y solo se vuelven a dibujar las hojas de cubiertas.
-  let unidos = null, extras = null, cats = null, cotas = null; // lo de esta sesión; al abrir por primera vez manda lo guardado en el borrador
+  let unidos = null, extras = null, cats = null, cotas = null, laminas = null; // lo de esta sesión; al abrir por primera vez manda lo guardado en el borrador
   const guardarUnidos = (lista) => { unidos = lista; guardar({ cubierta_fusiones: JSON.stringify(lista) }, 'cortes de cubierta'); };
   async function plano({ soloCubiertas = false, fusiones = null } = {}) {
     const w = window.open('', '_blank'); if (!w) { mensaje('Permite las ventanas emergentes para imprimir.'); return; }
@@ -86,18 +87,20 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       modelo.cubierta_fusiones = unidos; // lo recién unido, aunque aún se esté guardando
       cotas ||= { ...(modelo.cubierta_cotas || {}) }; modelo.cubierta_cotas = cotas; // medidas corridas a lo largo de su cota
       P.aplicarCliente(modelo, sel); // con la melamina y los colores que eligió el cliente
+      laminas ||= leerLaminas(raw.laminas); // lo personalizado de las láminas (dueño, 2027-01-02)
+      const salida = {};
       const cotizar = proyecto.aprobacion?.cubiertas_cotizar || proyecto.seleccion?.cubiertas_cotizar || [];
-      const opciones = (parcial = false) => ({ titulo: proyecto.titulo, version: proyecto.version, cfg, soloCubiertas, interactivo: true, parcial, coloresEstudio: extras, categoriasEstudio: cats,
+      const opciones = (parcial = false) => ({ titulo: proyecto.titulo, version: proyecto.version, cfg, soloCubiertas, interactivo: true, parcial, coloresEstudio: extras, categoriasEstudio: cats, salida,
         seleccion: { ...sel, cubiertas_cotizar: cotizar } });
       const html = await laminasHTML(modelo, opciones());
       w.document.open(); w.document.write(html); w.document.close(); w.focus();
-      activarLamina(w, { modelo, cfg, cotizar, opciones });
+      activarLamina(w, { modelo, cfg, cotizar, opciones, salida, soloCubiertas });
     } catch (err) { w.close(); throw err; }
   }
 
   // se guarda como lista mientras no haya categorías propias, así un borrador anterior se lee igual
   const guardarCotizar = () => guardar({ cubiertas_cotizar_estudio: JSON.stringify(cats.length ? { colores: extras, categorias: cats } : extras) }, 'colores de cubierta a cotizar');
-  function activarLamina(w, { modelo, cfg, cotizar, opciones }) {
+  function activarLamina(w, { modelo, cfg, cotizar, opciones, salida, soloCubiertas }) {
     const doc = w.document, estado = doc.querySelector('[data-lam-estado]');
     // Unir cubiertas (dueño, 2026-12-14): «Editar» arriba de la planta → tocar las cubiertas → «Fusionar»; se ven como una
     // sola al instante. Solo se fusionan piezas seguidas (a menos de 5 cm) y del mismo color; el 45° del rincón son 2 piezas.
@@ -166,8 +169,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
         const nuevas = await laminasHTML(modelo, opciones(true)), viejas = [...doc.querySelectorAll('section[data-cub]')];
         const t = doc.createElement('template'); t.innerHTML = nuevas;
         viejas[0]?.before(...doc.importNode(t.content, true).childNodes); viejas.forEach((e) => e.remove());
-        const secs = [...doc.querySelectorAll('section')];
-        secs.forEach((sec, i) => sec.querySelectorAll('text').forEach((tx) => { if (/^\d+ \/ \d+$/.test(tx.textContent)) tx.textContent = `${i + 1} / ${secs.length}`; }));
+        pers.montar(); // ordena, numera y vuelve a poner lo personalizado
         marcar(); decir(aviso);
       } catch (err) { decir(`No se pudo dibujar: ${err.message}`); } finally { ocupado = false; }
     }
@@ -267,7 +269,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       let u = [1, 0], largo = 1, base = .5;
       if (!lin) { const [x1, y1, x2, y2] = g.dataset.l.split(' ').map(Number); largo = Math.hypot(x2 - x1, y2 - y1); if (largo < 1) return; u = [(x2 - x1) / largo, (y2 - y1) / largo]; base = +g.dataset.f || .5; }
       e.preventDefault(); g.setPointerCapture?.(e.pointerId); g.classList.add('arrastre');
-      const svg = g.ownerSVGElement, v0 = cotas[g.dataset.cota], f0 = +(Array.isArray(v0) ? v0[0] : v0) > 0 ? +(Array.isArray(v0) ? v0[0] : v0) : .5, d0 = Array.isArray(v0) ? +v0[1] || 0 : 0;
+      const svg = g.parentNode, v0 = cotas[g.dataset.cota], f0 = +(Array.isArray(v0) ? v0[0] : v0) > 0 ? +(Array.isArray(v0) ? v0[0] : v0) : .5, d0 = Array.isArray(v0) ? +v0[1] || 0 : 0;
       const pp = (g.dataset.p || '').split(' ').map(Number); // hacia dónde se corre la cota entera
       const sel = `[data-cota="${CSS.escape(g.dataset.cota)}"]`;
       arr = { g, lin, svg, u, pp: pp.length === 2 ? pp : null, largo, base, f0, f: f0, d0, d: d0, p0: enSvg(svg, e), texto: doc.querySelector(`.lam-cota-t${sel}`), linea: doc.querySelector(`.lam-cota-lin${sel}`) };
@@ -325,6 +327,7 @@ export function herramientasEstudio({ proyecto, cotizacion, mensaje, guardar = (
       else if (e.key === 'Escape' && editando) { elegidas = []; marcar(); ayuda(); }
     });
     marcar();
+    const pers = personalizarLaminas(w, { datos: laminas, salida, soloCubiertas, guardar: (t) => guardar({ laminas: t }, 'láminas personalizadas') });
   }
 
   // Cortes de la cubierta (dueño, 2026-12-10): se elige un corte y con Supr las 2 piezas quedan como una
