@@ -408,6 +408,9 @@ Tablero de 15 mm (las líneas rojas de la vista Frente = costados, divisiones y 
 - Luz fija respecto del espectador: solo cambia la opacidad de una capa negra por cara (no se repintan texturas). En dibujo técnico, cantos sugeridos con un brillo interior; en la vista «Lámina», junta oscura y sombras proyectadas.
 - Animar solo transformaciones (girar, mover, escalar); cambiar medidas o texturas obliga a repintar. Render solo mientras se mueve y solo si está en pantalla (`IntersectionObserver`). Respeta «reducir movimiento».
 
+## Dineros y compras por proyecto (dueño, 2027-01-02)
+Problema: los anticipos de varios proyectos caen en solo 2 cuentas de banco. Solución: `/admin/dineros/` (`assets/js/dineros/`; cuentas en `calculo.js`, prueba `node pruebas/dineros.test.mjs`), con los datos solo en D1 (Worker, rutas `dinero/*`, solo el estudio), nunca en un repo. Cada movimiento lleva proyecto y cuenta; «Mío» es lo que no es de un proyecto. **Libre para ti** = saldo del proyecto − lo que falta comprar − luz − (cubierta y despacho que el saldo por cobrar no alcance a pagar). La lista de compras sale de la misma cuenta del precio (`nota` en `calcularMateriales`), no de otra fórmula. Un movimiento no se borra: se anula.
+
 ## Estructura de carpetas (objetivo)
 - `_config.yml`
 - `_productos/` (catálogo, Decap), `_portafolio/` (trabajos, Decap)
