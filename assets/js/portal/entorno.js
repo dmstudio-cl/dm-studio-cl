@@ -10,5 +10,6 @@ export function ponerEntorno(id = '') {
     <a href="${base}/admin/proyectos/">Proyectos</a>
     <a href="${base}/admin/editor/${id ? `?p=${encodeURIComponent(id)}` : ''}">Editor</a>
     <a href="${base}/proyectos/#estudio" aria-current="page" title="Lista de proyectos del estudio">Estudio</a>
+    <a href="${base}/admin/dineros/${id ? `#${encodeURIComponent(id)}` : ''}" title="Plata, compras y ganancias">Dineros</a>
   </nav>`);
 }

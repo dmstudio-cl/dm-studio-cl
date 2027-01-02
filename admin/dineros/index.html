@@ -1,0 +1,56 @@
+---
+layout: null
+title: Dineros y compras · DM Studio
+sitemap: false
+permalink: /admin/dineros/
+---
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{ page.title }}</title>
+<link rel="icon" type="image/png" href="{{ '/assets/img/marca/favicon.png' | relative_url }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/css/editor.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/css/dineros.css' | relative_url }}">
+<script>
+  // Página privada: esta página no trae datos; los montos viven en la base del Worker y solo se entregan con la sesión del estudio
+  try { if (!JSON.parse(localStorage.getItem('decap-cms-user') || 'null')?.token) document.documentElement.classList.add('ed-bloqueado'); }
+  catch (e) { document.documentElement.classList.add('ed-bloqueado'); }
+  window.DM = { base: "{{ site.baseurl }}", worker: "{{ site.data.sitio.worker_url }}" };
+</script>
+</head>
+<body class="ed din">
+<div class="ed-acceso" id="ed-acceso" hidden>
+  <div class="ed-acceso-caja">
+    <img src="{{ '/assets/img/marca/logo-192.webp' | relative_url }}" alt="" width="56" height="56">
+    <h1>Dineros y compras</h1>
+    <p>Es privado del estudio. Entra con tu cuenta de GitHub (la misma de «Proyectos de clientes»).</p>
+    <button class="ed-primario" id="ed-acceso-entrar">Entrar con GitHub</button>
+    <p class="ed-ayuda" id="ed-acceso-msg" aria-live="polite"></p>
+  </div>
+</div>
+<header class="ed-top">
+  <a class="ed-marca" href="{{ '/admin/' | relative_url }}" title="Volver al administrador">
+    <img src="{{ '/assets/img/marca/logo-192.webp' | relative_url }}" alt="DM Studio" width="28" height="28">
+  </a>
+  <nav class="ed-entorno" aria-label="Mi entorno de administrador">
+    <a href="{{ '/admin/' | relative_url }}">Sitio</a>
+    <a href="{{ '/admin/proyectos/' | relative_url }}">Proyectos</a>
+    <a href="{{ '/admin/editor/' | relative_url }}">Editor</a>
+    <a href="{{ '/proyectos/#estudio' | relative_url }}">Estudio</a>
+    <span aria-current="page">Dineros</span>
+  </nav>
+</header>
+<main id="din" class="din-main"><p class="ed-ayuda">Cargando…</p></main>
+<dialog id="din-dlg" class="din-dlg"></dialog>
+<p id="din-aviso" class="din-aviso" role="status" aria-live="polite" hidden></p>
+<script type="module" src="{{ '/assets/js/editor/acceso.js' | relative_url }}"></script>
+<script type="module" src="{{ '/assets/js/dineros/app.js' | relative_url }}"></script>
+</body>
+</html>
